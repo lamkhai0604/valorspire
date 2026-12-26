@@ -10,6 +10,9 @@ import { cutFrame, loadTexture } from "./textures.ts";
 const GROW = BATTLE_HERO_HEIGHT / HERO_HEIGHT;
 const GOLD = 0xffd982;
 const INK = 0x14203a;
+const VIOLET = 0x8f5cf0;
+/** Corin writes his spells in violet ink; everyone else casts in warm light. */
+const spellColour = (view: UnitView) => (view.hero?.id === "corin" ? VIOLET : GOLD);
 
 /** Elyra's sheet is built from separate parts: 320 px cells, 8 per row. */
 const PARTS_CELL = 320;
@@ -197,6 +200,9 @@ export class BattleScene {
     this.effects.clear();
     if (hidden) return;
     for (const cue of this.timeline.cues) {
+      if (cue.style === "cast" && t >= cue.start && t < cue.release && t < (this.timeline.deaths.get(cue.unit) ?? Infinity)) {
+        this.drawCharge(this.views.find((v) => v.unit.uid === cue.unit)!, (t - cue.start) / (cue.release - cue.start));
+      }
       if (t < cue.release || t > cue.impact + 0.22) continue;
       if (t >= (this.timeline.deaths.get(cue.unit) ?? Infinity) && t < cue.impact) continue;
       const src = this.views.find((v) => v.unit.uid === cue.unit)!;
@@ -212,9 +218,27 @@ export class BattleScene {
     return { x: at.x, y: at.y - (view.hero ? 70 : 38) };
   }
 
+  /** Where a caster's spell gathers: Corin's spellbook, or the ring of Mira's staff. */
+  private castPoint(view: UnitView): Point {
+    const at = postOf(view.unit);
+    return view.hero?.id === "corin" ? { x: at.x + 38, y: at.y - 78 } : { x: at.x - 30, y: at.y - 150 };
+  }
+
+  private drawCharge(view: UnitView, k: number): void {
+    const { x, y } = this.castPoint(view);
+    const colour = spellColour(view);
+    const g = this.effects;
+    g.circle(x, y, 8 + 22 * k).fill({ color: colour, alpha: 0.28 * k }).circle(x, y, 3 + 8 * k).fill({ color: 0xffffff, alpha: 0.9 * k });
+    for (let i = 0; i < 5; i++) {
+      const angle = (i / 5) * Math.PI * 2 + k * 3;
+      const r = 46 * (1 - k) + 12;
+      g.circle(x + Math.cos(angle) * r, y + Math.sin(angle) * r, 4).fill({ color: colour, alpha: k });
+    }
+  }
+
   private drawFlight(cue: Cue, src: UnitView, to: Point, k: number): void {
     const at = postOf(src.unit);
-    const from = cue.style === "shot" ? { x: at.x + 92, y: at.y - 72 } : { x: at.x - 30, y: at.y - 150 };
+    const from = cue.style === "shot" ? { x: at.x + 92, y: at.y - 72 } : this.castPoint(src);
     const x = from.x + (to.x - from.x) * k;
     const y = from.y + (to.y - from.y) * k - Math.sin(k * Math.PI) * (cue.style === "shot" ? 14 : 34);
     const g = this.effects;
@@ -227,7 +251,14 @@ export class BattleScene {
       g.moveTo(x - dx * 44, y - dy * 44).lineTo(x - dx * 8, y - dy * 8).stroke({ width: 3, color: 0xc8a078 });
       g.poly([x + dx * 12, y + dy * 12, x - dx * 6 - dy * 7, y - dy * 6 + dx * 7, x - dx * 6 + dy * 7, y - dy * 6 - dx * 7]).fill(0x4a4d5a);
     } else {
-      g.circle(x, y, 20).fill({ color: GOLD, alpha: 0.3 }).circle(x, y, 12).fill({ color: GOLD, alpha: 0.75 }).circle(x, y, 6).fill(0xffffff);
+      const colour = spellColour(src);
+      for (let i = 4; i > 0; i--) {
+        const back = Math.max(0, k - i * 0.06);
+        const bx = from.x + (to.x - from.x) * back;
+        const by = from.y + (to.y - from.y) * back - Math.sin(back * Math.PI) * 34;
+        g.circle(bx, by, 14 - i * 2.4).fill({ color: colour, alpha: 0.5 - i * 0.09 });
+      }
+      g.circle(x, y, 24).fill({ color: colour, alpha: 0.3 }).circle(x, y, 15).fill({ color: colour, alpha: 0.85 }).circle(x, y, 7).fill(0xffffff);
     }
   }
 
@@ -240,13 +271,14 @@ export class BattleScene {
       const sweep = -1.9 + Math.min(1, k * 2.4) * 2.7;
       g.moveTo(at.x + Math.cos(-1.9) * r, at.y + Math.sin(-1.9) * r).arc(at.x, at.y, r, -1.9, sweep).stroke({ width: 15 * fade, color: 0xffffff, alpha: 0.9 * fade, cap: "round" });
     }
+    if (cue.style === "cast") g.circle(at.x, at.y, 20 + 48 * k).stroke({ width: 9 * fade, color: spellColour(src), alpha: 0.9 * fade });
     for (let i = 0; i < 6; i++) {
       const angle = (i / 6) * Math.PI * 2 + cue.impact * 7;
       const inner = 14 + 34 * k;
       const outer = inner + 20 * fade;
       g.moveTo(at.x + Math.cos(angle) * inner, at.y + Math.sin(angle) * inner)
         .lineTo(at.x + Math.cos(angle) * outer, at.y + Math.sin(angle) * outer)
-        .stroke({ width: 5, color: cue.style === "cast" ? GOLD : 0xffffff, alpha: fade, cap: "round" });
+        .stroke({ width: 5, color: cue.style === "cast" ? spellColour(src) : 0xffffff, alpha: fade, cap: "round" });
     }
   }
 

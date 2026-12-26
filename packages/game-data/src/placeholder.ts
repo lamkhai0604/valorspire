@@ -1,6 +1,10 @@
 /**
  * PLACEHOLDER CONTENT. Not game design.
  *
+ * IDs H01 to H05 match the owner's hero registry (ai-workspace,
+ * valorspire/Art/Concepts/Hero/HERO-REGISTRY.md), and so do their roles. The
+ * registry leaves stats, stars and talents unset, so those stay stand-ins.
+ *
  * Names are role labels on purpose: heroes, story, enemies and balance are
  * owned by the creative and systems leads. This file exists so the engine,
  * server and client can be built and tested before real content lands.
@@ -9,7 +13,7 @@
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.1-placeholder";
+export const DATA_VERSION = "0.0.2-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -32,34 +36,34 @@ const heroList: HeroDef[] = [
     rules: skillFirst,
   },
   {
-    id: "H02", name: "Warrior (placeholder)", role: "warrior", baseStars: 2, damageType: "physical",
+    id: "H02", name: "Archer (placeholder)", role: "archer", baseStars: 1, damageType: "physical",
+    stats: s(200, 24, 6, 0, 6, 10, 3, 120),
+    skill: { id: "H02-S", name: "Aimed shot", effect: "damage", damageType: "physical", powerPct: 200, cooldownTicks: 50, target: "lowestHp" },
+    rules: skillFirst,
+  },
+  {
+    id: "H03", name: "Healer (placeholder)", role: "healer", baseStars: 1, damageType: "magic",
+    stats: s(190, 6, 6, 26, 16, 12, 3),
+    skill: { id: "H03-S", name: "Mend", effect: "heal", damageType: "magic", powerPct: 150, cooldownTicks: 40, target: "lowestHpAlly" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 80 }], do: { type: "useSkill" } }],
+  },
+  {
+    id: "H04", name: "Mage (placeholder)", role: "mage", baseStars: 2, damageType: "magic",
+    stats: s(180, 6, 5, 30, 18, 13, 3),
+    skill: { id: "H04-S", name: "Fire burst", effect: "aoeDamage", damageType: "magic", powerPct: 90, cooldownTicks: 60, target: "nearest" },
+    rules: skillFirst,
+  },
+  {
+    id: "H05", name: "Warrior (placeholder)", role: "warrior", baseStars: 2, damageType: "physical",
     stats: s(300, 26, 16, 0, 10, 11, 1, 80),
-    skill: { id: "H02-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 70, cooldownTicks: 70, target: "nearest" },
+    skill: { id: "H05-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 70, cooldownTicks: 70, target: "nearest" },
     rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 2 }], do: { type: "useSkill" } }],
   },
   {
-    id: "H03", name: "Assassin (placeholder)", role: "assassin", baseStars: 4, damageType: "physical",
+    id: "H06", name: "Assassin (placeholder)", role: "assassin", baseStars: 4, damageType: "physical",
     stats: s(220, 34, 8, 0, 8, 9, 1, 200),
-    skill: { id: "H03-S", name: "Backstab", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 60, target: "backRowFirst" },
+    skill: { id: "H06-S", name: "Backstab", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 60, target: "backRowFirst" },
     rules: [...skillFirst, { when: [], do: { type: "basicAttack" }, target: "backRowFirst" }],
-  },
-  {
-    id: "H04", name: "Archer (placeholder)", role: "archer", baseStars: 1, damageType: "physical",
-    stats: s(200, 24, 6, 0, 6, 10, 3, 120),
-    skill: { id: "H04-S", name: "Aimed shot", effect: "damage", damageType: "physical", powerPct: 200, cooldownTicks: 50, target: "lowestHp" },
-    rules: skillFirst,
-  },
-  {
-    id: "H05", name: "Mage (placeholder)", role: "mage", baseStars: 2, damageType: "magic",
-    stats: s(180, 6, 5, 30, 18, 13, 3),
-    skill: { id: "H05-S", name: "Fire burst", effect: "aoeDamage", damageType: "magic", powerPct: 90, cooldownTicks: 60, target: "nearest" },
-    rules: skillFirst,
-  },
-  {
-    id: "H06", name: "Healer (placeholder)", role: "healer", baseStars: 1, damageType: "magic",
-    stats: s(190, 6, 6, 26, 16, 12, 3),
-    skill: { id: "H06-S", name: "Mend", effect: "heal", damageType: "magic", powerPct: 150, cooldownTicks: 40, target: "lowestHpAlly" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 80 }], do: { type: "useSkill" } }],
   },
   {
     id: "H07", name: "Tank B (placeholder)", role: "tank", baseStars: 5, damageType: "physical",
@@ -122,7 +126,7 @@ const floors: FloorDef[] = [
         { atTick: 700, enemies: [e("E02", 0, 14), e("E02", 2, 14), e("E06", 3, 14), e("E03", 5, 14)] },
       ],
     } satisfies Encounter,
-    helper: { member: { templateId: "H03", level: 1, stars: 4 }, joinAtTick: 300 },
+    helper: { member: { templateId: "H06", level: 1, stars: 4 }, joinAtTick: 300 },
     firstClearReward: { gold: 300 },
   },
 ];
@@ -160,8 +164,9 @@ export const placeholderData: GameData = {
   dungeons,
   starterSquad: [
     { templateId: "H01", slot: 0, level: 1, stars: 3 },
-    { templateId: "H02", slot: 1, level: 1, stars: 2 },
-    { templateId: "H04", slot: 2, level: 1, stars: 1 },
-    { templateId: "H06", slot: 3, level: 1, stars: 1 },
+    // PROVISIONAL places: with one melee hero, the archer holds the second front spot.
+    { templateId: "H02", slot: 1, level: 1, stars: 1 },
+    { templateId: "H04", slot: 2, level: 1, stars: 2 },
+    { templateId: "H03", slot: 3, level: 1, stars: 1 },
   ],
 };

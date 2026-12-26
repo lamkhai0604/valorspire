@@ -34,9 +34,9 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const row = await t.db.battle.findUniqueOrThrow({ where: { id: battle.id } });
     const stored = row.input as unknown as BattleInput;
     expect(stored.encounter.timeLimitTicks).toBe(1200);
-    expect(stored.helper?.member.templateId).toBe("H03");
+    expect(stored.helper?.member.templateId).toBe("H06");
     expect(Object.keys(stored.enemies).sort()).toEqual(["E01", "E02", "E03", "E04", "E05", "E06"]);
-    expect(Object.keys(stored.heroes)).toContain("H03");
+    expect(Object.keys(stored.heroes)).toContain("H06");
     expect(Object.keys(stored.heroes)).toHaveLength(5);
 
     const replay = replayStoredBattle(row);
@@ -75,7 +75,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     expect(Object.keys(header).sort()).toEqual(
       ["dataVersion", "encounterId", "engineVersion", "helperId", "helperJoinAtTick", "mode", "requireSquadSurvivor", "seed", "ticksPerSecond"],
     );
-    expect(header["helperId"]).toBe("H03");
+    expect(header["helperId"]).toBe("H06");
     expect(retry.result!.header).toEqual(header);
     expect(got.result.header).toEqual(header);
   });
