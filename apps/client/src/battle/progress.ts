@@ -25,13 +25,15 @@ export class Progress {
   /** Records a finished battle and returns what each hero gained, in squad order. */
   settle(floor: number, outcome: BattleResult["outcome"]): HeroGain[] {
     const won = outcome === "win";
-    const gained = towerXp(floorXp(floor), !won ? "loss" : this.cleared.has(floor) ? "repeatClear" : "firstClear");
+    const share = !won ? "loss" : this.cleared.has(floor) ? "repeatClear" : "firstClear";
+    const { xpReferenceLevel } = placeholderData.floors[floor - 1]!;
     if (won) this.cleared.add(floor);
     return placeholderData.starterSquad.map(({ templateId, stars }) => {
       const before = this.heroes.get(templateId)!;
-      const after = gainXp(before, gained, stars);
+      const { level, xp, credited } = gainXp(before, towerXp(floorXp(floor), share, before.level, xpReferenceLevel), stars);
+      const after = { level, xp };
       this.heroes.set(templateId, after);
-      return { templateId, gained, before, after, needed: xpToNext(after.level) };
+      return { templateId, gained: credited, before, after, needed: xpToNext(after.level) };
     });
   }
 }
