@@ -190,3 +190,9 @@ div.party-hero:hover { background: var(--navy); }
   .adventure-label { font-size: 19px; padding: 2px 14px 4px; }
   .panel { max-height: calc(100% - 200px); }
 }
+
+.result-reward { margin: 0 0 12px; padding: 6px 12px; border-left: 4px solid var(--gold); background: #ecd9b4; color: var(--navy); font-weight: 700; }
+.roster-souls { display: block; font-size: 14px; color: #6a5344; }
+.roster-buttons { display: grid; gap: 6px; }
+.roster-ascend { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 4px; background: var(--gold); color: var(--navy-deep); font-weight: 700 !important; }
+.roster-ascend:hover { background: var(--gold-soft); }

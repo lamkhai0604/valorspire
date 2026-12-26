@@ -55,7 +55,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
     const ended = (await auto())!;
     expect(ended).toMatchObject({ status: "ended", stopReason: "completed", completed: 5, current: null, estimate: null });
     const ticks = ended.battles.reduce((sum, b) => sum + b.ticks, 0);
-    expect(new Date(ended.endedAt!).getTime() - new Date(ended.startedAt).getTime()).toBe(ticks * 100);
+    expect(new Date(ended.endedAt!).getTime() - new Date(ended.startedAt).getTime()).toBe((5 * 50 + ticks) * 100); // 5 seconds to gather before each battle.
     const me = await c.me();
     expect(me.heroes.every((h) => h.status === "ready")).toBe(true);
     expect(me.heroes.map((h) => [h.level, h.xp])).toEqual(Array(4).fill([2, 46])); // 4 × 40, then 36 one level over.
@@ -107,7 +107,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
   it("locks the squad while it runs", async () => {
     await prepare(1, { level: 1 });
     await start(1, 20);
-    expect(code(await c.tower(1))).toBe("HERO_UNAVAILABLE");
+    expect(code(await c.tower(2))).toBe("HERO_UNAVAILABLE");
     expect(code(await c.dungeon("easy", "dispatch"))).toBe("HERO_UNAVAILABLE");
     const slots = (await c.me()).heroes.map((h) => ({ slot: 3 - h.squadSlot!, heroId: h.id }));
     expect(code(await c.call("PUT", "/squad", { slots }))).toBe("AUTO_ACTIVE");
@@ -118,7 +118,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
   it("a manual stop finishes the battle under way, then frees the squad, and can be repeated", async () => {
     await prepare(1, { level: 1 });
     const { id } = (await start(1, 20)).json().auto;
-    t.clock.advance(1);
+    t.clock.advance(6); // 5 seconds to gather, then battle 1.
     expect((await stop(id)).json().auto).toMatchObject({ status: "stopping", completed: 0 });
     expect((await stop(id)).json().auto).toMatchObject({ status: "stopping", completed: 0 });
     expect((await c.me()).heroes.every((h) => h.status === "busy")).toBe(true);
@@ -126,6 +126,30 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
     expect(await auto()).toMatchObject({ status: "ended", stopReason: "manual", completed: 1 });
     expect((await stop(id)).json().auto).toMatchObject({ status: "ended", stopReason: "manual", completed: 1 });
     expect((await stop("00000000-0000-4000-8000-000000000000")).statusCode).toBe(404);
+  });
+
+  it("a stop while the squad gathers ends the batch at once, without a battle", async () => {
+    await prepare(1, { level: 1 });
+    const { id } = (await start(1, 1)).json().auto;
+    t.clock.advance(3);
+    expect((await stop(id)).json().auto).toMatchObject({ status: "ended", stopReason: "manual", completed: 0, elapsedSeconds: 3 });
+    expect((await c.me()).heroes.map((h) => [h.status, h.xp])).toEqual(Array(4).fill(["ready", 0]));
+  });
+
+  it("each hero loses experience by its own level on repeats", async () => {
+    await prepare(1, { level: 1 });
+    await t.db.hero.updateMany({ where: { templateId: "H01" }, data: { level: 6 } });
+    await start(1, 1);
+    t.clock.advance(60);
+    expect((await auto())!.heroes.map((h) => h.xp)).toEqual([20, 40, 40, 40]);
+  });
+
+  it("Rhea fights in repeats only as the player's own hero", async () => {
+    await prepare(5, { level: 6 });
+    await start(5, 1);
+    const row = await t.db.autoBatch.findFirstOrThrow();
+    const { plan } = row.plan as unknown as { plan: { battle: { helper?: unknown } } };
+    expect(plan.battle.helper).toBeUndefined();
   });
 
   it("a late stop for a finished batch never touches the next one", async () => {
@@ -141,7 +165,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
   it("ends a batch that a rule change overtook, and frees the squad", async () => {
     await prepare(1, { level: 1 });
     const { id } = (await start(1, 20)).json().auto;
-    t.clock.advance(10);
+    t.clock.advance(12);
     const paid = (await auto())!.completed;
     const row = await t.db.autoBatch.findUniqueOrThrow({ where: { id } });
     const stored = row.plan as { plan: object };
@@ -169,7 +193,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
     await prepare(5, { level: 1 });
     await start(5, 20);
     t.clock.advance(3600);
-    expect(await auto()).toMatchObject({ stopReason: "defeat", completed: 1, heroes: Array(4).fill(expect.objectContaining({ xp: 39 })) });
+    expect(await auto()).toMatchObject({ stopReason: "defeat", completed: 1, heroes: Array(4).fill(expect.objectContaining({ xp: 90 })) });
   });
 
   it("does not start when every reserve is full", async () => {
@@ -192,7 +216,8 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
       texts.push(JSON.stringify(res.json().auto.estimate.secondsRemaining));
       const { id } = res.json().auto;
       expect(res.body).not.toMatch(/seed|outcome":"(win|loss|timeout)/);
-      t.clock.advance(5);
+      expect((await c.call("GET", `/auto/${id}/battles/0`)).json()).toMatchObject({ live: true, ticks: 0, outcome: null });
+      t.clock.advance(10);
       const live = (await c.call("GET", `/auto/${id}/battles/0`)).json();
       expect(live).toMatchObject({ live: true, outcome: null });
       expect(Math.max(...live.log.map((e: { t: number }) => e.t))).toBeLessThanOrEqual(50);

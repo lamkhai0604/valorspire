@@ -1,11 +1,13 @@
 import {
   AUTO_RULES,
+  REGROUP_TICKS,
   advanceAuto,
   autoTicks,
   estimateAutoSeconds,
-  floorXp,
   gainXp,
   newAutoState,
+  nextBattleTick,
+  nextStar,
   placeholderData,
   requestAutoStop,
   reserveFull,
@@ -16,10 +18,22 @@ import {
   type AutoState,
   type HeroXp,
 } from "@valorspire/game-data";
-import { TICKS_PER_SECOND, type BattleResult } from "@valorspire/sim";
+import { TICKS_PER_SECOND, type BattleResult, type SquadMember } from "@valorspire/sim";
+
+export interface SavedHero extends HeroXp {
+  stars: number;
+  souls: number;
+}
+
+export interface FirstClear {
+  gold: number;
+  /** Hero Souls by hero id. */
+  souls: Record<string, number>;
+}
 
 export interface HeroGain {
   templateId: string;
+  stars: number;
   gained: number;
   before: HeroXp;
   after: HeroXp;
@@ -40,7 +54,7 @@ export interface Store {
 interface SaveData {
   /** Placeholder data and rules change often, so a save from another version starts over. */
   version: string;
-  heroes: Record<string, HeroXp>;
+  heroes: Record<string, SavedHero>;
   cleared: number[];
   gold: number;
   auto: AutoRun | null;
@@ -52,7 +66,7 @@ const SQUAD = placeholderData.starterSquad;
 
 const fresh = (): SaveData => ({
   version: VERSION,
-  heroes: Object.fromEntries(SQUAD.map((m) => [m.templateId, { level: m.level, xp: 0 }])),
+  heroes: Object.fromEntries(SQUAD.map((m) => [m.templateId, { level: m.level, xp: 0, stars: m.stars, souls: 0 }])),
   cleared: [],
   gold: 0,
   auto: null,
@@ -107,49 +121,74 @@ export class Save {
 
   /** Nobody could gain anything, so a batch would only waste time. The server refuses it too. */
   get reservesFull(): boolean {
-    return SQUAD.every((m) => reserveFull(this.hero(m.templateId), m.stars));
+    return SQUAD.every((m) => reserveFull(this.hero(m.templateId), this.hero(m.templateId).stars));
   }
 
   isCleared(floor: number): boolean {
     return this.data.cleared.includes(floor);
   }
 
-  hero(templateId: string): HeroXp {
-    return this.data.heroes[templateId] ?? { level: 1, xp: 0 };
+  hero(templateId: string): SavedHero {
+    return this.data.heroes[templateId] ?? { level: 1, xp: 0, stars: 1, souls: 0 };
   }
 
-  levelOf(templateId: string): number {
-    return this.hero(templateId).level;
+  /** The main squad at its current levels and stars. */
+  get squad(): SquadMember[] {
+    return SQUAD.map(({ templateId, slot }) => {
+      const { level, stars } = this.hero(templateId);
+      return { templateId, slot, level, stars };
+    });
   }
 
-  /** Records a battle the player fought by hand and returns what each hero gained, in squad order. */
-  settle(floorNumber: number, outcome: BattleResult["outcome"]): HeroGain[] {
+  canAscend(templateId: string): boolean {
+    const { stars, souls } = this.hero(templateId);
+    const next = nextStar(stars);
+    return !this.autoActive && next !== null && souls >= next.souls;
+  }
+
+  /** Spends Souls for one star. The higher cap lets the hero use any experience in reserve. */
+  ascend(templateId: string): void {
+    if (!this.canAscend(templateId)) return;
+    const hero = this.hero(templateId);
+    const next = nextStar(hero.stars)!;
+    const { level, xp } = gainXp(hero, 0, next.stars);
+    this.data.heroes[templateId] = { level, xp, stars: next.stars, souls: hero.souls - next.souls };
+    this.write();
+  }
+
+  /** Records a fight on a floor that was not cleared yet. Repeats go through `startAuto`, which takes real time. */
+  settle(floorNumber: number, outcome: BattleResult["outcome"]): { gains: HeroGain[]; first: FirstClear | null } {
     const floor = placeholderData.floors[floorNumber - 1]!;
-    const won = outcome === "win";
-    const first = won && !this.isCleared(floorNumber);
+    const first = outcome === "win" && !this.isCleared(floorNumber);
     if (first) {
+      const { gold, souls } = floor.firstClearReward;
       this.data.cleared.push(floorNumber);
-      this.data.gold += floor.firstClearReward.gold;
+      this.data.gold += gold;
+      for (const [id, count] of Object.entries(souls)) this.data.heroes[id] = { ...this.hero(id), souls: this.hero(id).souls + count };
+      // Floor 5 cannot be shown yet, so Rhea joining is only on the server for now.
     }
-    const gains = SQUAD.map(({ templateId, stars }): HeroGain => {
+    const gains = SQUAD.map(({ templateId }): HeroGain => {
       const before = this.hero(templateId);
-      const share = first ? "firstClear" : won ? "repeatClear" : "loss";
-      const { level, xp, credited } = gainXp(before, towerXp(floorXp(floorNumber), share, before.level, floor.xpReferenceLevel), stars);
-      this.data.heroes[templateId] = { level, xp };
-      return { templateId, gained: credited, before, after: { level, xp } };
+      const share = first ? "firstClear" : outcome === "win" ? "repeatClear" : "loss";
+      const { level, xp, credited } = gainXp(before, towerXp(floor.xp, share, before.level, floor.xpReferenceLevel), before.stars);
+      this.data.heroes[templateId] = { ...before, level, xp };
+      return { templateId, stars: before.stars, gained: credited, before, after: { level, xp } };
     });
     this.write();
-    return gains;
+    return { gains, first: first ? floor.firstClearReward : null };
   }
 
   /** The batch that would start now. */
   planAuto(floorNumber: number, requested: number, seed: number): { plan: AutoPlan; squad: AutoHero[]; samples: number[] } {
     const { dataVersion, heroes, enemies, floors } = placeholderData;
     const floor = floors[floorNumber - 1]!;
-    const battle = { dataVersion, heroes, enemies, encounter: floor.encounter, ...(floor.helper ? { helper: floor.helper } : {}) };
-    const squad = SQUAD.map((m): AutoHero => ({ id: m.templateId, slot: m.slot, stars: m.stars, ...this.hero(m.templateId) }));
+    const battle = { dataVersion, heroes, enemies, encounter: floor.encounter };
+    const squad = SQUAD.map((m): AutoHero => {
+      const { level, xp, stars } = this.hero(m.templateId);
+      return { id: m.templateId, slot: m.slot, level, xp, stars };
+    });
     const samples = sampleBattleTicks({ battle }, squad);
-    return { squad, samples, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floorXp(floorNumber), referenceLevel: floor.xpReferenceLevel, typicalTicks: samples[samples.length >> 1]! } };
+    return { squad, samples, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floor.xp, referenceLevel: floor.xpReferenceLevel, regroupTicks: REGROUP_TICKS, typicalTicks: samples[samples.length >> 1]! } };
   }
 
   startAuto(floor: number, requested: number, seed: number, now: number): void {
@@ -181,15 +220,15 @@ export class Save {
   private applyAuto(run: AutoRun, state: AutoState): void {
     if (state === run.state) return;
     run.state = state;
-    for (const h of state.heroes) this.data.heroes[h.id] = { level: h.level, xp: h.xp };
+    for (const h of state.heroes) this.data.heroes[h.id] = { ...this.hero(h.id), level: h.level, xp: h.xp };
     this.write();
   }
 }
 
 export const secondsLeft = (run: AutoRun, now: number): number => estimateAutoSeconds(run.plan, run.state, autoTicks(run.startedAt, now));
 
-/** Seconds since the battle under way began. */
-export const secondsIntoBattle = (run: AutoRun, now: number): number => Math.max(0, (now - run.startedAt) / 1000 - run.state.elapsedTicks / TICKS_PER_SECOND);
+/** Seconds since the battle under way began, or below zero while the squad gathers for it. */
+export const secondsIntoBattle = (run: AutoRun, now: number): number => (now - run.startedAt) / 1000 - nextBattleTick(run.plan, run.state) / TICKS_PER_SECOND;
 
 /** Everything a batch has earned so far. */
 export function autoGains(run: AutoRun): HeroGain[] {
@@ -197,6 +236,7 @@ export function autoGains(run: AutoRun): HeroGain[] {
     const after = run.state.heroes.find((x) => x.id === h.id)!;
     return {
       templateId: h.id,
+      stars: h.stars,
       gained: run.state.battles.reduce((sum, b) => sum + b.heroes.find((x) => x.id === h.id)!.xp, 0),
       before: { level: h.level, xp: h.xp },
       after: { level: after.level, xp: after.xp },

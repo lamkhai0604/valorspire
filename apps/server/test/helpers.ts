@@ -74,7 +74,7 @@ export interface MeView {
   resources: { gold: number; ore: number };
   tower: { highestFloor: number; nextFloor: number; floors: number };
   gachaUnlocked: boolean;
-  heroes: Array<{ id: string; templateId: string; squadSlot: number | null; status: string; secondsRemaining: number; level: number; xp: number; xpToNext: number; origin: string }>;
+  heroes: Array<{ id: string; templateId: string; squadSlot: number | null; status: string; secondsRemaining: number; level: number; xp: number; xpToNext: number; stars: number; souls: number; levelCap: number; origin: string }>;
   dispatches: Array<{ battleId: string; secondsRemaining: number }>;
 }
 
@@ -84,7 +84,7 @@ export interface BattleView {
   readyAt: string;
   secondsRemaining: number;
   result: null | { outcome: string; reason: string; hash: string; injuredHeroIds: string[]; log: unknown[]; header: { seed: number } };
-  reward: null | { gold: number; ore: number; firstClear: boolean; gachaUnlocked: boolean; heroes: Array<{ heroId: string; xp: number; from: number; to: number }> };
+  reward: null | { gold: number; ore: number; firstClear: boolean; gachaUnlocked: boolean; souls: Array<{ heroId: string; count: number }>; joined: Array<{ heroId: string; templateId: string; level: number }>; heroes: Array<{ heroId: string; xp: number; from: number; to: number }> };
 }
 
 export const body = <T = { battle: BattleView; replayed?: boolean; alreadyClaimed?: boolean }>(res: LightMyRequestResponse): T => res.json() as T;

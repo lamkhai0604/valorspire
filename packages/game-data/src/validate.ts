@@ -56,6 +56,14 @@ export function validateGameData(data: GameData): void {
   data.floors.forEach((f, i) => {
     if (f.floor !== i + 1) fail(`floors must be numbered 1..n in order (found ${f.floor} at position ${i + 1})`);
     if (!Number.isInteger(f.xpReferenceLevel) || f.xpReferenceLevel < 1) fail(`floor ${f.floor} needs a positive xpReferenceLevel`);
+    if (!Number.isInteger(f.xp) || f.xp < 1) fail(`floor ${f.floor} needs positive xp`);
+    const { souls, joins } = f.firstClearReward;
+    for (const [id, count] of Object.entries(souls)) {
+      if (!data.starterSquad.some((m) => m.templateId === id)) fail(`floor ${f.floor} gives Souls for ${id}, whom the player may not own`);
+      if (!Number.isInteger(count) || count < 1) fail(`floor ${f.floor} Soul counts must be positive integers`);
+    }
+    if (joins && (!data.heroes[joins.templateId] || data.starterSquad.some((m) => m.templateId === joins.templateId))) fail(`floor ${f.floor}: ${joins.templateId} cannot join`);
+    if (joins && (!Number.isInteger(joins.level) || joins.level < 1 || joins.level > levelCap(1))) fail(`floor ${f.floor}: joining level must be 1-${levelCap(1)}`);
     check(f.encounter, f.helper);
   });
   for (const d of data.dungeons) {

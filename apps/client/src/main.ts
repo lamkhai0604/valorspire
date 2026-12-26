@@ -71,10 +71,16 @@ async function start(): Promise<void> {
     document.title = `${STRINGS.title} · ${place}`;
     screen = open();
   };
-  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { fight: (floor) => showBattle(floor, 1), watch: showAuto }));
+  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { fight: (floor) => fight(floor, 1), watch: showAuto }));
   const showAuto = () => show(STRINGS.autoRepeat, () => new AutoWatchScreen(context, battleArt, save, showBase));
   const showBattle = (floor: number, speed: Speed) =>
-    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, { leave: showBase, again: (next) => showBattle(floor, next) }));
+    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, { leave: showBase, again: (next) => fight(floor, next) }));
+  /** A cleared floor is a batch of one, on the same clock as every repeat. */
+  const fight = (floor: number, speed: Speed) => {
+    if (!save.isCleared(floor)) return showBattle(floor, speed);
+    save.startAuto(floor, 1, crypto.getRandomValues(new Uint32Array(1))[0]!, Date.now());
+    showAuto();
+  };
   showBase();
 
   app.renderer.on("resize", (width: number, height: number) => screen?.resize(width, height));

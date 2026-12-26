@@ -1,4 +1,4 @@
-import { ROLE_TO_CLASS, levelCap, nextStar, trainingBudget, xpToNext, type GameData } from "@valorspire/game-data";
+import { ROLE_TO_CLASS, gainXp, levelCap, nextStar, trainingBudget, xpToNext, type GameData } from "@valorspire/game-data";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
@@ -59,6 +59,7 @@ export class PlayerService {
           xpToNext: xpToNext(h.level),
           levelCap: levelCap(h.stars),
           stars: h.stars,
+          souls: h.souls,
           rarity: def?.rarity ?? null,
           heroClass: def ? ROLE_TO_CLASS[def.role] : null,
           trainingBudget: trainingBudget(h.stars),
@@ -78,6 +79,29 @@ export class PlayerService {
         secondsRemaining: secondsUntil(b.readyAt, now),
       })),
     };
+  }
+
+  /**
+   * Raises a hero to `stars`, one star above its current ones, and spends the Souls.
+   * Naming the target makes a retry harmless: a hero already there is left alone.
+   */
+  async ascend(accountId: string, heroId: string, stars: number) {
+    const { db, clock } = this.deps;
+    await db.$transaction(async (tx) => {
+      await settleAuto(tx, await lockPlayer(tx, accountId), clock.now());
+      const hero = await tx.hero.findFirst({ where: { id: heroId, accountId } });
+      if (!hero) throw new AppError("NOT_FOUND", "Hero not found.");
+      if (hero.stars >= stars) return;
+      // A running batch fixed the hero's stars at its start.
+      if (hero.autoBatchId) throw new AppError("AUTO_ACTIVE", "Stop the Auto Repeat before raising this hero.", { autoId: hero.autoBatchId });
+      const next = nextStar(hero.stars);
+      if (next?.stars !== stars) throw new AppError("BAD_REQUEST", "Raise a hero one star at a time.", { nextStar: next?.stars ?? null });
+      if (hero.souls < next.souls) throw new AppError("SOULS_NEEDED", "Not enough Hero Souls.", { have: hero.souls, need: next.souls });
+      // The higher cap lets the hero use any experience it had in reserve.
+      const { level, xp } = gainXp(hero, 0, stars);
+      await tx.hero.update({ where: { id: hero.id }, data: { stars, level, xp, souls: { decrement: next.souls } } });
+    });
+    return this.state(accountId);
   }
 
   /** Replaces the squad. Availability is checked when a battle starts, not here. */

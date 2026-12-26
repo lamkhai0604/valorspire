@@ -22,7 +22,7 @@ Send `Authorization: Bearer <token>` on every other route. Sessions last `SESSIO
 
 | Method and path | Result |
 | --- | --- |
-| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (at the level cap, the size of the reserve), `stars`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
+| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (at the level cap, the size of the reserve), `stars`, `souls`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
 | `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }] }`. Replaces the squad. Availability is checked when a battle starts. |
 
 ## Battles
@@ -31,7 +31,8 @@ Every request that starts a battle needs an `Idempotency-Key` header (8-64 lette
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `POST /tower/:floor/battles` | none | `201 { battle }`. Tower battles are live. The floor must be at most one above the highest cleared. First clear pays once. |
+| `POST /tower/:floor/battles` | none | `201 { battle }`. Tower battles are live. Only the next uncleared floor; a cleared one answers `409 FLOOR_CLEARED` and is repeated through Auto Repeat. |
+| `POST /heroes/:id/ascend` | `{ stars }` | Spends Hero Souls to raise a hero to `stars`, one star at a time, and returns the `/me` body. Safe to repeat. |
 | `POST /dungeons/:dungeonId/:difficulty/battles` | `{ mode: "live" \| "dispatch" }` | `201 { battle }`. Live pays at once. Dispatch locks the squad until `readyAt` and hides the result until then. |
 | `GET /battles/:id` | none | The battle. `result` (outcome, reason, log, hash, injured heroes) is `null` until `readyAt`. |
 | `POST /battles/:id/claim` | none | Dispatch only. `409 NOT_READY` before `readyAt`. Pays once; later claims return `alreadyClaimed: true`. |
@@ -53,6 +54,9 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 - A battle needs a full squad of four ready heroes. With no reserves (D2), an injured hero means waiting for the infirmary.
 - Fallen heroes are injured for `T0 × (1 + 0.1 × level) × max(20%, 1 − 0.08 × (infirmary level − 1))`, T0 = 120 s, rounded up, minimum 30 s. For a dispatch the injury starts when the squad comes back.
 - Tower battles give each squad hero, fallen ones included, `60 + 40 × floor` experience on a first clear, 40% of that on a repeat and 15% on a loss. On repeats and losses a hero above the floor's reference level earns 10% less per extra level, never below 5% (trial values). The next level needs `150 × level`. At the level cap one level's worth is kept in reserve. Dungeons give none yet.
+- A first clear also pays gold and Hero Souls: Kaelen on floor 1, Elyra on 2, Mira on 3, Corin on 4, and one for each of the four on floor 5. Floor 5 gives 600 experience instead of 260, because its battle is about three times as long.
+- Rhea (H05) fights as a guest on floor 5 until it is first cleared. She then joins the player at level 4 and 1 star, and no longer appears as a guest.
+- After a live battle the squad is `busy` for the battle's real length, except after a tower first clear. Recovery starts when it is back.
 - The first clear of floor 5 sets `gachaUnlocked` (D2).
 - On floor 5, if the squad falls but the helper finishes the battle and meets the goal, the battle is won (owner decision, 2026-12-25 Pacific). Fallen squad members still go to the infirmary; the helper never does.
 - All battle writes for one account run under a row lock on the player, so concurrent requests cannot double-pay or reuse a busy squad.
@@ -60,13 +64,13 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 
 ## Auto Repeat
 
-Repeats a cleared tower floor 1, 5, 10 or 20 times. Battles take their real length in combat ticks and go on while the player is away.
+Repeats a cleared tower floor 1, 5, 10 or 20 times. Before each battle the squad gathers for 5 seconds. Battles take their real length in combat ticks and go on while the player is away. A single repeat is a batch of 1.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `GET /tower/:floor/auto` | none | Time range per battle and each hero's experience efficiency and what a win would really add (`xpPerWin`). |
 | `POST /tower/:floor/auto` | `{ battles: 1 \| 5 \| 10 \| 20 }` | `201 { auto }`. Needs an `Idempotency-Key`. One batch at a time per account. |
-| `POST /auto/:id/stop` | none | The battle under way still counts; then the batch ends. Safe to repeat, and never affects another batch. |
+| `POST /auto/:id/stop` | none | While the squad gathers, the batch ends at once. A battle under way still counts. Safe to repeat, and never affects another batch. |
 | `POST /auto/:id/acknowledge` | none | `204`. Removes a finished batch from `/me`. |
 | `GET /auto/:id/battles/:index` | none | A finished battle in full, or the one under way up to now with `outcome: null`. |
 

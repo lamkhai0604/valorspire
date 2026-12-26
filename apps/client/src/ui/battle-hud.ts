@@ -1,9 +1,9 @@
-import type { HeroGain } from "../battle/save.ts";
+import type { FirstClear, HeroGain } from "../battle/save.ts";
 import type { UnitInfo } from "../battle/setup.ts";
 import type { Timeline } from "../battle/timeline.ts";
 import { HEROES } from "../world/heroes.ts";
-import { el, portrait } from "./dom.ts";
-import { gainList } from "./gains.ts";
+import { el, portrait, setText } from "./dom.ts";
+import { gainList, rewardText } from "./gains.ts";
 import { STRINGS } from "./strings.ts";
 
 export type Speed = 1 | 2;
@@ -23,6 +23,7 @@ export class BattleHud {
   private readonly controls = el("div", "battle-controls");
   private readonly actions: BattleHudActions;
   private readonly mode: BattleHudMode;
+  private readonly live = el("span", "live-label");
   private readonly artUrl: (file: string) => string;
 
   constructor(root: HTMLElement, floor: number, units: readonly UnitInfo[], artUrl: (file: string) => string, mode: BattleHudMode, actions: BattleHudActions) {
@@ -59,7 +60,8 @@ export class BattleHud {
       this.controls.append(this.speedButtons(mode), this.button("control", STRINGS.skip, () => mode.skip()));
       this.showSpeed(mode.speed);
     } else {
-      this.controls.append(el("span", "live-label", mode.label));
+      this.live.textContent = mode.label;
+      this.controls.append(this.live);
     }
     this.controls.append(this.button("control", STRINGS.leave, () => actions.leave()));
     root.replaceChildren(header, party, this.controls);
@@ -102,7 +104,11 @@ export class BattleHud {
     }
   }
 
-  showResult(title: string, message: string, gains: readonly HeroGain[]): void {
+  setLive(text: string): void {
+    setText(this.live, text);
+  }
+
+  showResult(title: string, message: string, gains: readonly HeroGain[], first: FirstClear | null): void {
     this.controls.hidden = true;
     const box = el("section", "result");
     box.setAttribute("role", "alertdialog");
@@ -112,7 +118,9 @@ export class BattleHud {
     buttons.append(base);
     const { mode } = this;
     if (mode.kind === "replay") buttons.append(this.button("panel-close", STRINGS.again, () => mode.again()));
-    box.append(el("h2", "result-title", title), el("p", "panel-text", message), gainList(gains, this.artUrl), el("p", "panel-note", STRINGS.prototypeBattle), buttons);
+    box.append(el("h2", "result-title", title), el("p", "panel-text", message));
+    if (first) box.append(el("p", "result-reward", STRINGS.firstReward(rewardText(first))));
+    box.append(gainList(gains, this.artUrl), el("p", "panel-note", STRINGS.prototypeBattle), buttons);
     this.root.append(box);
     base.focus({ preventScroll: true });
   }

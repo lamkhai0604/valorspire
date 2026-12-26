@@ -1,4 +1,4 @@
-import type { HeroGain, Save } from "../battle/save.ts";
+import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
 import { fightFloor, type Battle } from "../battle/setup.ts";
 import { ENTRANCE_SECONDS } from "../battle/stage.ts";
 import { Timeline } from "../battle/timeline.ts";
@@ -15,10 +15,11 @@ const PACE = 0.5;
 /** Real seconds of cheering before the result appears. */
 const OUTRO_SECONDS = 1.4;
 
-/** One tower battle: the party walks in, the log plays back, the result is shown. */
+/** A fight on a floor that is not cleared yet: the party walks in, the log plays back, the result is shown. */
 export class BattleScreen implements Screen {
   private readonly battle: Battle;
   private readonly gains: HeroGain[];
+  private readonly first: FirstClear | null;
   private readonly timeline: Timeline;
   private readonly scene: BattleScene;
   private readonly hud: BattleHud;
@@ -30,9 +31,9 @@ export class BattleScreen implements Screen {
 
   constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: { leave(): void; again(speed: Speed): void }) {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    this.battle = fightFloor(floor, seed, (id) => save.levelOf(id));
+    this.battle = fightFloor(floor, seed, save.squad);
     // Settled at once, as the server will do, so leaving early changes nothing.
-    this.gains = save.settle(floor, this.battle.result.outcome);
+    ({ gains: this.gains, first: this.first } = save.settle(floor, this.battle.result.outcome));
     this.timeline = new Timeline(this.battle.result, this.battle.units);
     this.speed = speed;
     this.scene = new BattleScene(stage.app, { base: stage.art, battle: art }, this.battle.units, this.timeline, stage.calm);
@@ -75,8 +76,8 @@ export class BattleScreen implements Screen {
   private finish(): void {
     this.resultShown = true;
     const { outcome, allies } = this.battle.result;
-    if (outcome === "win") this.hud.showResult(STRINGS.victory, STRINGS.cleared(this.battle.floor, allies.filter((a) => a.alive).length), this.gains);
-    else this.hud.showResult(outcome === "timeout" ? STRINGS.timeUp : STRINGS.defeat, STRINGS.notCleared, this.gains);
+    if (outcome === "win") this.hud.showResult(STRINGS.victory, STRINGS.cleared(this.battle.floor, allies.filter((a) => a.alive).length), this.gains, this.first);
+    else this.hud.showResult(outcome === "timeout" ? STRINGS.timeUp : STRINGS.defeat, STRINGS.notCleared, this.gains, this.first);
   }
 
   resize(width: number, height: number): void {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   AUTO_RULES,
+  REGROUP_TICKS,
   advanceAuto,
   autoTicks,
   currentAutoBattle,
   estimateAutoSeconds,
-  floorXp,
   newAutoState,
   placeholderData as d,
   replayAutoBattle,
@@ -20,25 +20,27 @@ const LONG = 1_000_000;
 const squad = (level: number, xp = 0): AutoHero[] => d.starterSquad.map((m) => ({ id: m.templateId, slot: m.slot, stars: m.stars, level, xp }));
 const plan = (floor: number, requested: number, seed = 1): AutoPlan => {
   const f = d.floors[floor - 1]!;
-  const battle = { dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, encounter: f.encounter, ...(f.helper ? { helper: f.helper } : {}) };
-  return { rules: AUTO_RULES, floor, requested, seed, battle, floorXp: floorXp(floor), referenceLevel: f.xpReferenceLevel, typicalTicks: 45 };
+  const battle = { dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, encounter: f.encounter };
+  return { rules: AUTO_RULES, floor, requested, seed, battle, floorXp: f.xp, referenceLevel: f.xpReferenceLevel, regroupTicks: REGROUP_TICKS, typicalTicks: 45 };
 };
 const run = (p: AutoPlan, heroes: AutoHero[]) => advanceAuto(p, newAutoState(heroes), LONG);
 
 describe("auto repeat", () => {
-  it("fights exactly the requested number and adds up battle lengths", () => {
+  it("fights exactly the requested number and adds up battle lengths and pauses", () => {
     const state = run(plan(1, 20), squad(1));
     expect(state.stop).toBe("completed");
     expect(state.battles).toHaveLength(20);
-    expect(state.elapsedTicks).toBe(state.battles.reduce((sum, b) => sum + b.ticks, 0));
+    expect(state.elapsedTicks).toBe(state.battles.reduce((sum, b) => sum + REGROUP_TICKS + b.ticks, 0));
+    expect(state.endTick).toBe(state.elapsedTicks);
   });
 
   it("a battle counts on its last tick and not one tick earlier", () => {
     const p = plan(1, 5);
     const [a, b] = run(p, squad(1)).battles;
-    const second = a!.ticks + b!.ticks;
+    const first = REGROUP_TICKS + a!.ticks;
+    const second = first + REGROUP_TICKS + b!.ticks;
     const done = (tick: number) => advanceAuto(p, newAutoState(squad(1)), tick).battles.length;
-    expect([done(a!.ticks - 1), done(a!.ticks), done(second - 1), done(second)]).toEqual([0, 1, 1, 2]);
+    expect([done(first - 1), done(first), done(second - 1), done(second)]).toEqual([0, 1, 1, 2]);
     expect([autoTicks(0, 81_600), autoTicks(0, 81_699), autoTicks(0, 81_700)]).toEqual([816, 816, 817]);
   });
 
@@ -56,7 +58,7 @@ describe("auto repeat", () => {
     const state = run(p, squad(2, 20));
     expect(state.battles.map((b) => b.heroes[0]!.to)).toEqual([2, 2, 2, 2, 3, 3, 3, 3]);
     expect(state.battles[5]!.heroes[0]).toMatchObject({ from: 3, xp: 50 }); // One level over the reference: 10% less.
-    const fifthEnd = state.battles.slice(0, 5).reduce((sum, b) => sum + b.ticks, 0);
+    const fifthEnd = state.battles.slice(0, 5).reduce((sum, b) => sum + REGROUP_TICKS + b.ticks, 0);
     const maxHp = (tick: number) => currentAutoBattle(p, advanceAuto(p, newAutoState(squad(2, 20)), tick)).allies[0]!.maxHp;
     expect(maxHp(fifthEnd)).toBeGreaterThan(maxHp(fifthEnd - 1));
   });
@@ -88,7 +90,7 @@ describe("auto repeat", () => {
     const state = run(plan(5, 20), squad(1));
     expect(state.stop).toBe("defeat");
     expect(state.battles).toHaveLength(1);
-    expect(state.battles[0]!.heroes.map((h) => h.xp)).toEqual([39, 39, 39, 39]);
+    expect(state.battles[0]!.heroes.map((h) => h.xp)).toEqual([90, 90, 90, 90]);
   });
 
   it("stops after a win in which someone fell", () => {
@@ -99,16 +101,16 @@ describe("auto repeat", () => {
   });
 
   it("stops once every hero's reserve is full, not before", () => {
-    const heroes = squad(20, 3000).map((h, i) => (i === 0 ? { ...h, xp: 2990 } : h));
-    const state = run(plan(5, 20), heroes);
+    const heroes = squad(20, 3000).map((h, i) => (i === 0 ? { ...h, xp: 2976 } : h));
+    const state = run(plan(5, 20), heroes); // 5% of a repeat is 12 XP here.
     expect(state.stop).toBe("reservesFull");
-    expect(state.battles.map((b) => b.heroes[0]!.xp)).toEqual([5, 5]);
+    expect(state.battles.map((b) => b.heroes[0]!.xp)).toEqual([12, 12]);
     expect(state.battles.map((b) => b.heroes[1]!.xp)).toEqual([0, 0]);
   });
 
   it("a manual stop still finishes the battle under way, whenever it is settled", () => {
     const p = plan(1, 20);
-    const first = run(p, squad(1)).battles[0]!.ticks;
+    const first = 2 * REGROUP_TICKS + run(p, squad(1)).battles[0]!.ticks; // Battle 2 starts here.
     const asked = requestAutoStop(p, newAutoState(squad(1)), first + 5);
     expect(asked).toMatchObject({ stop: null, stopAtTick: first + 5 });
     const ended = advanceAuto(p, asked, LONG);
@@ -117,9 +119,9 @@ describe("auto repeat", () => {
     expect(requestAutoStop(p, ended, LONG)).toEqual(ended);
   });
 
-  it.each([[-1, 1], [0, 1], [1, 2]])("a stop %i ticks from the end of battle 1 counts %i battles, polled before or not", (offset, expected) => {
+  it.each([[-1, 1], [0, 1], [1, 1], [REGROUP_TICKS, 1], [REGROUP_TICKS + 1, 2]])("a stop %i ticks from the end of battle 1 counts %i battles, polled before or not", (offset, expected) => {
     const p = plan(1, 20);
-    const end = run(p, squad(1)).battles[0]!.ticks;
+    const end = REGROUP_TICKS + run(p, squad(1)).battles[0]!.ticks;
     for (const polled of [false, true]) {
       const before = polled ? advanceAuto(p, newAutoState(squad(1)), end + offset) : newAutoState(squad(1));
       const ended = advanceAuto(p, requestAutoStop(p, before, end + offset), LONG);
@@ -130,10 +132,10 @@ describe("auto repeat", () => {
 
   it("ends a batch from older rules without paying for more", () => {
     const p = plan(1, 5);
-    const two = run(p, squad(1)).battles.slice(0, 2).reduce((sum, b) => sum + b.ticks, 0);
+    const two = run(p, squad(1)).battles.slice(0, 2).reduce((sum, b) => sum + REGROUP_TICKS + b.ticks, 0);
     const state = advanceAuto(p, newAutoState(squad(1)), two);
     const ended = advanceAuto({ ...p, rules: "0.1.0/1" }, state, LONG);
-    expect(ended).toEqual({ ...state, stop: "updated" });
+    expect(ended).toEqual({ ...state, stop: "updated", endTick: two });
   });
 
   it("replays a finished battle exactly", () => {
@@ -146,7 +148,7 @@ describe("auto repeat", () => {
     const p = plan(1, 10);
     const other = { ...p, seed: 999 };
     expect(estimateAutoSeconds(p, newAutoState(squad(1)), 20)).toBe(estimateAutoSeconds(other, newAutoState(squad(1)), 20));
-    expect(estimateAutoSeconds(p, newAutoState(squad(1)), 0)).toBe(45);
+    expect(estimateAutoSeconds(p, newAutoState(squad(1)), 0)).toBe(95); // 5 s to gather and 4.5 s to fight, ten times.
     expect(estimateAutoSeconds(p, run(p, squad(1)), LONG)).toBe(0);
     const samples = sampleBattleTicks(p, squad(1));
     expect(samples).toEqual([...samples].sort((a, b) => a - b));

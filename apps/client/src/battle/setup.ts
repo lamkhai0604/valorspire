@@ -35,11 +35,10 @@ const isMelee = (template: UnitTemplate) => template.stats.range === 1;
  * real game the server runs it and sends this result; everything after this
  * function only replays the log and never decides anything.
  */
-export function fightFloor(floorNumber: number, seed: number, levelOf: (templateId: string) => number = () => 1): Battle {
+export function fightFloor(floorNumber: number, seed: number, squad: readonly SquadMember[] = placeholderData.starterSquad): Battle {
   const data = placeholderData;
-  const squad = data.starterSquad.map((m) => ({ ...m, level: levelOf(m.templateId) }));
   const { encounter } = shownFloor(floorNumber);
-  return stageBattle(floorNumber, runBattle({ seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad, encounter }), squad);
+  return stageBattle(floorNumber, runBattle({ seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad: [...squad], encounter }), squad);
 }
 
 function shownFloor(floorNumber: number): FloorDef {
