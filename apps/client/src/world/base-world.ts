@@ -2,7 +2,7 @@ import { BUILDINGS, EDGES, NODES, type Building, type NodeId } from "./base-map.
 import type { Facing } from "./facing.ts";
 import { insidePolygon, type Point } from "./geometry.ts";
 import { HEROES, type HeroArt, type HeroId } from "./heroes.ts";
-import { findPath, snapToPath, trimPath, type WalkGraph } from "./walk-graph.ts";
+import { findPath, trimPath, type WalkGraph } from "./walk-graph.ts";
 import { Walker } from "./walker.ts";
 
 const GRAPH: WalkGraph = { nodes: NODES, edges: EDGES };
@@ -51,25 +51,32 @@ export class BaseWorld {
     return { type: "ground", point: p };
   }
 
-  /** Sends a hero as close to `target` as the paths and the other heroes allow. */
+  /**
+   * Sends a hero towards `target`. The chosen hero always gets the spot and the
+   * others make room; anyone else stops short of an occupied one.
+   */
   send(hero: HeroState, target: Point, arrivalFacing: Facing | null = null): void {
-    if (hero.art.id === this.selected) this.makeRoom(hero, snapToPath(GRAPH, target).point);
     const from = hero.walker.position;
     let path = findPath(GRAPH, from, target);
+    if (hero.art.id === this.selected) {
+      hero.walker.follow(path, arrivalFacing);
+      this.makeRoom(hero);
+      return;
+    }
     const others = this.heroes.filter((h) => h !== hero).map((h) => h.walker.destination);
     const crowded = (at: Point) => others.some((o) => tooClose(o, at));
-    for (let i = 0; i < 80 && path.length > 0 && crowded(path[path.length - 1]!); i++) path = trimPath(from, path, 10);
+    while (path.length > 0 && crowded(path[path.length - 1]!)) path = trimPath(from, path, 10);
     hero.walker.follow(path, arrivalFacing);
   }
 
-  /** The player's hero gets the spot: anyone standing there, or heading there, walks to a free landmark instead. */
-  private makeRoom(hero: HeroState, spot: Point): void {
+  /** Anyone standing at, or heading to, the chosen hero's destination walks to a free landmark instead. */
+  private makeRoom(hero: HeroState): void {
     for (const other of this.heroes) {
-      if (other === hero || !tooClose(other.walker.destination, spot)) continue;
-      const taken = [spot, ...this.heroes.filter((h) => h !== other && h !== hero).map((h) => h.walker.destination)];
+      if (other === hero || !tooClose(other.walker.destination, hero.walker.destination)) continue;
+      const taken = this.heroes.filter((h) => h !== other).map((h) => h.walker.destination);
       const free = Object.values(NODES).filter((n) => !taken.some((t) => tooClose(t, n)));
       const next = free[Math.floor(this.random() * free.length)];
-      if (next) this.send(other, next);
+      if (next) other.walker.follow(findPath(GRAPH, other.walker.position, next));
     }
   }
 

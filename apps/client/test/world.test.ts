@@ -4,6 +4,7 @@ import { BaseWorld, PERSONAL_SPACE } from "../src/world/base-world.ts";
 import { Camera, MAX_ZOOM } from "../src/world/camera.ts";
 import { FACINGS, facingFor } from "../src/world/facing.ts";
 import { distance, insidePolygon, type Point } from "../src/world/geometry.ts";
+import { HEROES } from "../src/world/heroes.ts";
 import { findPath, snapToPath, trimPath } from "../src/world/walk-graph.ts";
 import { VERTICAL_FORESHORTENING, WALK_SPEED, Walker } from "../src/world/walker.ts";
 
@@ -116,12 +117,18 @@ describe("base world", () => {
   });
 
   it.each(BUILDINGS.map((b) => [b.id, b] as const))("the chosen hero gets the spot at %s, faces it, and nobody stands over anyone", (_id, building) => {
-    const world = new BaseWorld({ strolling: false });
-    world.sendToBuilding(world.selectedHero, building);
-    run(world, 30);
-    expectRoom(world);
-    expect(world.selectedHero.walker.position).toEqual(NODES[building.stand]);
-    expect(world.selectedHero.walker.facing).toBe(building.face);
+    // Every choice the others can make when they step aside, for each hero the player may have chosen.
+    for (const art of HEROES) {
+      for (let r = 0; r < 1; r += 0.05) {
+        const world = new BaseWorld({ strolling: false, random: () => r });
+        world.selected = art.id;
+        world.sendToBuilding(world.selectedHero, building);
+        run(world, 30);
+        expect(world.selectedHero.walker.position).toEqual(NODES[building.stand]);
+        expect(world.selectedHero.walker.facing).toBe(building.face);
+        expectRoom(world);
+      }
+    }
   });
 
   it("heroes sent to the same spot stop apart from each other", () => {
