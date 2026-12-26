@@ -40,5 +40,6 @@ Coordinates are pixels of MAP-01 v2 (1672 x 941). Heroes are drawn so their bodi
 - Building outlines and paths were traced by hand from the flat map.
 - The path to the east expansion is closed. It runs behind the Great Hall, which needs its own layer before a hero can walk there.
 - There are no walk frames yet. A small hop and sway stand in for them.
-- Foot pivots for Elyra and Mira were measured by hand. Mira's design awaits the owner's approval.
+- Foot pivots for Elyra, Mira and Corin were measured by hand.
+- Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.
 - Hero names are not linked to the combat placeholders in `packages/game-data`.

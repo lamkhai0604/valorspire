@@ -47,12 +47,13 @@ export class Hud {
     for (const { art } of world.heroes) {
       const button = el("button", "party-hero");
       button.type = "button";
+      button.title = art.name;
       const face = el("img", "party-face");
       face.src = artUrl(art.portrait);
       face.alt = "";
       const status = el("span", "party-status");
       const label = el("span", "party-label");
-      label.append(el("span", "party-name", art.name), status);
+      label.append(el("span", "party-name", art.name.split(" ")[0]!), status);
       button.append(face, label);
       button.addEventListener("click", () => actions.chooseHero(art.id));
       this.party.set(art.id, { button, status });
