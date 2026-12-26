@@ -1,0 +1,9 @@
+{
+  "name": "@valorspire/game-data",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Versioned game content for Valorspire. Current content is placeholder only.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@valorspire/sim": "0.1.0" }
+}

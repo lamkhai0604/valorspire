@@ -1,0 +1,98 @@
+import { BUILDINGS, EDGES, NODES, type Building, type NodeId } from "./base-map.ts";
+import type { Facing } from "./facing.ts";
+import { insidePolygon, type Point } from "./geometry.ts";
+import { HEROES, type HeroArt, type HeroId } from "./heroes.ts";
+import { findPath, snapToPath, trimPath, type WalkGraph } from "./walk-graph.ts";
+import { Walker } from "./walker.ts";
+
+const GRAPH: WalkGraph = { nodes: NODES, edges: EDGES };
+/** Room a standing hero needs. Taller than wide, because a hero right below another one would cover it. */
+export const PERSONAL_SPACE = { across: 55, down: 78 } as const;
+const tooClose = (a: Point, b: Point): boolean => Math.hypot((a.x - b.x) / PERSONAL_SPACE.across, (a.y - b.y) / PERSONAL_SPACE.down) < 1;
+/** A hero's clickable body around the feet, in map pixels. */
+const HERO_BODY = { halfWidth: 25, height: 84, below: 7 };
+
+export interface HeroState {
+  art: HeroArt;
+  walker: Walker;
+  /** Seconds until this hero strolls on its own. */
+  restLeft: number;
+}
+
+export type Pick = { type: "hero"; hero: HeroState } | { type: "building"; building: Building } | { type: "ground"; point: Point };
+
+/**
+ * Everything that happens on the base screen, without rendering. The chosen
+ * hero walks where the player clicks; the others stroll between landmarks.
+ */
+export class BaseWorld {
+  readonly heroes: HeroState[];
+  selected: HeroId = "kaelen";
+  private readonly random: () => number;
+  private readonly strolling: boolean;
+
+  constructor(opts: { random?: () => number; strolling?: boolean } = {}) {
+    this.random = opts.random ?? Math.random;
+    this.strolling = opts.strolling ?? true;
+    this.heroes = HEROES.map((art, i) => ({ art, walker: new Walker(snapToPath(GRAPH, art.start).point, art.startFacing), restLeft: 3 + i * 2 }));
+  }
+
+  get selectedHero(): HeroState {
+    return this.heroes.find((h) => h.art.id === this.selected)!;
+  }
+
+  pick(p: Point): Pick {
+    const hero = [...this.heroes]
+      .sort((a, b) => b.walker.position.y - a.walker.position.y)
+      .find(({ walker: { position: f } }) => Math.abs(p.x - f.x) <= HERO_BODY.halfWidth && p.y >= f.y - HERO_BODY.height && p.y <= f.y + HERO_BODY.below);
+    if (hero) return { type: "hero", hero };
+    const building = BUILDINGS.find((b) => insidePolygon(p, b.outline));
+    if (building) return { type: "building", building };
+    return { type: "ground", point: p };
+  }
+
+  /**
+   * Sends a hero towards `target`. The chosen hero always gets the spot and the
+   * others make room; anyone else stops short of an occupied one.
+   */
+  send(hero: HeroState, target: Point, arrivalFacing: Facing | null = null): void {
+    const from = hero.walker.position;
+    let path = findPath(GRAPH, from, target);
+    if (hero.art.id === this.selected) {
+      hero.walker.follow(path, arrivalFacing);
+      this.makeRoom(hero);
+      return;
+    }
+    const others = this.heroes.filter((h) => h !== hero).map((h) => h.walker.destination);
+    const crowded = (at: Point) => others.some((o) => tooClose(o, at));
+    while (path.length > 0 && crowded(path[path.length - 1]!)) path = trimPath(from, path, 10);
+    hero.walker.follow(path, arrivalFacing);
+  }
+
+  /** Anyone standing at, or heading to, the chosen hero's destination walks to a free landmark instead. */
+  private makeRoom(hero: HeroState): void {
+    for (const other of this.heroes) {
+      if (other === hero || !tooClose(other.walker.destination, hero.walker.destination)) continue;
+      const taken = this.heroes.filter((h) => h !== other).map((h) => h.walker.destination);
+      const free = Object.values(NODES).filter((n) => !taken.some((t) => tooClose(t, n)));
+      const next = free[Math.floor(this.random() * free.length)];
+      if (next) other.walker.follow(findPath(GRAPH, other.walker.position, next));
+    }
+  }
+
+  sendToBuilding(hero: HeroState, building: Building): void {
+    this.send(hero, NODES[building.stand], building.face);
+  }
+
+  update(seconds: number): void {
+    for (const hero of this.heroes) {
+      hero.walker.update(seconds);
+      if (!this.strolling || hero.art.id === this.selected || hero.walker.walking) continue;
+      hero.restLeft -= seconds;
+      if (hero.restLeft > 0) continue;
+      hero.restLeft = 4 + this.random() * 6;
+      const ids = Object.keys(NODES) as NodeId[];
+      this.send(hero, NODES[ids[Math.floor(this.random() * ids.length)]!]);
+    }
+  }
+}

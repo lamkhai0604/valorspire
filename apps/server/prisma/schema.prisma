@@ -1,0 +1,147 @@
+// Valorspire server schema. Times are stored in UTC and always come from the server clock.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Account {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  sessions     Session[]
+  player       Player?
+  heroes       Hero[]
+  battles      Battle[]
+  floorClears  FloorClear[]
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  accountId String    @db.Uuid
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the bearer token. The token itself is never stored.
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([accountId])
+}
+
+model Player {
+  accountId      String   @id @db.Uuid
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  gold           Int      @default(0)
+  ore            Int      @default(0)
+  /// Highest tower floor cleared at least once. 0 = none.
+  highestFloor   Int      @default(0)
+  /// Owner decision D2: recruitment opens after the first floor 5 clear.
+  gachaUnlocked  Boolean  @default(false)
+  infirmaryLevel Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+enum HeroOrigin {
+  STARTER
+  HELPER
+  GACHA
+}
+
+model Hero {
+  id           String     @id @default(uuid()) @db.Uuid
+  accountId    String     @db.Uuid
+  account      Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  templateId   String
+  origin       HeroOrigin
+  level        Int        @default(1)
+  /// Current stars, raised by ascension.
+  stars        Int
+  /// Stars when the hero was obtained; fixed (hero design v0.1, option B).
+  originStars  Int
+  /// One of the seven combat classes, or null until the player chooses (summoned heroes start without one).
+  heroClass    String?
+  /// The hero's one innate talent, or null for the starter heroes until talents are assigned.
+  talentId     String?
+  /// Six card stats (hp, atk, def, mag, spd, luk) for summoned heroes; null for starters, which use their template.
+  cardStats    Json?
+  /// 0-3 when in the squad, null otherwise. Unique per account.
+  squadSlot    Int?
+  injuredUntil DateTime?
+  /// Locked by a dispatch until this time.
+  busyUntil    DateTime?
+  createdAt    DateTime   @default(now())
+
+  @@unique([accountId, squadSlot])
+  @@index([accountId])
+}
+
+enum BattleKind {
+  TOWER
+  DUNGEON
+}
+
+enum BattleMode {
+  LIVE
+  DISPATCH
+}
+
+model Battle {
+  id             String     @id @default(uuid()) @db.Uuid
+  accountId      String     @db.Uuid
+  account        Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// Client-chosen key; resending the same request returns this battle instead of a new one.
+  idempotencyKey String
+  /// Fingerprint of what was asked for, to reject a key reused for a different request.
+  requestKey     String
+  kind           BattleKind
+  mode           BattleMode
+  floor          Int?
+  dungeonId      String?
+  difficulty     String?
+  seed           BigInt
+  engineVersion  String
+  dataVersion    String
+  /// The complete resolved simulator input (seed, data version, every template used, squad, helper,
+  /// encounter definition) so the battle can be re-run without any lookup into live game data.
+  input          Json
+  /// The battle log header exactly as the engine produced it.
+  header         Json
+  /// Reward pinned when the battle started; settlement never reads live game data.
+  pendingReward  Json
+  outcome        String
+  reason         String
+  ticks          Int
+  wavesCleared   Int
+  hash           String
+  log            Json
+  /// What this battle granted, filled when the reward is settled.
+  reward         Json?
+  /// Hero ids that fell and went to the infirmary.
+  injuredHeroIds String[]
+  startedAt      DateTime
+  /// Live: equal to startedAt. Dispatch: when the result may be revealed and claimed.
+  readyAt        DateTime
+  claimedAt      DateTime?
+  createdAt      DateTime   @default(now())
+
+  @@unique([accountId, idempotencyKey])
+  @@index([accountId, createdAt])
+}
+
+/// One row per account and floor: the first clear. Its primary key makes the first-clear reward one-time.
+model FloorClear {
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  floor     Int
+  battleId  String   @unique @db.Uuid
+  clearedAt DateTime
+
+  @@id([accountId, floor])
+}

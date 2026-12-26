@@ -1,0 +1,207 @@
+/**
+ * Data contracts for the battle simulator.
+ * All numbers are integers. Time is measured in ticks (TICKS_PER_SECOND per second).
+ */
+
+export type Role = "tank" | "warrior" | "assassin" | "archer" | "mage" | "healer";
+export type DamageType = "physical" | "magic";
+export type Side = "ally" | "enemy";
+export type Mode = "normal" | "survival";
+
+export interface Stats {
+  hp: number;
+  /** Physical attack. */
+  atk: number;
+  /** Physical defence. */
+  def: number;
+  /** Magic attack, also drives healing. */
+  matk: number;
+  /** Magic defence. */
+  mdef: number;
+  /** Ticks between actions. Not scaled by level or stars. */
+  attackIntervalTicks: number;
+  /** 1 = melee (front-row rule applies), 2-3 = ranged. */
+  range: number;
+  /** Critical chance in per-mille (0-1000). Crits deal 150%. */
+  critPerMille: number;
+}
+
+/**
+ * How a unit picks its target.
+ * - nearest: lowest slot among reachable enemies (front row first)
+ * - lowestHp / highestAtk: among reachable enemies
+ * - backRowFirst: back-row enemies if any alive, ignoring the melee front-row rule
+ * - lowestHpAlly: living ally with the lowest HP ratio, self included
+ * - self
+ */
+export type TargetPolicy =
+  | "nearest"
+  | "lowestHp"
+  | "highestAtk"
+  | "backRowFirst"
+  | "lowestHpAlly"
+  | "self";
+
+export interface SkillDef {
+  id: string;
+  name: string;
+  /** damage: one target. aoeDamage: every living enemy. heal: one ally. */
+  effect: "damage" | "aoeDamage" | "heal";
+  damageType: DamageType;
+  /** Percentage of the relevant attack stat. */
+  powerPct: number;
+  cooldownTicks: number;
+  target: TargetPolicy;
+}
+
+export type Condition =
+  | { type: "always" }
+  | { type: "skillReady" }
+  | { type: "selfHpBelowPct"; pct: number }
+  | { type: "allyHpBelowPct"; pct: number }
+  | { type: "enemyCountAtLeast"; count: number };
+
+export type Action = { type: "basicAttack" } | { type: "useSkill" };
+
+/**
+ * A behaviour rule. Rules are checked in order each time the unit acts; the
+ * first rule whose conditions all hold and whose action has a valid target runs.
+ * If none runs, the unit makes a basic attack on the nearest reachable enemy.
+ */
+export interface BehaviorRule {
+  when: Condition[];
+  do: Action;
+  /** Overrides the default target policy (skill.target or "nearest"). */
+  target?: TargetPolicy;
+}
+
+export interface UnitTemplate {
+  id: string;
+  name: string;
+  role: Role;
+  /** Damage type of the basic attack. */
+  damageType: DamageType;
+  stats: Stats;
+  skill?: SkillDef;
+  rules: BehaviorRule[];
+}
+
+/** Hero slots: 0-1 front row, 2-3 back row. */
+export interface SquadMember {
+  templateId: string;
+  slot: number;
+  level: number;
+  stars: number;
+}
+
+/** Enemy slots: 0-2 front row, 3-5 back row. */
+export interface EnemyPlacement {
+  templateId: string;
+  slot: number;
+  level: number;
+}
+
+export interface Wave {
+  /**
+   * Survival only: tick at which the wave spawns. If the field is cleared
+   * earlier, the next wave spawns on the following tick instead.
+   * The first wave always spawns at tick 0.
+   */
+  atTick?: number;
+  enemies: EnemyPlacement[];
+}
+
+export interface Encounter {
+  id: string;
+  mode: Mode;
+  waves: Wave[];
+  /** Normal: running out of time is a timeout loss. Survival: lasting until here is a win. */
+  timeLimitTicks: number;
+}
+
+/**
+ * A helping hero that fights beside the squad without taking one of its four
+ * slots (owner decision D1/D2: one extra hero joins on floor 5).
+ * It stands in the back row and is targetable like any ally.
+ */
+export interface HelperSpec {
+  member: Omit<SquadMember, "slot">;
+  /** Tick at which the helper joins. 0 = from the start. */
+  joinAtTick: number;
+}
+
+export interface BattleInput {
+  seed: number;
+  /** Version of the game data the templates came from; recorded in the log header. */
+  dataVersion: string;
+  heroes: Readonly<Record<string, UnitTemplate>>;
+  enemies: Readonly<Record<string, UnitTemplate>>;
+  squad: SquadMember[];
+  helper?: HelperSpec;
+  encounter: Encounter;
+  /**
+   * Owner decision (2026-12-25 Pacific): if the squad falls but the helper
+   * finishes the battle and meets the floor's goal, it is a win. Defaults to
+   * false. Set true for a rule where at least one squad member must stand.
+   */
+  requireSquadSurvivor?: boolean;
+}
+
+export type BattleEvent =
+  | { t: number; type: "spawn"; wave: number; units: string[] }
+  | { t: number; type: "join"; unit: string; templateId: string }
+  | { t: number; type: "attack"; src: string; dst: string; value: number; crit: boolean; hp: number }
+  | { t: number; type: "skill"; src: string; skill: string; dst: string; value: number; crit: boolean; hp: number }
+  | { t: number; type: "heal"; src: string; skill: string; dst: string; value: number; overheal: number; hp: number }
+  | { t: number; type: "death"; unit: string }
+  | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
+
+export type Outcome = "win" | "loss" | "timeout";
+
+/**
+ * allEnemiesDown: last wave cleared. squadDown: every squad member fell
+ * (helper ignored). alliesDown: no ally left at all. timeLimit: clock ran out.
+ */
+export type EndReason = "allEnemiesDown" | "squadDown" | "alliesDown" | "timeLimit";
+
+export interface BattleHeader {
+  engineVersion: string;
+  dataVersion: string;
+  seed: number;
+  encounterId: string;
+  mode: Mode;
+  ticksPerSecond: number;
+  /** Template id of the helper, or null. */
+  helperId: string | null;
+  helperJoinAtTick: number | null;
+  requireSquadSurvivor: boolean;
+}
+
+export interface UnitSummary {
+  uid: string;
+  templateId: string;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+}
+
+export interface BattleResult {
+  header: BattleHeader;
+  outcome: Outcome;
+  reason: EndReason;
+  ticks: number;
+  wavesCleared: number;
+  /** Squad members in slot order. */
+  allies: UnitSummary[];
+  /** The helper's final state, or null when there was no helper or it never joined. */
+  helper: UnitSummary | null;
+  /** Template ids of squad members that fell (helper excluded). The server sends these to the infirmary. */
+  fallenHeroIds: string[];
+  /**
+   * Events in the exact order they happened. Within a tick, array order is the
+   * resolution order. Damage and heal events carry the target's HP afterwards.
+   */
+  log: BattleEvent[];
+  /** cyrb53 of header, outcome, reason, ticks and log. */
+  hash: string;
+}

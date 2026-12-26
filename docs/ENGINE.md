@@ -1,0 +1,92 @@
+# Battle simulator contract (engine 0.4.0)
+
+Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
+
+## Why deterministic
+
+The server runs every battle and stores the result. The client receives the seed and the log and only replays it, so a player cannot change the outcome by editing the client. Live battles and send-and-collect (dispatch) battles call the same function, so the two modes always give the same result for the same seed.
+
+Given the same `BattleInput`, `runBattle` returns an identical result, log and hash on any JavaScript runtime. To keep that true:
+
+- All numbers are integers. Divisions use `Math.floor`.
+- Randomness comes only from the seeded generator (mulberry32). The engine never calls `Math.random` or reads the clock.
+- Units act in a fixed order (below). Iteration never depends on object key order.
+
+## Time
+
+- 10 ticks per second (`TICKS_PER_SECOND`).
+- Every unit has `attackIntervalTicks`. Its action timer starts at that value, counts down once per tick, and the unit acts when it reaches zero.
+- Skill cooldown counts down once per tick and starts full.
+
+## Order within a tick
+
+1. Survival only: if the field was cleared on the previous tick, the next wave arrives now (one wave). Then every wave whose `atTick` has come spawns, in wave order, so waves sharing a tick arrive together, including on the final tick. Waves scheduled at tick 0 arrive with the first wave.
+2. The helper joins if its `joinAtTick` has come.
+3. Squad members act in slot order (0, 1, 2, 3), then the helper, then enemies in spawn order.
+4. Check the end, loss before win: no ally standing (`alliesDown`); squad down while only the helper stands, only when `requireSquadSurvivor` is set (`squadDown`); all enemies down with no waves left (`allEnemiesDown`).
+5. If the battle has not ended and this was the last tick: survival is a win, normal is a timeout (`timeLimit`).
+
+A unit killed earlier in the same tick does not act. Because the end check (4) runs before the clock check (5), killing the last enemy on the final tick is a win, and the last hero falling on the final tick of a survival battle is a loss. Both cases have tests.
+
+## Formation
+
+- Heroes: slots 0-1 front row, 2-3 back row.
+- Enemies: slots 0-2 front row, 3-5 back row.
+- Melee units (range 1) can only hit the front row while any front-row unit is alive.
+- Ranged units (range 2-3) can hit any row.
+- `backRowFirst` targets the back row when it has anyone alive, ignoring the melee rule. This is the assassin's role.
+
+## Helper ally (owner decisions D1/D2)
+
+Floor 5 adds one helping hero beside the four-hero squad. It does not use a squad slot. It joins at `joinAtTick`, stands in the back row (slot 4) and can be targeted like any ally. Its id and join tick are recorded in the log header.
+
+Owner decision (2026-12-25 Pacific): if every squad member falls but the helper finishes the battle and meets the floor's goal (clears the waves, or lasts until the time limit in survival), it is a win. This is the default. A squad wiped out before the helper joins is a loss, because no ally is standing at that moment. `requireSquadSurvivor: true` keeps the stricter rule (squad down is a loss) available if a floor ever needs it.
+
+The helper never appears in `fallenHeroIds`, so it is never sent to the infirmary.
+
+## Behaviour rules
+
+Each unit has an ordered list of rules. When it acts, the first rule whose conditions all hold and whose action finds a valid target runs. If no rule runs, the unit makes a basic attack on the nearest reachable enemy.
+
+Conditions: `always`, `skillReady`, `selfHpBelowPct`, `allyHpBelowPct`, `enemyCountAtLeast`.
+Actions: `basicAttack`, `useSkill`.
+Target policies: `nearest`, `lowestHp`, `highestAtk`, `backRowFirst`, `lowestHpAlly`, `self`.
+
+Ties break by the lowest slot.
+
+## Numbers (provisional)
+
+- Stat scaling: `floor(base × starMultiplier × (100 + (level − 1) × 8) / 10000)`, star multipliers 100 / 115 / 130 / 150 / 175 %. Interval, range and crit chance are not scaled.
+- Damage: `floor(floor(attack × power% / 100) × 100 / (100 + defence))`, minimum 1. Physical uses atk/def, magic uses matk/mdef.
+- Crit: rolled on every hit so the random sequence does not depend on crit stats; a crit deals 150%.
+- Heal: `floor(matk × power% / 100)`, capped at missing HP. The log records the overheal.
+
+## Modes
+
+- Normal: one wave. Running out of time is `timeout`, which counts as not cleared.
+- Survival: several waves. A wave spawns at its `atTick`, or on the next tick if the field is cleared first. Lasting until the time limit, or clearing every wave, is a win.
+- `wavesCleared` counts spawned waves whose own enemies are all dead, so overlapping waves that die out of order are counted correctly.
+
+## Result
+
+`BattleResult` holds the header (engine version, data version, seed, encounter, mode, tick rate, helper id and join tick, `requireSquadSurvivor`), the outcome and end reason, ticks used, waves cleared, each squad member's final HP, the helper's final HP, the ids of fallen squad members (for the infirmary), the event log and a `cyrb53` hash of header, outcome, reason, ticks and log.
+
+Log events, in resolution order (array order within a tick is the order things happened):
+
+| Event | Fields |
+| --- | --- |
+| `spawn` | tick, wave index, unit ids |
+| `join` | tick, helper unit id, template id |
+| `attack` | tick, source, target, damage, crit, target HP afterwards |
+| `skill` | tick, source, skill id, target, damage, crit, target HP afterwards (one event per target for area skills) |
+| `heal` | tick, source, skill id, target, amount, overheal, target HP afterwards |
+| `death` | tick, unit id; always directly after the hit that caused it |
+| `end` | tick, outcome, reason |
+
+## Input validation
+
+`runBattle` rejects bad input with `BattleInputError` before simulating: seed outside 32 bits, squad size outside 1-4, duplicate or out-of-range slots, level outside 1-100, stars outside 1-5, unknown templates, empty or out-of-order waves, a normal encounter with more than one wave, a time limit outside 1-36000 ticks, and rules that use a skill the unit does not have, and a helper with an unknown template or a join tick outside the time limit.
+
+## Performance
+
+`npm run bench` on the floor 5 placeholder: about 0.18 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate thousands of battles per second.
