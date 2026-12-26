@@ -86,6 +86,8 @@ export class Hud {
     this.panelText.textContent = BUILDING_TEXT[building.id].summary;
     this.enter.hidden = building.id !== "tower_gate";
     this.panelNote.hidden = building.id === "tower_gate";
+    // The summoning circle sits where the panel normally opens.
+    this.panel.classList.toggle("is-aside", building.id === "summon");
     this.panel.hidden = false;
     this.dismissHint();
   }

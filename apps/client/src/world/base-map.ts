@@ -7,7 +7,7 @@ import type { Point } from "./geometry.ts";
 
 export const MAP_SIZE = { width: 1672, height: 941 } as const;
 
-export type BuildingId = "great_hall" | "inn" | "infirmary" | "training_hall" | "tower_gate";
+export type BuildingId = "great_hall" | "inn" | "infirmary" | "training_hall" | "tower_gate" | "summon";
 
 export interface Building {
   id: BuildingId;
@@ -69,6 +69,15 @@ export const BUILDINGS: readonly Building[] = [
     stand: "tower_foot",
     face: "N",
   },
+  {
+    id: "summon",
+    outline: poly(
+      [1155, 590], [1180, 590], [1225, 570], [1252, 570], [1290, 595], [1335, 618], [1370, 625], [1360, 740], [1325, 765], [1240, 735], [1210, 772], [1150, 758], [1165, 725], [1110, 735], [1110, 660], [1155, 640],
+    ),
+    sign: { x: 1238, y: 566 },
+    stand: "summon_foot",
+    face: "NE",
+  },
 ];
 
 /**
@@ -89,6 +98,7 @@ export const NODES = {
   training_side: { x: 870, y: 652 },
   south_path: { x: 935, y: 740 },
   south_stairs: { x: 965, y: 822 },
+  summon_foot: { x: 1168, y: 782 },
   west_fork: { x: 560, y: 420 },
   west_low: { x: 430, y: 378 },
   west_mid: { x: 310, y: 325 },
@@ -116,6 +126,7 @@ export const EDGES: ReadonlyArray<readonly [NodeId, NodeId]> = [
   ["plaza", "training_side"],
   ["training_side", "south_path"],
   ["south_path", "south_stairs"],
+  ["south_path", "summon_foot"],
   ["plaza", "west_fork"],
   ["west_fork", "west_low"],
   ["west_low", "west_mid"],
