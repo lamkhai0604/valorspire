@@ -37,8 +37,8 @@ export interface GameData {
   floors: FloorDef[];
   dungeons: DungeonDef[];
   /**
-   * The four heroes a new account owns (owner decision D2: tank, warrior,
-   * archer, healer; no recruitment before floor 5 is cleared).
+   * The four heroes a new account owns (hero registry, 2026-12-26: tank,
+   * archer, healer, mage; owner decision D2: no recruitment before floor 5 is cleared).
    */
   starterSquad: SquadMember[];
 }

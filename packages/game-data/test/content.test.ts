@@ -29,10 +29,12 @@ describe("placeholder content bundle", () => {
     expect(d.dungeons[0]!.difficulties.map((x) => x.id)).toEqual(["easy", "normal", "hard"]);
   });
 
-  it("a new account owns four different heroes: tank, warrior, archer and healer (D2)", () => {
+  it("a new account owns four different heroes: tank, archer, healer and mage, with their registry IDs", () => {
     expect(d.starterSquad.map((m) => m.slot).sort()).toEqual([0, 1, 2, 3]);
     expect(new Set(d.starterSquad.map((m) => m.templateId)).size).toBe(4);
-    expect(d.starterSquad.map((m) => d.heroes[m.templateId]!.role).sort()).toEqual(["archer", "healer", "tank", "warrior"]);
+    const roles = Object.fromEntries(d.starterSquad.map((m) => [m.templateId, d.heroes[m.templateId]!.role]));
+    expect(roles).toEqual({ H01: "tank", H02: "archer", H03: "healer", H04: "mage" });
+    expect(d.heroes["H05"]!.role).toBe("warrior");
   });
 
   it("only floor 5 brings a helper, and it is not one of the starter four (D1/D2)", () => {
@@ -59,8 +61,7 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
     for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
   });
 
-  // Measured on seeds 0-999 with engine 0.4.0: level 1 wins 376/1000 (the helper can now finish the fight, D2-a),
-  // level 2 and 3 win 1000/1000. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  // Measured on seeds 0-299 with engine 0.4.0: level 1 never wins, level 2 wins about 80%, level 3 always wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
   it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");

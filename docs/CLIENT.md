@@ -36,7 +36,7 @@ Tower Gate, then **Enter floor 1**. The simulator runs first and returns its log
 - **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. In the real game the server runs it and sends the result. Nothing is saved and there are no rewards.
 - 1x shows the battle at half pace, because floor 1 lasts about four seconds with the placeholder numbers. 2x is the true pace.
 - Only floor 1 has art. Other floors are refused.
-- Which hero stands in for which placeholder template is provisional: Kaelen tank, Corin warrior, Elyra archer, Mira healer.
+- Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04). Stats are still placeholders.
 
 ## Structure
 

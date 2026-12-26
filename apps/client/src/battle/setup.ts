@@ -20,12 +20,8 @@ export interface Battle {
   units: UnitInfo[];
 }
 
-/**
- * PROVISIONAL casting: which hero stands in for each placeholder template of
- * the starter squad (tank, warrior, archer, healer). The team has not assigned
- * roles to the four heroes yet.
- */
-const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "corin", H04: "elyra", H06: "mira" };
+/** Hero IDs from the owner's registry: Kaelen tank, Elyra archer, Mira healer, Corin mage. */
+const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin" };
 /** Floor 1 is two Starshard Slimes. Other floors need their own monsters before they can be shown. */
 const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { E01: "slime" };
 
