@@ -1,4 +1,4 @@
-import type { Encounter, SquadMember, UnitTemplate } from "@valorspire/sim";
+import type { Encounter, HelperSpec, SquadMember, UnitTemplate } from "@valorspire/sim";
 
 export interface HeroDef extends UnitTemplate {
   /** Base rarity when pulled. Final rates and pool are an open design decision. */
@@ -8,6 +8,8 @@ export interface HeroDef extends UnitTemplate {
 export interface FloorDef {
   floor: number;
   encounter: Encounter;
+  /** Owner decision D2: floor 5 adds one helping hero outside the four slots. Which hero, and when it joins, is PROVISIONAL. */
+  helper?: HelperSpec;
   /** PROVISIONAL reward for the first clear only. */
   firstClearReward: { gold: number };
 }
@@ -34,6 +36,9 @@ export interface GameData {
   enemies: Record<string, UnitTemplate>;
   floors: FloorDef[];
   dungeons: DungeonDef[];
-  /** Squad a new account starts with. */
+  /**
+   * The four heroes a new account owns (owner decision D2: tank, warrior,
+   * archer, healer; no recruitment before floor 5 is cleared).
+   */
   starterSquad: SquadMember[];
 }

@@ -117,11 +117,12 @@ const floors: FloorDef[] = [
       mode: "survival",
       timeLimitTicks: 1200,
       waves: [
-        { enemies: [e("E01", 0, 8), e("E01", 1, 8), e("E03", 3, 8)] },
-        { atTick: 300, enemies: [e("E02", 1, 10), e("E05", 0, 10), e("E04", 4, 10)] },
-        { atTick: 700, enemies: [e("E02", 0, 12), e("E02", 2, 12), e("E06", 3, 12), e("E03", 5, 12)] },
+        { enemies: [e("E01", 0, 9), e("E01", 1, 9), e("E03", 3, 9)] },
+        { atTick: 300, enemies: [e("E02", 1, 12), e("E05", 0, 12), e("E04", 4, 12)] },
+        { atTick: 700, enemies: [e("E02", 0, 14), e("E02", 2, 14), e("E06", 3, 14), e("E03", 5, 14)] },
       ],
     } satisfies Encounter,
+    helper: { member: { templateId: "H03", level: 1, stars: 4 }, joinAtTick: 300 },
     firstClearReward: { gold: 300 },
   },
 ];

@@ -119,6 +119,17 @@ export interface Encounter {
   timeLimitTicks: number;
 }
 
+/**
+ * A helping hero that fights beside the squad without taking one of its four
+ * slots (owner decision D1/D2: one extra hero joins on floor 5).
+ * It stands in the back row and is targetable like any ally.
+ */
+export interface HelperSpec {
+  member: Omit<SquadMember, "slot">;
+  /** Tick at which the helper joins. 0 = from the start. */
+  joinAtTick: number;
+}
+
 export interface BattleInput {
   seed: number;
   /** Version of the game data the templates came from; recorded in the log header. */
@@ -126,18 +137,32 @@ export interface BattleInput {
   heroes: Readonly<Record<string, UnitTemplate>>;
   enemies: Readonly<Record<string, UnitTemplate>>;
   squad: SquadMember[];
+  helper?: HelperSpec;
   encounter: Encounter;
+  /**
+   * PROVISIONAL (proposed in D2, awaiting owner decision): when true, the
+   * battle is lost as soon as every squad member is down, even if a helper
+   * still stands. Defaults to true.
+   */
+  requireSquadSurvivor?: boolean;
 }
 
 export type BattleEvent =
   | { t: number; type: "spawn"; wave: number; units: string[] }
-  | { t: number; type: "attack"; src: string; dst: string; value: number; crit: boolean }
-  | { t: number; type: "skill"; src: string; skill: string; dst: string; value: number; crit: boolean }
-  | { t: number; type: "heal"; src: string; skill: string; dst: string; value: number; overheal: number }
+  | { t: number; type: "join"; unit: string; templateId: string }
+  | { t: number; type: "attack"; src: string; dst: string; value: number; crit: boolean; hp: number }
+  | { t: number; type: "skill"; src: string; skill: string; dst: string; value: number; crit: boolean; hp: number }
+  | { t: number; type: "heal"; src: string; skill: string; dst: string; value: number; overheal: number; hp: number }
   | { t: number; type: "death"; unit: string }
-  | { t: number; type: "end"; outcome: Outcome };
+  | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
 
 export type Outcome = "win" | "loss" | "timeout";
+
+/**
+ * allEnemiesDown: last wave cleared. squadDown: every squad member fell
+ * (helper ignored). alliesDown: no ally left at all. timeLimit: clock ran out.
+ */
+export type EndReason = "allEnemiesDown" | "squadDown" | "alliesDown" | "timeLimit";
 
 export interface BattleHeader {
   engineVersion: string;
@@ -146,6 +171,10 @@ export interface BattleHeader {
   encounterId: string;
   mode: Mode;
   ticksPerSecond: number;
+  /** Template id of the helper, or null. */
+  helperId: string | null;
+  helperJoinAtTick: number | null;
+  requireSquadSurvivor: boolean;
 }
 
 export interface UnitSummary {
@@ -159,12 +188,20 @@ export interface UnitSummary {
 export interface BattleResult {
   header: BattleHeader;
   outcome: Outcome;
+  reason: EndReason;
   ticks: number;
   wavesCleared: number;
+  /** Squad members in slot order. */
   allies: UnitSummary[];
-  /** Template ids of heroes that fell. The server sends these to the infirmary. */
+  /** The helper's final state, or null when there was no helper or it never joined. */
+  helper: UnitSummary | null;
+  /** Template ids of squad members that fell (helper excluded). The server sends these to the infirmary. */
   fallenHeroIds: string[];
+  /**
+   * Events in the exact order they happened. Within a tick, array order is the
+   * resolution order. Damage and heal events carry the target's HP afterwards.
+   */
   log: BattleEvent[];
-  /** cyrb53 of header, outcome, ticks and log. */
+  /** cyrb53 of header, outcome, reason, ticks and log. */
   hash: string;
 }

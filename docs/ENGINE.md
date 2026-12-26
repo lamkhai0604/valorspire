@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.1.0)
+# Battle simulator contract (engine 0.2.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -21,10 +21,12 @@ Given the same `BattleInput`, `runBattle` returns an identical result, log and h
 ## Order within a tick
 
 1. Survival only: spawn the next wave if its `atTick` has come, or if the field was cleared on the previous tick.
-2. Allies act in slot order (0, 1, 2, 3), then enemies in spawn order.
-3. Check the end: all allies down is a loss; all enemies down with no waves left is a win.
+2. The helper joins if its `joinAtTick` has come.
+3. Squad members act in slot order (0, 1, 2, 3), then the helper, then enemies in spawn order.
+4. Check the end, loss before win: no ally standing (`alliesDown`); squad down while only the helper stands (`squadDown`, see below); all enemies down with no waves left (`allEnemiesDown`).
+5. If the battle has not ended and this was the last tick: survival is a win, normal is a timeout (`timeLimit`).
 
-A unit killed earlier in the same tick does not act.
+A unit killed earlier in the same tick does not act. Because the end check (4) runs before the clock check (5), killing the last enemy on the final tick is a win, and the last hero falling on the final tick of a survival battle is a loss. Both cases have tests.
 
 ## Formation
 
@@ -33,6 +35,14 @@ A unit killed earlier in the same tick does not act.
 - Melee units (range 1) can only hit the front row while any front-row unit is alive.
 - Ranged units (range 2-3) can hit any row.
 - `backRowFirst` targets the back row when it has anyone alive, ignoring the melee rule. This is the assassin's role.
+
+## Helper ally (owner decisions D1/D2)
+
+Floor 5 adds one helping hero beside the four-hero squad. It does not use a squad slot. It joins at `joinAtTick`, stands in the back row (slot 4) and can be targeted like any ally. Its id and join tick are recorded in the log header.
+
+`requireSquadSurvivor` (default true) ends the battle as a loss when every squad member is down even if the helper still stands. This follows the proposal in D2 and waits for the owner's decision; set it to false to let the helper fight on alone.
+
+The helper never appears in `fallenHeroIds`, so it is never sent to the infirmary.
 
 ## Behaviour rules
 
@@ -58,14 +68,24 @@ Ties break by the lowest slot.
 
 ## Result
 
-`BattleResult` holds the header (engine version, data version, seed, encounter, mode, tick rate), the outcome, ticks used, waves cleared, each hero's final HP, the ids of fallen heroes (for the infirmary), the event log and a `cyrb53` hash of header, outcome, ticks and log.
+`BattleResult` holds the header (engine version, data version, seed, encounter, mode, tick rate, helper id and join tick, `requireSquadSurvivor`), the outcome and end reason, ticks used, waves cleared, each squad member's final HP, the helper's final HP, the ids of fallen squad members (for the infirmary), the event log and a `cyrb53` hash of header, outcome, reason, ticks and log.
 
-Log events: `spawn`, `attack`, `skill`, `heal`, `death`, `end`.
+Log events, in resolution order (array order within a tick is the order things happened):
+
+| Event | Fields |
+| --- | --- |
+| `spawn` | tick, wave index, unit ids |
+| `join` | tick, helper unit id, template id |
+| `attack` | tick, source, target, damage, crit, target HP afterwards |
+| `skill` | tick, source, skill id, target, damage, crit, target HP afterwards (one event per target for area skills) |
+| `heal` | tick, source, skill id, target, amount, overheal, target HP afterwards |
+| `death` | tick, unit id; always directly after the hit that caused it |
+| `end` | tick, outcome, reason |
 
 ## Input validation
 
-`runBattle` rejects bad input with `BattleInputError` before simulating: seed outside 32 bits, squad size outside 1-4, duplicate or out-of-range slots, level outside 1-100, stars outside 1-5, unknown templates, empty or out-of-order waves, a normal encounter with more than one wave, a time limit outside 1-36000 ticks, and rules that use a skill the unit does not have.
+`runBattle` rejects bad input with `BattleInputError` before simulating: seed outside 32 bits, squad size outside 1-4, duplicate or out-of-range slots, level outside 1-100, stars outside 1-5, unknown templates, empty or out-of-order waves, a normal encounter with more than one wave, a time limit outside 1-36000 ticks, and rules that use a skill the unit does not have, and a helper with an unknown template or a join tick outside the time limit.
 
 ## Performance
 
-`npm run bench` on the floor 5 placeholder: about 0.17 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate thousands of battles per second.
+`npm run bench` on the floor 5 placeholder: about 0.18 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate thousands of battles per second.

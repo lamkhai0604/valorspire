@@ -1,5 +1,5 @@
 import { runBattle } from "./engine.ts";
-import type { BattleInput, Outcome } from "./types.ts";
+import type { BattleInput, EndReason, Outcome } from "./types.ts";
 
 /**
  * Dispatch ("send and collect") runs exactly the same simulation as a live
@@ -8,6 +8,7 @@ import type { BattleInput, Outcome } from "./types.ts";
  */
 export interface DispatchSummary {
   outcome: Outcome;
+  reason: EndReason;
   ticks: number;
   wavesCleared: number;
   fallenHeroIds: string[];
@@ -16,5 +17,5 @@ export interface DispatchSummary {
 
 export function summarizeForDispatch(input: BattleInput): DispatchSummary {
   const r = runBattle(input);
-  return { outcome: r.outcome, ticks: r.ticks, wavesCleared: r.wavesCleared, fallenHeroIds: r.fallenHeroIds, hash: r.hash };
+  return { outcome: r.outcome, reason: r.reason, ticks: r.ticks, wavesCleared: r.wavesCleared, fallenHeroIds: r.fallenHeroIds, hash: r.hash };
 }

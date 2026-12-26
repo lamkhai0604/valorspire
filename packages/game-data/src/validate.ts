@@ -1,4 +1,4 @@
-import { validateBattleInput, type BattleInput, type Encounter } from "@valorspire/sim";
+import { validateBattleInput, type BattleInput, type Encounter, type HelperSpec } from "@valorspire/sim";
 import type { GameData } from "./types.ts";
 
 export class GameDataError extends Error {
@@ -28,7 +28,7 @@ export function validateGameData(data: GameData): void {
   if (Object.keys(data.heroes).some((id) => id in data.enemies)) fail("hero and enemy ids must not overlap");
 
   const encounterIds = new Set<string>();
-  const check = (enc: Encounter) => {
+  const check = (enc: Encounter, helper?: HelperSpec) => {
     if (encounterIds.has(enc.id)) fail(`encounter id ${enc.id} is used twice`);
     encounterIds.add(enc.id);
     const probe: BattleInput = {
@@ -38,6 +38,7 @@ export function validateGameData(data: GameData): void {
       enemies: data.enemies,
       squad: data.starterSquad,
       encounter: enc,
+      ...(helper ? { helper } : {}),
     };
     try {
       validateBattleInput(probe);
@@ -48,7 +49,7 @@ export function validateGameData(data: GameData): void {
 
   data.floors.forEach((f, i) => {
     if (f.floor !== i + 1) fail(`floors must be numbered 1..n in order (found ${f.floor} at position ${i + 1})`);
-    check(f.encounter);
+    check(f.encounter, f.helper);
   });
   for (const d of data.dungeons) {
     const ids = d.difficulties.map((x) => x.id).join(",");

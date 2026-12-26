@@ -1,4 +1,4 @@
-import { CRIT_MULTIPLIER_PCT, ENGINE_VERSION, TICKS_PER_SECOND } from "./constants.ts";
+import { CRIT_MULTIPLIER_PCT, ENGINE_VERSION, HELPER_SLOT, TICKS_PER_SECOND } from "./constants.ts";
 import { cyrb53 } from "./hash.ts";
 import { Rng } from "./rng.ts";
 import { scaleStats } from "./scaling.ts";
@@ -10,10 +10,12 @@ import type {
   BehaviorRule,
   Condition,
   DamageType,
+  EndReason,
   Outcome,
   Side,
   Stats,
   TargetPolicy,
+  UnitSummary,
   UnitTemplate,
 } from "./types.ts";
 import { validateBattleInput } from "./validate.ts";
@@ -41,7 +43,11 @@ const hpPerMille = (u: Unit): number => Math.floor((u.hp * 1000) / u.maxHp);
 class Battle {
   private readonly rng: Rng;
   private readonly log: BattleEvent[] = [];
+  /** Squad members in slot order, then the helper once it joins. */
   private readonly allies: Unit[] = [];
+  private readonly squadSize: number;
+  private helper: Unit | null = null;
+  private readonly requireSquadSurvivor: boolean;
   private enemies: Unit[] = [];
   private tick = 0;
   private nextWave = 0;
@@ -53,11 +59,33 @@ class Battle {
   constructor(input: BattleInput) {
     this.input = input;
     this.rng = new Rng(input.seed);
+    this.requireSquadSurvivor = input.requireSquadSurvivor ?? true;
     const squad = [...input.squad].sort((a, b) => a.slot - b.slot);
     for (const m of squad) {
       const template = input.heroes[m.templateId]!;
       this.allies.push(this.makeUnit(`A${m.slot}`, "ally", m.slot, template, scaleStats(template.stats, m.level, m.stars)));
     }
+    this.squadSize = this.allies.length;
+  }
+
+  private helperDue(): boolean {
+    const h = this.input.helper;
+    return h !== undefined && this.helper === null && h.joinAtTick <= this.tick;
+  }
+
+  private joinHelper(): void {
+    const spec = this.input.helper!;
+    const template = this.input.heroes[spec.member.templateId]!;
+    const unit = this.makeUnit("H", "ally", HELPER_SLOT, template, scaleStats(template.stats, spec.member.level, spec.member.stars));
+    this.helper = unit;
+    this.allies.push(unit);
+    this.log.push({ t: this.tick, type: "join", unit: unit.uid, templateId: template.id });
+  }
+
+  private squadAlive(): number {
+    let n = 0;
+    for (let i = 0; i < this.squadSize; i++) if (this.allies[i]!.alive) n += 1;
+    return n;
   }
 
   private makeUnit(uid: string, side: Side, slot: number, template: UnitTemplate, stats: Stats): Unit {
@@ -171,8 +199,13 @@ class Battle {
     return { value: Math.max(1, value), crit };
   }
 
-  private applyDamage(target: Unit, value: number): void {
+  /** Lowers HP. The caller logs the hit, then calls settleDeath so the death follows the hit in the log. */
+  private applyDamage(target: Unit, value: number): number {
     target.hp = Math.max(0, target.hp - value);
+    return target.hp;
+  }
+
+  private settleDeath(target: Unit): void {
     if (target.hp === 0 && target.alive) {
       target.alive = false;
       this.log.push({ t: this.tick, type: "death", unit: target.uid });
@@ -183,8 +216,9 @@ class Battle {
     const target = this.pickTarget(u, policy);
     if (!target || target.side === u.side) return false;
     const { value, crit } = this.computeDamage(u, target, u.template.damageType, 100);
-    this.log.push({ t: this.tick, type: "attack", src: u.uid, dst: target.uid, value, crit });
-    this.applyDamage(target, value);
+    const hp = this.applyDamage(target, value);
+    this.log.push({ t: this.tick, type: "attack", src: u.uid, dst: target.uid, value, crit, hp });
+    this.settleDeath(target);
     return true;
   }
 
@@ -196,7 +230,7 @@ class Battle {
       const amount = Math.floor((u.stats.matk * skill.powerPct) / 100);
       const value = Math.min(amount, target.maxHp - target.hp);
       target.hp += value;
-      this.log.push({ t: this.tick, type: "heal", src: u.uid, skill: skill.id, dst: target.uid, value, overheal: amount - value });
+      this.log.push({ t: this.tick, type: "heal", src: u.uid, skill: skill.id, dst: target.uid, value, overheal: amount - value, hp: target.hp });
     } else {
       const targets =
         skill.effect === "aoeDamage"
@@ -205,8 +239,9 @@ class Battle {
       if (targets.length === 0) return false;
       for (const target of targets) {
         const { value, crit } = this.computeDamage(u, target, skill.damageType, skill.powerPct);
-        this.log.push({ t: this.tick, type: "skill", src: u.uid, skill: skill.id, dst: target.uid, value, crit });
-        this.applyDamage(target, value);
+        const hp = this.applyDamage(target, value);
+        this.log.push({ t: this.tick, type: "skill", src: u.uid, skill: skill.id, dst: target.uid, value, crit, hp });
+        this.settleDeath(target);
       }
     }
     u.skillCooldown = skill.cooldownTicks;
@@ -218,14 +253,27 @@ class Battle {
     return wave !== undefined && wave.atTick !== undefined && wave.atTick <= this.tick;
   }
 
+  /** Loss is checked before win. With the current rules both cannot happen in the same tick. */
+  private endOfTick(): { outcome: Outcome; reason: EndReason } | undefined {
+    if (this.living("ally").length === 0) return { outcome: "loss", reason: "alliesDown" };
+    if (this.requireSquadSurvivor && this.squadAlive() === 0) return { outcome: "loss", reason: "squadDown" };
+    if (this.living("enemy").length === 0) {
+      if (this.nextWave >= this.input.encounter.waves.length) return { outcome: "win", reason: "allEnemiesDown" };
+      // Field cleared early: the next wave arrives on the next tick.
+      this.pendingEarlySpawn = true;
+    }
+    return undefined;
+  }
+
   run(): BattleResult {
     const { encounter } = this.input;
     this.spawnWave();
-    let outcome: Outcome | undefined;
+    if (this.helperDue()) this.joinHelper();
+    let end: { outcome: Outcome; reason: EndReason } | undefined;
 
-    while (outcome === undefined) {
+    while (end === undefined) {
       if (this.tick >= encounter.timeLimitTicks) {
-        outcome = encounter.mode === "survival" ? "win" : "timeout";
+        end = { outcome: encounter.mode === "survival" ? "win" : "timeout", reason: "timeLimit" };
         break;
       }
       this.tick += 1;
@@ -234,8 +282,9 @@ class Battle {
         this.pendingEarlySpawn = false;
         this.spawnWave();
       }
+      if (this.helperDue()) this.joinHelper();
 
-      // Fixed order: allies by slot, then enemies by spawn order. This is part of the engine contract.
+      // Fixed order: squad by slot, helper, then enemies by spawn order. This is part of the engine contract.
       for (const u of [...this.allies, ...this.enemies]) {
         if (!u.alive) continue;
         if (u.skillCooldown > 0) u.skillCooldown -= 1;
@@ -245,20 +294,11 @@ class Battle {
         this.act(u);
       }
 
-      if (this.living("ally").length === 0) {
-        outcome = "loss";
-      } else if (this.living("enemy").length === 0) {
-        if (this.nextWave >= encounter.waves.length) {
-          outcome = "win";
-        } else {
-          // Field cleared early: the next wave arrives on the next tick.
-          this.pendingEarlySpawn = true;
-        }
-      }
+      end = this.endOfTick();
     }
 
     this.wavesCleared = this.living("enemy").length === 0 ? this.nextWave : this.nextWave - 1;
-    this.log.push({ t: this.tick, type: "end", outcome });
+    this.log.push({ t: this.tick, type: "end", outcome: end.outcome, reason: end.reason });
 
     const header: BattleHeader = {
       engineVersion: ENGINE_VERSION,
@@ -267,15 +307,22 @@ class Battle {
       encounterId: encounter.id,
       mode: encounter.mode,
       ticksPerSecond: TICKS_PER_SECOND,
+      helperId: this.input.helper?.member.templateId ?? null,
+      helperJoinAtTick: this.input.helper?.joinAtTick ?? null,
+      requireSquadSurvivor: this.requireSquadSurvivor,
     };
-    const hash = cyrb53(JSON.stringify({ header, outcome, ticks: this.tick, log: this.log }));
+    const summary = (u: Unit): UnitSummary => ({ uid: u.uid, templateId: u.template.id, hp: u.hp, maxHp: u.maxHp, alive: u.alive });
+    const squad = this.allies.slice(0, this.squadSize);
+    const hash = cyrb53(JSON.stringify({ header, outcome: end.outcome, reason: end.reason, ticks: this.tick, log: this.log }));
     return {
       header,
-      outcome,
+      outcome: end.outcome,
+      reason: end.reason,
       ticks: this.tick,
       wavesCleared: this.wavesCleared,
-      allies: this.allies.map((u) => ({ uid: u.uid, templateId: u.template.id, hp: u.hp, maxHp: u.maxHp, alive: u.alive })),
-      fallenHeroIds: this.allies.filter((u) => !u.alive).map((u) => u.template.id),
+      allies: squad.map(summary),
+      helper: this.helper ? summary(this.helper) : null,
+      fallenHeroIds: squad.filter((u) => !u.alive).map((u) => u.template.id),
       log: this.log,
       hash,
     };

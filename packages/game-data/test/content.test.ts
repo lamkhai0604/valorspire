@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { runBattle, type Encounter, type SquadMember } from "@valorspire/sim";
+import { runBattle, type Encounter, type HelperSpec, type SquadMember } from "@valorspire/sim";
 import { GameDataError, placeholderData as d, validateGameData, type GameData } from "@valorspire/game-data";
 
-const fight = (encounter: Encounter, squad: SquadMember[] = d.starterSquad, seed = 1) =>
-  runBattle({ seed, dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, squad, encounter });
+const fight = (encounter: Encounter, squad: SquadMember[] = d.starterSquad, seed = 1, helper?: HelperSpec) =>
+  runBattle({ seed, dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, squad, encounter, ...(helper ? { helper } : {}) });
+
+const f5 = d.floors[4]!;
 
 const atLevel = (level: number) => d.starterSquad.map((m) => ({ ...m, level }));
 
@@ -27,8 +29,16 @@ describe("placeholder content bundle", () => {
     expect(d.dungeons[0]!.difficulties.map((x) => x.id)).toEqual(["easy", "normal", "hard"]);
   });
 
-  it("starter squad has 4 heroes in two rows", () => {
+  it("a new account owns four different heroes: tank, warrior, archer and healer (D2)", () => {
     expect(d.starterSquad.map((m) => m.slot).sort()).toEqual([0, 1, 2, 3]);
+    expect(new Set(d.starterSquad.map((m) => m.templateId)).size).toBe(4);
+    expect(d.starterSquad.map((m) => d.heroes[m.templateId]!.role).sort()).toEqual(["archer", "healer", "tank", "warrior"]);
+  });
+
+  it("only floor 5 brings a helper, and it is not one of the starter four (D1/D2)", () => {
+    expect(d.floors.slice(0, 4).every((f) => f.helper === undefined)).toBe(true);
+    expect(f5.helper).toBeDefined();
+    expect(d.starterSquad.map((m) => m.templateId)).not.toContain(f5.helper!.member.templateId);
   });
 });
 
@@ -49,14 +59,14 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
     for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
   });
 
-  it("floor 5 survival beats a new squad, so the loss and infirmary loop can be tested", () => {
-    const r = fight(d.floors[4]!.encounter);
+  it("floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
+    const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");
     expect(r.fallenHeroIds.length).toBeGreaterThan(0);
   });
 
   it("a few levels of training turn floor 5 into a win", () => {
-    expect(fight(d.floors[4]!.encounter, atLevel(3)).outcome).toBe("win");
+    expect(fight(f5.encounter, atLevel(3), 1, f5.helper).outcome).toBe("win");
   });
 
   it("dungeon hard is out of reach at level 1 but easy and normal are not", () => {
@@ -78,6 +88,7 @@ describe("validateGameData catches broken bundles", () => {
     ["duplicate encounter id", (g) => void (g.floors[1]!.encounter.id = "F1")],
     ["dungeon missing a difficulty", (g) => void g.dungeons[0]!.difficulties.pop()],
     ["zero dispatch time", (g) => void (g.dungeons[0]!.difficulties[0]!.dispatchSeconds = 0)],
+    ["unknown helper hero", (g) => void (g.floors[4]!.helper!.member.templateId = "H99")],
     ["hero id reused as enemy id", (g) => void (g.enemies["H01"] = { ...g.enemies["E01"]!, id: "H01" })],
   ];
   it.each(cases)("rejects %s", (_n, breakIt) => {

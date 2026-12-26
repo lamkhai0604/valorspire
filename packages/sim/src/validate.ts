@@ -64,6 +64,19 @@ export function validateBattleInput(input: BattleInput): void {
     validateTemplate(t, "hero");
   }
 
+  if (input.helper !== undefined) {
+    const h = input.helper;
+    if (!inRange(h.member.level, 1, MAX_LEVEL)) fail(`helper level must be 1-${MAX_LEVEL}`);
+    if (!inRange(h.member.stars, MIN_STARS, MAX_STARS)) fail(`helper stars must be ${MIN_STARS}-${MAX_STARS}`);
+    if (!inRange(h.joinAtTick, 0, encounter.timeLimitTicks)) fail("helper joinAtTick is outside the time limit");
+    const t = input.heroes[h.member.templateId];
+    if (!t) fail(`unknown helper template ${h.member.templateId}`);
+    validateTemplate(t, "helper");
+  }
+  if (input.requireSquadSurvivor !== undefined && typeof input.requireSquadSurvivor !== "boolean") {
+    fail("requireSquadSurvivor must be a boolean");
+  }
+
   if (encounter.mode !== "normal" && encounter.mode !== "survival") fail("encounter mode must be normal or survival");
   if (!inRange(encounter.timeLimitTicks, 1, MAX_TIME_LIMIT_TICKS)) {
     fail(`timeLimitTicks must be 1-${MAX_TIME_LIMIT_TICKS}`);

@@ -41,6 +41,9 @@ describe("determinism", () => {
       encounterId: "test-normal",
       mode: "normal",
       ticksPerSecond: 10,
+      helperId: null,
+      helperJoinAtTick: null,
+      requireSquadSurvivor: true,
     });
   });
 
@@ -48,8 +51,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.1.0",
-        "hash": "126838542fb949",
+        "engine": "0.2.0",
+        "hash": "172fc07c027611",
         "outcome": "win",
         "ticks": 50,
       }
@@ -61,6 +64,7 @@ describe("determinism", () => {
     const sent = summarizeForDispatch(standard(31));
     expect(sent).toEqual({
       outcome: live.outcome,
+      reason: live.reason,
       ticks: live.ticks,
       wavesCleared: live.wavesCleared,
       fallenHeroIds: live.fallenHeroIds,
@@ -155,7 +159,7 @@ describe("outcomes", () => {
     const r = runBattle(input([member("wall", 0)], normal([["wall", 0]], 50)));
     expect(r.outcome).toBe("timeout");
     expect(r.ticks).toBe(50);
-    expect(r.log.at(-1)).toEqual({ t: 50, type: "end", outcome: "timeout" });
+    expect(r.log.at(-1)).toEqual({ t: 50, type: "end", outcome: "timeout", reason: "timeLimit" });
   });
 
   it("survival: outlasting the timer is a win", () => {
@@ -212,6 +216,103 @@ describe("outcomes", () => {
     const strong = runBattle(input([member("brawler", 0, 10, 5)], foe));
     expect(weak.outcome).not.toBe("win");
     expect(strong.outcome).toBe("win");
+  });
+});
+
+describe("last tick", () => {
+  // pebble: 1 HP, acts every 10 ticks. wall: huge HP, 0 attack (still deals the minimum 1).
+  it("normal: killing the last enemy on the final tick is a win, not a timeout", () => {
+    const r = runBattle(input([member("brawler", 0)], normal([["pebble", 0]], 10)));
+    expect([r.outcome, r.reason, r.ticks]).toEqual(["win", "allEnemiesDown", 10]);
+    expect(runBattle(input([member("brawler", 0)], normal([["pebble", 0]], 9))).outcome).toBe("timeout");
+  });
+
+  it("survival: the last hero falling on the final tick is a loss, not a win", () => {
+    const enc = { id: "s", mode: "survival" as const, timeLimitTicks: 10, waves: [{ enemies: [{ templateId: "wall", slot: 0, level: 1 }] }] };
+    const r = runBattle(input([member("pebble", 0)], enc));
+    expect([r.outcome, r.reason, r.ticks]).toEqual(["loss", "alliesDown", 10]);
+    const longer = runBattle(input([member("wall", 0)], enc));
+    expect([longer.outcome, longer.reason]).toEqual(["win", "timeLimit"]);
+  });
+});
+
+describe("helper ally (floor 5)", () => {
+  const withHelper = (joinAtTick: number, require?: boolean): BattleInput => {
+    const i = input([member("pebble", 0)], normal([["brawler", 0]], 600));
+    i.helper = { member: { templateId: "wall", level: 1, stars: 1 }, joinAtTick };
+    if (require !== undefined) i.requireSquadSurvivor = require;
+    return i;
+  };
+
+  it("joins at its tick, stands in the back row and is recorded in the header", () => {
+    const r = runBattle(withHelper(5));
+    const join = r.log.find((e) => e.type === "join");
+    expect(join).toEqual({ t: 5, type: "join", unit: "H", templateId: "wall" });
+    expect(r.header.helperId).toBe("wall");
+    expect(r.header.helperJoinAtTick).toBe(5);
+    // the melee enemy still has to hit the front-row pebble first
+    expect(targetsOf(r.log, "E0-0")[0]).toBe("A0");
+  });
+
+  it("by default the battle is lost when the whole squad is down, even if the helper stands", () => {
+    const r = runBattle(withHelper(0));
+    expect([r.outcome, r.reason]).toEqual(["loss", "squadDown"]);
+    expect(r.helper?.alive).toBe(true);
+    expect(r.fallenHeroIds).toEqual(["pebble"]);
+  });
+
+  it("with requireSquadSurvivor off, the helper can carry on alone", () => {
+    const r = runBattle(withHelper(0, false));
+    expect(r.reason).not.toBe("squadDown");
+    expect(r.ticks).toBeGreaterThan(runBattle(withHelper(0)).ticks);
+  });
+
+  it("is never sent to the infirmary list", () => {
+    const i = input([member("brawler", 0)], normal([["brute", 0]]));
+    i.helper = { member: { templateId: "archer", level: 1, stars: 1 }, joinAtTick: 0 };
+    i.requireSquadSurvivor = false;
+    const r = runBattle(i);
+    expect(r.outcome).toBe("loss");
+    expect(r.helper?.alive).toBe(false);
+    expect(r.fallenHeroIds).toEqual(["brawler"]);
+  });
+
+  it("rejects an unknown helper or one that joins after the time limit", () => {
+    const a = withHelper(0);
+    a.helper!.member.templateId = "nobody";
+    expect(() => runBattle(a)).toThrow(BattleInputError);
+    const b = withHelper(601);
+    expect(() => runBattle(b)).toThrow(BattleInputError);
+  });
+});
+
+describe("log detail", () => {
+  it("each hit and heal records the target's HP afterwards, consistent with the values", () => {
+    const r = runBattle(standard(11));
+    const hp = new Map<string, number>();
+    for (const a of r.allies) hp.set(a.uid, a.maxHp);
+    for (const e of r.log) {
+      if (e.type === "attack" || e.type === "skill") {
+        const before = hp.get(e.dst);
+        if (before !== undefined) expect(e.hp).toBe(Math.max(0, before - e.value));
+        hp.set(e.dst, e.hp);
+      } else if (e.type === "heal") {
+        expect(e.hp).toBe(hp.get(e.dst)! + e.value);
+        hp.set(e.dst, e.hp);
+      }
+    }
+    for (const a of r.allies) expect(hp.get(a.uid)).toBe(a.hp);
+  });
+
+  it("a death comes right after the hit that caused it", () => {
+    const r = runBattle(standard(4));
+    r.log.forEach((e, i) => {
+      if (e.type === "death") {
+        const prev = r.log[i - 1]!;
+        expect(prev.type === "attack" || prev.type === "skill").toBe(true);
+        if (prev.type === "attack" || prev.type === "skill") expect([prev.dst, prev.hp]).toEqual([e.unit, 0]);
+      }
+    });
   });
 });
 
