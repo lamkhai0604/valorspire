@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { GameData } from "@valorspire/game-data";
-import { ENGINE_VERSION, runBattle, type BattleInput, type BattleResult, type HelperSpec, type UnitTemplate } from "@valorspire/sim";
+import { ENGINE_VERSION, runBattle, type BattleHeader, type BattleInput, type BattleResult, type HelperSpec, type UnitTemplate } from "@valorspire/sim";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
@@ -52,6 +52,30 @@ function squadInput(data: GameData, heroes: Hero[]): Pick<BattleInput, "heroes" 
     return { templateId: h.id, slot: h.squadSlot!, level: h.level, stars: h.stars };
   });
   return { heroes: templates, squad };
+}
+
+/** Keeps only the templates the battle used, so the stored input is complete and self-contained. */
+export function resolvedInput(input: BattleInput): BattleInput {
+  const heroIds = new Set<string>(input.squad.map((m) => m.templateId));
+  if (input.helper) heroIds.add(input.helper.member.templateId);
+  const enemyIds = new Set(input.encounter.waves.flatMap((w) => w.enemies.map((e) => e.templateId)));
+  const pick = (all: Readonly<Record<string, UnitTemplate>>, ids: Set<string>) =>
+    Object.fromEntries([...ids].sort().map((id) => [id, all[id]!]));
+  return {
+    seed: input.seed,
+    dataVersion: input.dataVersion,
+    heroes: pick(input.heroes, heroIds),
+    enemies: pick(input.enemies, enemyIds),
+    squad: input.squad,
+    ...(input.helper ? { helper: input.helper } : {}),
+    encounter: input.encounter,
+    ...(input.requireSquadSurvivor !== undefined ? { requireSquadSurvivor: input.requireSquadSurvivor } : {}),
+  };
+}
+
+/** Re-runs a stored battle from its persisted input alone. */
+export function replayStoredBattle(stored: { input: unknown }): BattleResult {
+  return runBattle(stored.input as BattleInput);
 }
 
 export class BattleService {
@@ -138,15 +162,16 @@ export class BattleService {
         ...(spec.helper ? { helper: spec.helper } : {}),
       };
       const result = runBattle(input);
+      const resolved = resolvedInput(input);
       const readyAt = new Date(now.getTime() + spec.dispatchSeconds * 1000);
 
       // Injuries start when the result becomes real for the player.
       const fallen = new Set(result.fallenHeroIds);
       for (const h of heroes) {
-        const data: Prisma.HeroUpdateInput = {};
-        if (spec.mode === "DISPATCH") data.busyUntil = readyAt;
-        if (fallen.has(h.id)) data.injuredUntil = new Date(readyAt.getTime() + infirmarySeconds(h.level, player.infirmaryLevel) * 1000);
-        if (Object.keys(data).length > 0) await tx.hero.update({ where: { id: h.id }, data });
+        const patch: Prisma.HeroUpdateInput = {};
+        if (spec.mode === "DISPATCH") patch.busyUntil = readyAt;
+        if (fallen.has(h.id)) patch.injuredUntil = new Date(readyAt.getTime() + infirmarySeconds(h.level, player.infirmaryLevel) * 1000);
+        if (Object.keys(patch).length > 0) await tx.hero.update({ where: { id: h.id }, data: patch });
       }
 
       const created = await tx.battle.create({
@@ -162,7 +187,9 @@ export class BattleService {
           seed: BigInt(seed),
           engineVersion: ENGINE_VERSION,
           dataVersion: data.dataVersion,
-          input: { squad: input.squad, heroes: templates, helper: input.helper ?? null, encounterId: spec.encounter.id } as unknown as Prisma.InputJsonValue,
+          input: resolved as unknown as Prisma.InputJsonValue,
+          header: result.header as unknown as Prisma.InputJsonValue,
+          pendingReward: spec.winReward,
           outcome: result.outcome,
           reason: result.reason,
           ticks: result.ticks,
@@ -175,15 +202,16 @@ export class BattleService {
         },
       });
 
-      const battle = spec.mode === "LIVE" ? await this.settle(tx, created, spec.winReward, result, now) : created;
-      return { battle: this.view(battle, now, result), replayed: false };
+      const battle = spec.mode === "LIVE" ? await this.settle(tx, created, now) : created;
+      return { battle: this.view(battle, now), replayed: false };
     });
   }
 
   /** Grants the reward once and marks the battle claimed. Caller holds the player lock. */
-  private async settle(tx: Tx, battle: Battle, winReward: { gold: number; ore: number }, result: Pick<BattleResult, "outcome">, now: Date) {
+  private async settle(tx: Tx, battle: Battle, now: Date) {
+    const winReward = battle.pendingReward as { gold: number; ore: number };
     let reward: Reward = NO_REWARD;
-    if (result.outcome === "win") {
+    if (battle.outcome === "win") {
       if (battle.kind === "TOWER") {
         const floor = battle.floor!;
         const already = await tx.floorClear.findUnique({ where: { accountId_floor: { accountId: battle.accountId, floor } } });
@@ -213,7 +241,7 @@ export class BattleService {
   }
 
   async claim(accountId: string, battleId: string) {
-    const { db, clock, data } = this.deps;
+    const { db, clock } = this.deps;
     return db.$transaction(async (tx) => {
       await this.lockPlayer(tx, accountId);
       const now = clock.now();
@@ -223,9 +251,8 @@ export class BattleService {
       if (now < battle.readyAt) {
         throw new AppError("NOT_READY", "The squad has not come back yet.", { readyAt: battle.readyAt.toISOString(), secondsRemaining: secondsUntil(battle.readyAt, now) });
       }
-      const diff = data.dungeons.find((d) => d.id === battle.dungeonId)?.difficulties.find((x) => x.id === battle.difficulty);
-      if (!diff) throw new Error(`battle ${battle.id} refers to missing dungeon data`);
-      const settled = await this.settle(tx, battle, diff.reward, { outcome: battle.outcome as BattleResult["outcome"] }, now);
+      // The reward was pinned at start, so later changes to game data cannot change or break this payout.
+      const settled = await this.settle(tx, battle, now);
       return { battle: this.view(settled, now), alreadyClaimed: false };
     });
   }
@@ -237,7 +264,7 @@ export class BattleService {
   }
 
   /** A dispatch shows no result or log until readyAt, so the client cannot learn the outcome early. */
-  private view(b: Battle, now: Date, fresh?: BattleResult) {
+  private view(b: Battle, now: Date) {
     const revealed = now >= b.readyAt;
     const status = b.claimedAt ? "claimed" : revealed ? "ready" : "in_progress";
     return {
@@ -259,7 +286,7 @@ export class BattleService {
             ticks: b.ticks,
             wavesCleared: b.wavesCleared,
             injuredHeroIds: b.injuredHeroIds,
-            header: fresh?.header ?? { engineVersion: b.engineVersion, dataVersion: b.dataVersion, seed: Number(b.seed) },
+            header: b.header as unknown as BattleHeader,
             hash: b.hash,
             log: b.log,
           }

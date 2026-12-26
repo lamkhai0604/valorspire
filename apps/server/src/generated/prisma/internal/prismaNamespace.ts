@@ -975,6 +975,8 @@ export const BattleScalarFieldEnum = {
   engineVersion: 'engineVersion',
   dataVersion: 'dataVersion',
   input: 'input',
+  header: 'header',
+  pendingReward: 'pendingReward',
   outcome: 'outcome',
   reason: 'reason',
   ticks: 'ticks',

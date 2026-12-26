@@ -108,8 +108,13 @@ model Battle {
   seed           BigInt
   engineVersion  String
   dataVersion    String
-  /// Full simulator input (squad snapshot, helper, encounter) so the battle can be re-run.
+  /// The complete resolved simulator input (seed, data version, every template used, squad, helper,
+  /// encounter definition) so the battle can be re-run without any lookup into live game data.
   input          Json
+  /// The battle log header exactly as the engine produced it.
+  header         Json
+  /// Reward pinned when the battle started; settlement never reads live game data.
+  pendingReward  Json
   outcome        String
   reason         String
   ticks          Int

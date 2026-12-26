@@ -102,6 +102,8 @@ export type BattleCountAggregateOutputType = {
   engineVersion: number
   dataVersion: number
   input: number
+  header: number
+  pendingReward: number
   outcome: number
   reason: number
   ticks: number
@@ -194,6 +196,8 @@ export type BattleCountAggregateInputType = {
   engineVersion?: true
   dataVersion?: true
   input?: true
+  header?: true
+  pendingReward?: true
   outcome?: true
   reason?: true
   ticks?: true
@@ -309,6 +313,8 @@ export type BattleGroupByOutputType = {
   engineVersion: string
   dataVersion: string
   input: runtime.JsonValue
+  header: runtime.JsonValue
+  pendingReward: runtime.JsonValue
   outcome: string
   reason: string
   ticks: number
@@ -360,6 +366,8 @@ export type BattleWhereInput = {
   engineVersion?: Prisma.StringFilter<"Battle"> | string
   dataVersion?: Prisma.StringFilter<"Battle"> | string
   input?: Prisma.JsonFilter<"Battle">
+  header?: Prisma.JsonFilter<"Battle">
+  pendingReward?: Prisma.JsonFilter<"Battle">
   outcome?: Prisma.StringFilter<"Battle"> | string
   reason?: Prisma.StringFilter<"Battle"> | string
   ticks?: Prisma.IntFilter<"Battle"> | number
@@ -389,6 +397,8 @@ export type BattleOrderByWithRelationInput = {
   engineVersion?: Prisma.SortOrder
   dataVersion?: Prisma.SortOrder
   input?: Prisma.SortOrder
+  header?: Prisma.SortOrder
+  pendingReward?: Prisma.SortOrder
   outcome?: Prisma.SortOrder
   reason?: Prisma.SortOrder
   ticks?: Prisma.SortOrder
@@ -422,6 +432,8 @@ export type BattleWhereUniqueInput = Prisma.AtLeast<{
   engineVersion?: Prisma.StringFilter<"Battle"> | string
   dataVersion?: Prisma.StringFilter<"Battle"> | string
   input?: Prisma.JsonFilter<"Battle">
+  header?: Prisma.JsonFilter<"Battle">
+  pendingReward?: Prisma.JsonFilter<"Battle">
   outcome?: Prisma.StringFilter<"Battle"> | string
   reason?: Prisma.StringFilter<"Battle"> | string
   ticks?: Prisma.IntFilter<"Battle"> | number
@@ -451,6 +463,8 @@ export type BattleOrderByWithAggregationInput = {
   engineVersion?: Prisma.SortOrder
   dataVersion?: Prisma.SortOrder
   input?: Prisma.SortOrder
+  header?: Prisma.SortOrder
+  pendingReward?: Prisma.SortOrder
   outcome?: Prisma.SortOrder
   reason?: Prisma.SortOrder
   ticks?: Prisma.SortOrder
@@ -487,6 +501,8 @@ export type BattleScalarWhereWithAggregatesInput = {
   engineVersion?: Prisma.StringWithAggregatesFilter<"Battle"> | string
   dataVersion?: Prisma.StringWithAggregatesFilter<"Battle"> | string
   input?: Prisma.JsonWithAggregatesFilter<"Battle">
+  header?: Prisma.JsonWithAggregatesFilter<"Battle">
+  pendingReward?: Prisma.JsonWithAggregatesFilter<"Battle">
   outcome?: Prisma.StringWithAggregatesFilter<"Battle"> | string
   reason?: Prisma.StringWithAggregatesFilter<"Battle"> | string
   ticks?: Prisma.IntWithAggregatesFilter<"Battle"> | number
@@ -514,6 +530,8 @@ export type BattleCreateInput = {
   engineVersion: string
   dataVersion: string
   input: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome: string
   reason: string
   ticks: number
@@ -543,6 +561,8 @@ export type BattleUncheckedCreateInput = {
   engineVersion: string
   dataVersion: string
   input: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome: string
   reason: string
   ticks: number
@@ -570,6 +590,8 @@ export type BattleUpdateInput = {
   engineVersion?: Prisma.StringFieldUpdateOperationsInput | string
   dataVersion?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome?: Prisma.StringFieldUpdateOperationsInput | string
   reason?: Prisma.StringFieldUpdateOperationsInput | string
   ticks?: Prisma.IntFieldUpdateOperationsInput | number
@@ -599,6 +621,8 @@ export type BattleUncheckedUpdateInput = {
   engineVersion?: Prisma.StringFieldUpdateOperationsInput | string
   dataVersion?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome?: Prisma.StringFieldUpdateOperationsInput | string
   reason?: Prisma.StringFieldUpdateOperationsInput | string
   ticks?: Prisma.IntFieldUpdateOperationsInput | number
@@ -627,6 +651,8 @@ export type BattleCreateManyInput = {
   engineVersion: string
   dataVersion: string
   input: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome: string
   reason: string
   ticks: number
@@ -654,6 +680,8 @@ export type BattleUpdateManyMutationInput = {
   engineVersion?: Prisma.StringFieldUpdateOperationsInput | string
   dataVersion?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome?: Prisma.StringFieldUpdateOperationsInput | string
   reason?: Prisma.StringFieldUpdateOperationsInput | string
   ticks?: Prisma.IntFieldUpdateOperationsInput | number
@@ -682,6 +710,8 @@ export type BattleUncheckedUpdateManyInput = {
   engineVersion?: Prisma.StringFieldUpdateOperationsInput | string
   dataVersion?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome?: Prisma.StringFieldUpdateOperationsInput | string
   reason?: Prisma.StringFieldUpdateOperationsInput | string
   ticks?: Prisma.IntFieldUpdateOperationsInput | number
@@ -733,6 +763,8 @@ export type BattleCountOrderByAggregateInput = {
   engineVersion?: Prisma.SortOrder
   dataVersion?: Prisma.SortOrder
   input?: Prisma.SortOrder
+  header?: Prisma.SortOrder
+  pendingReward?: Prisma.SortOrder
   outcome?: Prisma.SortOrder
   reason?: Prisma.SortOrder
   ticks?: Prisma.SortOrder
@@ -889,6 +921,8 @@ export type BattleCreateWithoutAccountInput = {
   engineVersion: string
   dataVersion: string
   input: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome: string
   reason: string
   ticks: number
@@ -916,6 +950,8 @@ export type BattleUncheckedCreateWithoutAccountInput = {
   engineVersion: string
   dataVersion: string
   input: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome: string
   reason: string
   ticks: number
@@ -973,6 +1009,8 @@ export type BattleScalarWhereInput = {
   engineVersion?: Prisma.StringFilter<"Battle"> | string
   dataVersion?: Prisma.StringFilter<"Battle"> | string
   input?: Prisma.JsonFilter<"Battle">
+  header?: Prisma.JsonFilter<"Battle">
+  pendingReward?: Prisma.JsonFilter<"Battle">
   outcome?: Prisma.StringFilter<"Battle"> | string
   reason?: Prisma.StringFilter<"Battle"> | string
   ticks?: Prisma.IntFilter<"Battle"> | number
@@ -1000,6 +1038,8 @@ export type BattleCreateManyAccountInput = {
   engineVersion: string
   dataVersion: string
   input: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome: string
   reason: string
   ticks: number
@@ -1027,6 +1067,8 @@ export type BattleUpdateWithoutAccountInput = {
   engineVersion?: Prisma.StringFieldUpdateOperationsInput | string
   dataVersion?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome?: Prisma.StringFieldUpdateOperationsInput | string
   reason?: Prisma.StringFieldUpdateOperationsInput | string
   ticks?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1054,6 +1096,8 @@ export type BattleUncheckedUpdateWithoutAccountInput = {
   engineVersion?: Prisma.StringFieldUpdateOperationsInput | string
   dataVersion?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome?: Prisma.StringFieldUpdateOperationsInput | string
   reason?: Prisma.StringFieldUpdateOperationsInput | string
   ticks?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1081,6 +1125,8 @@ export type BattleUncheckedUpdateManyWithoutAccountInput = {
   engineVersion?: Prisma.StringFieldUpdateOperationsInput | string
   dataVersion?: Prisma.StringFieldUpdateOperationsInput | string
   input?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  header?: Prisma.JsonNullValueInput | runtime.InputJsonValue
+  pendingReward?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   outcome?: Prisma.StringFieldUpdateOperationsInput | string
   reason?: Prisma.StringFieldUpdateOperationsInput | string
   ticks?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1111,6 +1157,8 @@ export type BattleSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs =
   engineVersion?: boolean
   dataVersion?: boolean
   input?: boolean
+  header?: boolean
+  pendingReward?: boolean
   outcome?: boolean
   reason?: boolean
   ticks?: boolean
@@ -1140,6 +1188,8 @@ export type BattleSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extens
   engineVersion?: boolean
   dataVersion?: boolean
   input?: boolean
+  header?: boolean
+  pendingReward?: boolean
   outcome?: boolean
   reason?: boolean
   ticks?: boolean
@@ -1169,6 +1219,8 @@ export type BattleSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extens
   engineVersion?: boolean
   dataVersion?: boolean
   input?: boolean
+  header?: boolean
+  pendingReward?: boolean
   outcome?: boolean
   reason?: boolean
   ticks?: boolean
@@ -1198,6 +1250,8 @@ export type BattleSelectScalar = {
   engineVersion?: boolean
   dataVersion?: boolean
   input?: boolean
+  header?: boolean
+  pendingReward?: boolean
   outcome?: boolean
   reason?: boolean
   ticks?: boolean
@@ -1212,7 +1266,7 @@ export type BattleSelectScalar = {
   createdAt?: boolean
 }
 
-export type BattleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "accountId" | "idempotencyKey" | "requestKey" | "kind" | "mode" | "floor" | "dungeonId" | "difficulty" | "seed" | "engineVersion" | "dataVersion" | "input" | "outcome" | "reason" | "ticks" | "wavesCleared" | "hash" | "log" | "reward" | "injuredHeroIds" | "startedAt" | "readyAt" | "claimedAt" | "createdAt", ExtArgs["result"]["battle"]>
+export type BattleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "accountId" | "idempotencyKey" | "requestKey" | "kind" | "mode" | "floor" | "dungeonId" | "difficulty" | "seed" | "engineVersion" | "dataVersion" | "input" | "header" | "pendingReward" | "outcome" | "reason" | "ticks" | "wavesCleared" | "hash" | "log" | "reward" | "injuredHeroIds" | "startedAt" | "readyAt" | "claimedAt" | "createdAt", ExtArgs["result"]["battle"]>
 export type BattleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   account?: boolean | Prisma.AccountDefaultArgs<ExtArgs>
 }
@@ -1248,9 +1302,18 @@ export type $BattlePayload<ExtArgs extends runtime.Types.Extensions.InternalArgs
     engineVersion: string
     dataVersion: string
     /**
-     * Full simulator input (squad snapshot, helper, encounter) so the battle can be re-run.
+     * The complete resolved simulator input (seed, data version, every template used, squad, helper,
+     * encounter definition) so the battle can be re-run without any lookup into live game data.
      */
     input: runtime.JsonValue
+    /**
+     * The battle log header exactly as the engine produced it.
+     */
+    header: runtime.JsonValue
+    /**
+     * Reward pinned when the battle started; settlement never reads live game data.
+     */
+    pendingReward: runtime.JsonValue
     outcome: string
     reason: string
     ticks: number
@@ -1709,6 +1772,8 @@ export interface BattleFieldRefs {
   readonly engineVersion: Prisma.FieldRef<"Battle", 'String'>
   readonly dataVersion: Prisma.FieldRef<"Battle", 'String'>
   readonly input: Prisma.FieldRef<"Battle", 'Json'>
+  readonly header: Prisma.FieldRef<"Battle", 'Json'>
+  readonly pendingReward: Prisma.FieldRef<"Battle", 'Json'>
   readonly outcome: Prisma.FieldRef<"Battle", 'String'>
   readonly reason: Prisma.FieldRef<"Battle", 'String'>
   readonly ticks: Prisma.FieldRef<"Battle", 'Int'>

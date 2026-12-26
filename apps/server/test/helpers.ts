@@ -1,4 +1,4 @@
-import { placeholderData } from "@valorspire/game-data";
+import { placeholderData, type GameData } from "@valorspire/game-data";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildApp } from "../src/app.ts";
 import { FakeClock } from "../src/clock.ts";
@@ -13,18 +13,21 @@ export interface TestApp {
   clock: FakeClock;
   /** Seeds handed to battles in order; falls back to 1 when empty. */
   seeds: number[];
+  /** The game data the app reads. Tests may mutate it to simulate a content update. */
+  data: GameData;
   close(): Promise<void>;
 }
 
-export async function makeApp(opts: { authRateLimit?: number } = {}): Promise<TestApp> {
+export async function makeApp(opts: { authRateLimit?: number; mutableData?: boolean } = {}): Promise<TestApp> {
   const db = createDb(TEST_DATABASE_URL!);
   await db.$executeRawUnsafe(`TRUNCATE "FloorClear", "Battle", "Hero", "Session", "Player", "Account" CASCADE`);
   const clock = new FakeClock();
   const seeds: number[] = [];
+  const data = opts.mutableData ? structuredClone(placeholderData) : placeholderData;
   const app = await buildApp({
     db,
     clock,
-    data: placeholderData,
+    data,
     seed: () => seeds.shift() ?? 1,
     sessionDays: 30,
     logLevel: "silent",
@@ -35,6 +38,7 @@ export async function makeApp(opts: { authRateLimit?: number } = {}): Promise<Te
     db,
     clock,
     seeds,
+    data,
     close: async () => {
       await app.close();
       await db.$disconnect();

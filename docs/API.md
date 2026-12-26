@@ -55,6 +55,7 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 - The first clear of floor 5 sets `gachaUnlocked` (D2).
 - On floor 5, if the squad falls but the helper finishes the battle and meets the goal, the battle is won (owner decision, 2026-12-25 Pacific). Fallen squad members still go to the infirmary; the helper never does.
 - All battle writes for one account run under a row lock on the player, so concurrent requests cannot double-pay or reuse a busy squad.
+- Each battle stores its complete resolved input (seed, data version, every template used, squad, helper, encounter definition), the engine's full log header and the reward fixed at start. Re-running, viewing and claiming a battle never read live game data, so a content update cannot change a stored battle or an outstanding dispatch payout.
 
 ## Recruitment
 
