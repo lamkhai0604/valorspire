@@ -34,10 +34,29 @@ export const CLASS_STATS: Readonly<Record<HeroClass, { primary: keyof CardStats;
   archer: { primary: "atk", secondary: "spd" },
 };
 
-/** Classes whose primary or secondary stat is among the hero's two highest card stats. */
-export function suggestedClasses(card: CardStats): HeroClass[] {
-  const top = [...CARD_STAT_KEYS].sort((a, b) => card[b] - card[a] || CARD_STAT_KEYS.indexOf(a) - CARD_STAT_KEYS.indexOf(b)).slice(0, 2);
-  return HERO_CLASSES.filter((c) => top.includes(CLASS_STATS[c].primary) && top.includes(CLASS_STATS[c].secondary));
+export interface ClassSuggestion {
+  heroClass: HeroClass;
+  /** The two stats behind the suggestion, so the client can say why in one line. */
+  primary: keyof CardStats;
+  secondary: keyof CardStats;
+  score: number;
+}
+
+/**
+ * Hero design v0.1 §8: suggest the two best-fitting classes from the six
+ * stats and the talent. Advisory only: no class is locked and following or
+ * ignoring the suggestion has no reward or penalty.
+ * PROVISIONAL weights (primary × 2 + secondary) and tie-break (class order);
+ * the design says both are still to be discussed.
+ */
+export function suggestClasses(card: CardStats, talent?: TalentDef): ClassSuggestion[] {
+  const c = talent ? applyTalent(card, talent) : card;
+  return HERO_CLASSES.map((heroClass) => {
+    const { primary, secondary } = CLASS_STATS[heroClass];
+    return { heroClass, primary, secondary, score: 2 * c[primary] + c[secondary] };
+  })
+    .sort((a, b) => b.score - a.score || HERO_CLASSES.indexOf(a.heroClass) - HERO_CLASSES.indexOf(b.heroClass))
+    .slice(0, 2);
 }
 
 /** Exactly one innate talent per hero, kept when stars rise. Example set from the sketch; effects ILLUSTRATIVE. */
