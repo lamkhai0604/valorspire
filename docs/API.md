@@ -22,7 +22,7 @@ Send `Authorization: Bearer <token>` on every other route. Sessions last `SESSIO
 
 | Method and path | Result |
 | --- | --- |
-| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `stars`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
+| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (null at the level cap), `stars`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
 | `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }] }`. Replaces the squad. Availability is checked when a battle starts. |
 
 ## Battles
@@ -44,7 +44,7 @@ A battle view:
   "status": "claimed", "startedAt": "…", "readyAt": "…", "claimedAt": "…", "secondsRemaining": 0,
   "result": { "outcome": "win", "reason": "allEnemiesDown", "ticks": 42, "wavesCleared": 1,
               "injuredHeroIds": [], "header": { "engineVersion": "0.2.0", "seed": 123 }, "hash": "…", "log": [ ] },
-  "reward": { "gold": 100, "ore": 0, "firstClear": true, "gachaUnlocked": false }
+  "reward": { "gold": 100, "ore": 0, "firstClear": true, "gachaUnlocked": false, "xp": 100, "levelUps": [] }
 }
 ```
 
@@ -52,6 +52,7 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 
 - A battle needs a full squad of four ready heroes. With no reserves (D2), an injured hero means waiting for the infirmary.
 - Fallen heroes are injured for `T0 × (1 + 0.1 × level) × max(20%, 1 − 0.08 × (infirmary level − 1))`, T0 = 120 s, rounded up, minimum 30 s. For a dispatch the injury starts when the squad comes back.
+- Tower battles give each squad hero, fallen ones included, `60 + 40 × floor` experience on a first clear, 30% of that on a repeat and 25% on a loss. The next level needs `150 × level`. Experience past the level cap is not kept. Dungeons give none yet.
 - The first clear of floor 5 sets `gachaUnlocked` (D2).
 - On floor 5, if the squad falls but the helper finishes the battle and meets the goal, the battle is won (owner decision, 2026-12-25 Pacific). Fallen squad members still go to the infirmary; the helper never does.
 - All battle writes for one account run under a row lock on the player, so concurrent requests cannot double-pay or reuse a busy squad.
@@ -65,4 +66,4 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 
 ## Not built yet
 
-Training Hall levelling, earning and spending Hero Souls, infirmary upgrades, buildings, recruitment, the client.
+Stat training, earning and spending Hero Souls, infirmary upgrades, buildings, recruitment, the client.

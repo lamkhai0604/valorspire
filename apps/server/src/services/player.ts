@@ -1,4 +1,4 @@
-import { ROLE_TO_CLASS, levelCap, nextStar, trainingBudget, type GameData } from "@valorspire/game-data";
+import { ROLE_TO_CLASS, levelCap, nextStar, trainingBudget, xpToNext, type GameData } from "@valorspire/game-data";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
@@ -47,6 +47,8 @@ export class PlayerService {
           name: def?.name ?? h.templateId,
           origin: h.origin,
           level: h.level,
+          xp: h.xp,
+          xpToNext: h.level < levelCap(h.stars) ? xpToNext(h.level) : null,
           levelCap: levelCap(h.stars),
           stars: h.stars,
           rarity: def?.rarity ?? null,

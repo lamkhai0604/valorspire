@@ -74,7 +74,7 @@ export interface MeView {
   resources: { gold: number; ore: number };
   tower: { highestFloor: number; nextFloor: number; floors: number };
   gachaUnlocked: boolean;
-  heroes: Array<{ id: string; templateId: string; squadSlot: number | null; status: string; secondsRemaining: number; level: number; origin: string }>;
+  heroes: Array<{ id: string; templateId: string; squadSlot: number | null; status: string; secondsRemaining: number; level: number; xp: number; xpToNext: number | null; origin: string }>;
   dispatches: Array<{ battleId: string; secondsRemaining: number }>;
 }
 
@@ -84,7 +84,7 @@ export interface BattleView {
   readyAt: string;
   secondsRemaining: number;
   result: null | { outcome: string; reason: string; hash: string; injuredHeroIds: string[]; log: unknown[]; header: { seed: number } };
-  reward: null | { gold: number; ore: number; firstClear: boolean; gachaUnlocked: boolean };
+  reward: null | { gold: number; ore: number; firstClear: boolean; gachaUnlocked: boolean; xp: number; levelUps: Array<{ heroId: string; from: number; to: number }> };
 }
 
 export const body = <T = { battle: BattleView; replayed?: boolean; alreadyClaimed?: boolean }>(res: LightMyRequestResponse): T => res.json() as T;

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import type { GameData } from "@valorspire/game-data";
+import { floorXp, gainXp, towerXp, type GameData } from "@valorspire/game-data";
 import { ENGINE_VERSION, runBattle, type BattleHeader, type BattleInput, type BattleResult, type HelperSpec, type UnitTemplate } from "@valorspire/sim";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
@@ -31,12 +31,24 @@ interface StartSpec {
   helper?: HelperSpec;
   dispatchSeconds: number;
   /** Reward if this battle is won; tower first-clear is decided at settlement. */
-  winReward: { gold: number; ore: number };
+  winReward: PinnedReward;
 }
 
-type Reward = { gold: number; ore: number; firstClear: boolean; gachaUnlocked: boolean };
+/** Fixed when the battle starts. `xp` is what a first clear gives each hero; repeats and losses give a share of it. */
+type PinnedReward = { gold: number; ore: number; xp: number };
 
-const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false };
+type LevelUp = { heroId: string; from: number; to: number };
+type Reward = {
+  gold: number;
+  ore: number;
+  firstClear: boolean;
+  gachaUnlocked: boolean;
+  /** Experience granted to every squad hero, fallen ones included. */
+  xp: number;
+  levelUps: LevelUp[];
+};
+
+const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, xp: 0, levelUps: [] };
 
 /**
  * Engine templates are built per owned hero (template id = hero id), so fallen
@@ -101,7 +113,7 @@ export class BattleService {
       encounter: def.encounter,
       ...(def.helper ? { helper: def.helper } : {}),
       dispatchSeconds: 0,
-      winReward: { gold: def.firstClearReward.gold, ore: 0 },
+      winReward: { gold: def.firstClearReward.gold, ore: 0, xp: floorXp(floor) },
     });
   }
 
@@ -117,7 +129,7 @@ export class BattleService {
       difficulty,
       encounter: diff.encounter,
       dispatchSeconds: mode === "DISPATCH" ? diff.dispatchSeconds : 0,
-      winReward: { gold: diff.reward.gold, ore: diff.reward.ore },
+      winReward: { gold: diff.reward.gold, ore: diff.reward.ore, xp: 0 },
     });
   }
 
@@ -208,7 +220,7 @@ export class BattleService {
 
   /** Grants the reward once and marks the battle claimed. Caller holds the player lock. */
   private async settle(tx: Tx, battle: Battle, now: Date) {
-    const winReward = battle.pendingReward as { gold: number; ore: number };
+    const winReward = battle.pendingReward as PinnedReward;
     let reward: Reward = NO_REWARD;
     if (battle.outcome === "win") {
       if (battle.kind === "TOWER") {
@@ -226,7 +238,7 @@ export class BattleService {
               ...(unlock ? { gachaUnlocked: true } : {}),
             },
           });
-          reward = { gold: winReward.gold, ore: 0, firstClear: true, gachaUnlocked: unlock && !player.gachaUnlocked };
+          reward = { ...NO_REWARD, gold: winReward.gold, firstClear: true, gachaUnlocked: unlock && !player.gachaUnlocked };
         }
       } else {
         await tx.player.update({
@@ -236,7 +248,24 @@ export class BattleService {
         reward = { ...NO_REWARD, gold: winReward.gold, ore: winReward.ore };
       }
     }
+    if (battle.kind === "TOWER") {
+      const xp = towerXp(winReward.xp, reward.firstClear ? "firstClear" : battle.outcome === "win" ? "repeatClear" : "loss");
+      reward = { ...reward, xp, levelUps: await this.grantXp(tx, battle, xp) };
+    }
     return tx.battle.update({ where: { id: battle.id }, data: { reward, claimedAt: now } });
+  }
+
+  /** Every hero of the squad that fought gets the same experience. In the stored input, template ids are hero ids. */
+  private async grantXp(tx: Tx, battle: Battle, xp: number): Promise<LevelUp[]> {
+    const { squad } = battle.input as unknown as BattleInput;
+    const heroes = await tx.hero.findMany({ where: { accountId: battle.accountId, id: { in: squad.map((m) => m.templateId) } }, orderBy: { squadSlot: "asc" } });
+    const levelUps: LevelUp[] = [];
+    for (const h of heroes) {
+      const next = gainXp(h, xp, h.stars);
+      await tx.hero.update({ where: { id: h.id }, data: next });
+      if (next.level > h.level) levelUps.push({ heroId: h.id, from: h.level, to: next.level });
+    }
+    return levelUps;
   }
 
   async claim(accountId: string, battleId: string) {

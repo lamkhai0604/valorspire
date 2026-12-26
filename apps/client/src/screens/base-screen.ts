@@ -3,6 +3,7 @@ import { attachInput } from "../scene/input.ts";
 import { Hud } from "../ui/hud.ts";
 import { MAP_SIZE, type Building } from "../world/base-map.ts";
 import type { BaseWorld } from "../world/base-world.ts";
+import type { HeroId } from "../world/heroes.ts";
 import { Camera } from "../world/camera.ts";
 import type { Screen, Stage } from "./screen.ts";
 
@@ -18,7 +19,7 @@ export class BaseScreen implements Screen {
   /** The view follows the chosen hero from each command until the player moves it by hand. */
   private following = false;
 
-  constructor(stage: Stage, world: BaseWorld, enterTower: () => void) {
+  constructor(stage: Stage, world: BaseWorld, levels: ReadonlyMap<HeroId, number>, enterTower: () => void) {
     const { app } = stage;
     this.world = world;
     this.camera = new Camera(MAP_SIZE, { width: app.screen.width, height: app.screen.height }, world.selectedHero.walker.position);
@@ -26,6 +27,7 @@ export class BaseScreen implements Screen {
     this.hud = new Hud(
       stage.hudRoot,
       world,
+      levels,
       stage.artUrl,
       {
         chooseBuilding: (b) => this.chooseBuilding(b),

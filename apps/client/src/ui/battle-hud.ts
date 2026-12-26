@@ -1,7 +1,8 @@
-import type { UnitInfo } from "../battle/setup.ts";
+import type { HeroGain } from "../battle/progress.ts";
+import { HERO_FOR_TEMPLATE, type UnitInfo } from "../battle/setup.ts";
 import type { Timeline } from "../battle/timeline.ts";
 import { HEROES } from "../world/heroes.ts";
-import { el } from "./hud.ts";
+import { el, portrait } from "./hud.ts";
 import { STRINGS } from "./strings.ts";
 
 export type Speed = 1 | 2;
@@ -20,10 +21,12 @@ export class BattleHud {
   private readonly speeds = new Map<Speed, HTMLButtonElement>();
   private readonly controls = el("div", "battle-controls");
   private readonly actions: BattleHudActions;
+  private readonly artUrl: (file: string) => string;
 
   constructor(root: HTMLElement, floor: number, units: readonly UnitInfo[], artUrl: (file: string) => string, speed: Speed, actions: BattleHudActions) {
     this.root = root;
     this.actions = actions;
+    this.artUrl = artUrl;
     const header = el("header", "masthead");
     header.append(el("h1", "masthead-title", STRINGS.floor(floor)), el("p", "masthead-place", STRINGS.floorNames[floor] ?? ""));
 
@@ -44,7 +47,7 @@ export class BattleHud {
       const text = el("span", "party-status");
       const label = el("span", "party-label");
       label.append(el("span", "party-name", art.name.split(" ")[0]!), bar, text);
-      card.append(face, label);
+      card.append(portrait(face, unit.level), label);
       party.append(card);
       this.party.set(unit.uid, { card, fill, text, maxHp: unit.maxHp });
     }
@@ -87,7 +90,7 @@ export class BattleHud {
     }
   }
 
-  showResult(title: string, message: string): void {
+  showResult(title: string, message: string, gains: readonly HeroGain[]): void {
     this.controls.hidden = true;
     const box = el("section", "result");
     box.setAttribute("role", "alertdialog");
@@ -95,8 +98,33 @@ export class BattleHud {
     const buttons = el("div", "panel-buttons");
     const base = this.button("panel-main", STRINGS.toBase, () => this.actions.leave());
     buttons.append(base, this.button("panel-close", STRINGS.again, () => this.actions.again()));
-    box.append(el("h2", "result-title", title), el("p", "panel-text", message), el("p", "panel-note", STRINGS.prototypeBattle), buttons);
+    box.append(el("h2", "result-title", title), el("p", "panel-text", message), this.gainList(gains), el("p", "panel-note", STRINGS.prototypeBattle), buttons);
     this.root.append(box);
     base.focus({ preventScroll: true });
+  }
+
+  private gainList(gains: readonly HeroGain[]): HTMLElement {
+    const list = el("ul", "gains");
+    for (const { templateId, gained, before, after, needed } of gains) {
+      const art = HEROES.find((h) => h.id === HERO_FOR_TEMPLATE[templateId])!;
+      const levelled = after.level > before.level;
+      const row = el("li", levelled ? "gain is-up" : "gain");
+      const face = el("img", "gain-face");
+      face.src = this.artUrl(art.portrait);
+      face.alt = "";
+      const bar = el("span", "gain-bar");
+      const fill = el("span", "gain-fill");
+      fill.style.width = `${(after.xp / needed) * 100}%`;
+      bar.append(fill);
+      const line = el("span", "gain-line");
+      line.append(el("span", "gain-name", art.name.split(" ")[0]!), el("span", "gain-xp", STRINGS.gainedXp(gained)));
+      const detail = el("span", "gain-line gain-detail");
+      detail.append(el("span", "gain-level", levelled ? STRINGS.levelUp(before.level, after.level) : STRINGS.level(after.level)), el("span", "", `${after.xp} / ${needed}`));
+      const body = el("span", "gain-body");
+      body.append(line, bar, detail);
+      row.append(face, body);
+      list.append(row);
+    }
+    return list;
   }
 }

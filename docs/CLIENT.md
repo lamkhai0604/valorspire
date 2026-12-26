@@ -33,8 +33,9 @@ Building signs and the party bar are HTML buttons, so they work with a keyboard.
 
 Tower Gate, then **Enter floor 1**. The simulator runs first and returns its log; the screen only replays that log. `Timeline` places each wind-up so the blow lands on its exact tick, and every pose is a function of battle time, so skipping and changing speed cannot change a result.
 
-- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. In the real game the server runs it and sends the result. Nothing is saved and there are no rewards.
+- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. In the real game the server runs it and sends the result. Nothing is saved, and only experience is granted.
 - 1x shows the battle at half pace, because floor 1 lasts about four seconds with the placeholder numbers. 2x is the true pace.
+- Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`. Levels are held in memory and reset when the page closes.
 - Only floor 1 has art. Other floors are refused.
 - Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04). Stats are still placeholders.
 

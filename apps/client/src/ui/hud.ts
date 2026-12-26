@@ -11,6 +11,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: str
   return node;
 }
 
+/** A hero's face with the level in the corner. */
+export function portrait(face: HTMLImageElement, level: number): HTMLElement {
+  const frame = el("span", "portrait");
+  frame.append(face, el("span", "portrait-level", STRINGS.level(level)));
+  return frame;
+}
+
 export interface HudActions {
   chooseBuilding(building: Building): void;
   chooseHero(id: HeroId): void;
@@ -30,7 +37,7 @@ export class Hud {
   private readonly hint = el("p", "hint", STRINGS.hint);
   private openId: string | null = null;
 
-  constructor(root: HTMLElement, world: BaseWorld, artUrl: (file: string) => string, actions: HudActions, signal: AbortSignal) {
+  constructor(root: HTMLElement, world: BaseWorld, levels: ReadonlyMap<HeroId, number>, artUrl: (file: string) => string, actions: HudActions, signal: AbortSignal) {
     const header = el("header", "masthead");
     header.append(el("h1", "masthead-title", STRINGS.title), el("p", "masthead-place", `${STRINGS.place} · ${STRINGS.prototype}`));
 
@@ -57,7 +64,7 @@ export class Hud {
       const status = el("span", "party-status");
       const label = el("span", "party-label");
       label.append(el("span", "party-name", art.name.split(" ")[0]!), status);
-      button.append(face, label);
+      button.append(portrait(face, levels.get(art.id) ?? 1), label);
       button.addEventListener("click", () => actions.chooseHero(art.id));
       this.party.set(art.id, { button, status });
       party.append(button);

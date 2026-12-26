@@ -19,7 +19,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
 
   it("SRV-01: floor 5 re-runs from the stored record alone after live data changes", async () => {
     for (let f = 1; f <= 4; f++) await c.tower(f);
-    t.clock.advance(infirmarySeconds(1, 1)); // The tank falls on floor 4 at level 1.
+    t.clock.advance(infirmarySeconds(3, 1)); // Rest anyone who fell on floor 4.
     await t.db.hero.updateMany({ data: { level: 6 } });
     t.seeds.push(31337);
     const { battle } = body(await c.tower(5));
@@ -52,7 +52,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const { battle } = body(await c.dungeon("normal", "dispatch"));
     t.data.dungeons[0]!.difficulties[1]!.reward = { gold: 9999, ore: 9999 };
     t.clock.advance(900);
-    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false });
+    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false, xp: 0, levelUps: [] });
     expect((await c.me()).resources).toEqual({ gold: 150, ore: 30 });
   });
 
@@ -69,7 +69,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
 
   it("SRV-03: the full header is the same on live start, retry and GET", async () => {
     for (let f = 1; f <= 4; f++) await c.tower(f);
-    t.clock.advance(infirmarySeconds(1, 1)); // The tank falls on floor 4 at level 1.
+    t.clock.advance(infirmarySeconds(3, 1)); // Rest anyone who fell on floor 4.
     const key = newKey();
     const live = body(await c.tower(5, key)).battle;
     const retry = body(await c.tower(5, key)).battle;
