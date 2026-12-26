@@ -1,4 +1,4 @@
-import { Application, Assets, BlurFilter, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
+import { Application, BlurFilter, Container, Graphics, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
 import { BUILDINGS, MAP_SIZE, type Building } from "../world/base-map.ts";
 import type { BaseWorld, HeroState } from "../world/base-world.ts";
 import type { Camera } from "../world/camera.ts";
@@ -14,9 +14,24 @@ export interface BaseArt {
   sheets: Record<HeroId, Record<Facing, Texture>>;
 }
 
-export async function loadBaseArt(artUrl: (file: string) => string): Promise<BaseArt> {
+/**
+ * Loads through an <img> element. PixiJS's own loader fetches the file, which
+ * the single-file build cannot do where a page may not make requests, such as
+ * a file preview.
+ */
+async function loadTexture(url: string): Promise<Texture> {
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("image did not load"));
+    image.src = url;
+  });
   // Mipmaps keep the 512 px frames clean when they are drawn at about a quarter of that size.
-  const load = (file: string) => Assets.load<Texture>({ src: artUrl(file), data: { autoGenerateMipmaps: true } });
+  return new Texture({ source: new ImageSource({ resource: image, autoGenerateMipmaps: true }) });
+}
+
+export async function loadBaseArt(artUrl: (file: string) => string): Promise<BaseArt> {
+  const load = (file: string) => loadTexture(artUrl(file));
   const [map, ...sheets] = await Promise.all([load("base-day.png"), ...HEROES.map((h) => load(h.sheet))]);
   if (!map || sheets.some((s) => !s)) throw new Error("art missing");
   const cut = (sheet: Texture) =>

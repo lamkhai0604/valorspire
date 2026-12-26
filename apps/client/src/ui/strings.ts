@@ -15,6 +15,7 @@ export const STRINGS = {
   artMissingHelp: "Chạy lệnh npm run art:sync -- <đường dẫn tới ai-workspace>, rồi tải lại trang.",
   startFailed: "Không mở được căn cứ",
   startFailedHelp: "Trình duyệt cần bật WebGL. Hãy thử tải lại trang hoặc dùng trình duyệt khác.",
+  previewBlockedHelp: "Hãy tải file về máy rồi mở bằng Chrome.",
   notOpen: "Chức năng này chưa có trong bản dựng thử.",
 } as const;
 

@@ -20,6 +20,7 @@
     "check": "npm run db:generate && npm run typecheck && npm test",
     "client": "npm run dev -w @valorspire/client",
     "client:build": "npm run build -w @valorspire/client",
+    "play": "npm run art:sync && npm run client -- --open",
     "client:single": "node --experimental-strip-types scripts/build-single.ts",
     "art:sync": "node --experimental-strip-types scripts/sync-art.ts"
   },

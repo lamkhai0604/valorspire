@@ -5,7 +5,9 @@ import "@fontsource/alegreya-sans/latin-500.css";
 import "@fontsource/alegreya-sans/vietnamese-700.css";
 import "@fontsource/alegreya-sans/latin-700.css";
 import "./style.css";
-import { Application, Assets } from "pixi.js";
+// Lets PixiJS run on pages that forbid eval, such as a file preview.
+import "pixi.js/unsafe-eval";
+import { Application } from "pixi.js";
 import { BaseScene, loadBaseArt, type BaseArt } from "./scene/base-scene.ts";
 import { attachInput } from "./scene/input.ts";
 import { Hud, showNotice } from "./ui/hud.ts";
@@ -34,15 +36,13 @@ async function start(): Promise<void> {
     resolution: Math.min(window.devicePixelRatio || 1, 2),
   });
 
-  // Opened straight from disk, a page may not start image workers.
-  if (embeddedArt) Assets.setPreferences({ preferWorkers: false });
-
   let art: BaseArt;
   try {
     art = await loadBaseArt(artUrl);
   } catch {
     app.destroy(true);
-    showNotice(hudRoot, STRINGS.artMissing, STRINGS.artMissingHelp);
+    if (embeddedArt) showNotice(hudRoot, STRINGS.startFailed, STRINGS.previewBlockedHelp);
+    else showNotice(hudRoot, STRINGS.artMissing, STRINGS.artMissingHelp);
     return;
   }
 

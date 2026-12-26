@@ -10,6 +10,8 @@ npm run art:sync -- ../ai-workspace   # path to a local checkout of ai-workspace
 npm run client                        # http://127.0.0.1:5173
 ```
 
+When `ai-workspace` sits next to this repository, `npm run play` does both steps and opens the browser.
+
 Without the art step the page explains what is missing instead of starting.
 
 To share a playable copy, run `npm run client:single` after syncing the art. It writes one HTML file to `apps/client/dist-single/valorspire.html` that opens without a server. The file contains the art, so treat it as private.
