@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { fightFloor, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
+import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../src/battle/stage.ts";
+import { Timeline } from "../src/battle/timeline.ts";
+
+const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919);
+const replay = (seed: number) => {
+  const battle = fightFloor(1, seed);
+  return { ...battle, timeline: new Timeline(battle.result, battle.units) };
+};
+
+describe("battle replay", () => {
+  it("ends with exactly the health and deaths the simulator reported", () => {
+    for (const seed of SEEDS) {
+      const { result, timeline } = replay(seed);
+      for (const ally of result.allies) expect(timeline.hpAt(ally.uid, timeline.duration)).toBe(ally.hp);
+      const fallen = result.log.flatMap((e) => (e.type === "death" ? [e.unit] : []));
+      expect([...timeline.deaths.keys()]).toEqual(fallen);
+      for (const uid of fallen) expect(timeline.hpAt(uid, timeline.duration)).toBe(0);
+    }
+  });
+
+  it("starts every unit at the full health the simulator used", () => {
+    const { result, units } = replay(1);
+    for (const ally of result.allies) expect(units.find((u) => u.uid === ally.uid)!.maxHp).toBe(ally.maxHp);
+    for (const enemy of units.filter((u) => u.side === "enemy")) {
+      const first = result.log.find((e) => e.type === "attack" && e.dst === enemy.uid);
+      expect(first?.type === "attack" && first.hp + first.value).toBe(enemy.maxHp);
+    }
+  });
+
+  it("lands every blow on its log tick, and health does not move before it", () => {
+    const { result, timeline } = replay(3);
+    const blows = result.log.filter((e) => e.type === "attack" || e.type === "skill" || e.type === "heal");
+    expect(timeline.cues.map((c) => c.impact)).toEqual(blows.map((e) => e.t / 10));
+    const first = timeline.hits[0]!;
+    expect(timeline.hpAt(first.target, first.at - 0.001)).toBeGreaterThan(timeline.hpAt(first.target, first.at));
+  });
+
+  it("gives each unit one action at a time, starting after the fight begins", () => {
+    for (const seed of SEEDS) {
+      const { timeline, units } = replay(seed);
+      for (const { uid } of units) {
+        const mine = timeline.cues.filter((c) => c.unit === uid);
+        for (const [i, cue] of mine.entries()) {
+          expect(cue.start).toBeGreaterThanOrEqual(i === 0 ? 0 : mine[i - 1]!.end - 1e-9);
+          expect(cue.start < cue.release && cue.release <= cue.impact && cue.impact < cue.end).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("refuses floors that have no art yet", () => {
+    expect(PLAYABLE_FLOORS).toEqual([1]);
+    expect(() => fightFloor(2, 1)).toThrow(/cannot be shown/);
+  });
+});
+
+describe("battle staging", () => {
+  it("keeps every pose finite, inside the arena and free of jumps, at any moment", () => {
+    for (const seed of SEEDS.slice(0, 8)) {
+      const { timeline, units } = replay(seed);
+      const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
+      for (const unit of units) {
+        let before = homeOf(unit);
+        for (let t = 0; t <= timeline.duration + 1; t += 1 / 120) {
+          const pose = fightPose(unit, timeline, posts, t, t);
+          if (!pose) {
+            expect(timeline.deaths.get(unit.uid)).toBeLessThan(t);
+            break;
+          }
+          expect(Object.values(pose).every((v) => typeof v !== "number" || Number.isFinite(v))).toBe(true);
+          expect(pose.x).toBeGreaterThan(0);
+          expect(pose.x).toBeLessThan(ARENA_SIZE.width);
+          // A dash covers ground quickly, but a unit must never teleport.
+          expect(Math.hypot(pose.x - before.x, pose.y - before.y), `${unit.uid} at ${t.toFixed(3)}`).toBeLessThan(35);
+          before = pose;
+        }
+      }
+    }
+  });
+
+  it("puts a striking unit next to its target when the blow lands", () => {
+    const { timeline, units } = replay(5);
+    const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
+    for (const cue of timeline.cues.filter((c) => c.style === "strike")) {
+      if (cue.impact >= (timeline.deaths.get(cue.unit) ?? Infinity)) continue;
+      const pose = fightPose(units.find((u) => u.uid === cue.unit)!, timeline, posts, cue.impact, 0)!;
+      expect(Math.abs(pose.x - posts(cue.target).x)).toBeLessThan(125);
+    }
+  });
+
+  it.each([[1920, 1080], [390, 844], [844, 390], [1024, 768], [2560, 1080]])("shows the whole play area at %ix%i with no gap at the sides", (width, height) => {
+    const { scale, x } = fitArena({ width, height });
+    expect(PLAY_AREA.left * scale + x).toBeGreaterThanOrEqual(-0.5);
+    expect(PLAY_AREA.right * scale + x).toBeLessThanOrEqual(width + 0.5);
+    expect(x).toBeLessThanOrEqual(0);
+    expect(x + ARENA_SIZE.width * scale).toBeGreaterThanOrEqual(width - 0.5);
+  });
+});

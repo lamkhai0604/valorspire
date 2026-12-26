@@ -1,6 +1,6 @@
 # Web client
 
-Status: **prototype**. One scene, the main base, with no server connection. PixiJS 8 and Vite.
+Status: **prototype**. Two screens, the main base and the floor 1 battle, with no server connection. PixiJS 8 and Vite.
 
 ## Run it
 
@@ -29,11 +29,22 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 
 Building signs and the party bar are HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or breathe and petals are off.
 
+## Battle
+
+Tower Gate, then **Enter floor 1**. The simulator runs first and returns its log; the screen only replays that log. `Timeline` places each wind-up so the blow lands on its exact tick, and every pose is a function of battle time, so skipping and changing speed cannot change a result.
+
+- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. In the real game the server runs it and sends the result. Nothing is saved and there are no rewards.
+- 1x shows the battle at half pace, because floor 1 lasts about four seconds with the placeholder numbers. 2x is the true pace.
+- Only floor 1 has art. Other floors are refused.
+- Which hero stands in for which placeholder template is provisional: Kaelen tank, Corin warrior, Elyra archer, Mira healer.
+
 ## Structure
 
 | Folder | Holds |
 | --- | --- |
 | `src/world` | Layout, paths, walking, facing, camera and hit testing. No rendering, covered by tests. |
+| `src/battle` | Running a floor, the replay timeline, positions and poses. No rendering, covered by tests. |
+| `src/screens` | One class per screen, opened and closed by `main.ts`. |
 | `src/scene` | PixiJS drawing and pointer input. |
 | `src/ui` | HTML layer and all player-facing text (`strings.ts`, English). |
 
@@ -44,7 +55,8 @@ Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 
 - Building outlines and paths were traced by hand from the flat map.
 - The approved expanded map has the four heroes painted into it. The client uses an interim copy with them painted out; a clean export should replace it.
 - The paths behind the infirmary and the Great Hall stop short. Those buildings need their own layers before a hero can walk behind them.
-- The walk cycles are interim. A script in `ai-workspace` (`Art/Tools/build_walk_sheets.py`) cuts the legs out of the approved idle sheets and swings them. Drawn frames can replace them in the same layout: 8 rows (facings) by 8 frames, 256 px cells.
+- The walk cycles are interim. A script in `ai-workspace` (`Art/Tools/build_walk_sheets.py`) cuts the legs out of the approved idle sheets and swings them. Drawn frames can replace them in the same layout: 8 rows (facings) by 16 frames, 256 px cells.
 - Foot pivots for Elyra, Mira and Corin were measured by hand.
 - Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.
-- Hero names are not linked to the combat placeholders in `packages/game-data`.
+- Elyra's battle sheet is a test built from separate parts. Her outfit there differs from the approved design. The other heroes have no attack frames, so the client moves their idle picture.
+- The slime has no face yet; the approved study asks for one before animation.

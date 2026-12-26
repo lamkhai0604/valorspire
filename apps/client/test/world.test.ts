@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BUILDINGS, EDGES, MAP_SIZE, NODES } from "../src/world/base-map.ts";
 import { BaseWorld, PERSONAL_SPACE } from "../src/world/base-world.ts";
 import { Camera, MAX_ZOOM } from "../src/world/camera.ts";
-import { FACINGS, facingFor } from "../src/world/facing.ts";
+import { FACINGS, facingFor, turnTowards } from "../src/world/facing.ts";
 import { distance, insidePolygon, type Point } from "../src/world/geometry.ts";
 import { BUILDING_TEXT, STRINGS } from "../src/ui/strings.ts";
 import { HEROES, WALK_CYCLE, WALK_FRAMES, walkFrame } from "../src/world/heroes.ts";
@@ -75,6 +75,19 @@ describe("facing", () => {
     expect(steps.map(([x, y]) => facingFor(x, y, "N"))).toEqual([...FACINGS]);
   });
 
+  it("turns the short way round, one notch at a time", () => {
+    expect(turnTowards("N", "W")).toBe("NW");
+    expect(turnTowards("NW", "NE")).toBe("N");
+    expect(turnTowards("E", "E")).toBe("E");
+    for (const from of FACINGS) {
+      for (const to of FACINGS) {
+        let at = from;
+        for (let i = 0; i < 4; i++) at = turnTowards(at, to);
+        expect(at).toBe(to);
+      }
+    }
+  });
+
   it("keeps the last facing when standing still", () => {
     expect(facingFor(0, 0, "SW")).toBe("SW");
   });
@@ -110,7 +123,7 @@ describe("walk cycle", () => {
   it("plays every frame in order once per cycle and then repeats", () => {
     const step = WALK_CYCLE / WALK_FRAMES;
     const seen = Array.from({ length: WALK_FRAMES * 2 }, (_, i) => walkFrame((i + 0.5) * step));
-    expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(seen).toEqual(seen.map((_, i) => i % WALK_FRAMES));
   });
 });
 
@@ -138,7 +151,7 @@ describe("base world", () => {
         const world = new BaseWorld({ strolling: false, random: () => r });
         world.selected = art.id;
         world.sendToBuilding(world.selectedHero, building);
-        run(world, 30);
+        run(world, 40);
         expect(world.selectedHero.walker.position).toEqual(NODES[building.stand]);
         expect(world.selectedHero.walker.facing).toBe(building.face);
         expectRoom(world);
@@ -149,7 +162,7 @@ describe("base world", () => {
   it("heroes sent to the same spot stop apart from each other", () => {
     const world = new BaseWorld({ strolling: false });
     for (const h of world.heroes) world.send(h, NODES.south_path);
-    run(world, 30);
+    run(world, 40);
     expectRoom(world);
   });
 
