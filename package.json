@@ -3,21 +3,29 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
+    "db:generate": "npm run db:generate -w @valorspire/server",
+    "db:migrate": "npm run db:migrate -w @valorspire/server",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node --experimental-strip-types scripts/bench.ts",
-    "check": "npm run typecheck && npm test"
+    "server": "npm run start -w @valorspire/server",
+    "check": "npm run db:generate && npm run typecheck && npm test"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "mysql2": "^3.24.7"
   }
 }

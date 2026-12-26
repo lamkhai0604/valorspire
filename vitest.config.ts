@@ -11,6 +11,8 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["packages/*/test/**/*.test.ts"],
+    include: ["packages/*/test/**/*.test.ts", "apps/*/test/**/*.test.ts"],
+    // Server tests share one database, so test files run one at a time.
+    fileParallelism: false,
   },
 });

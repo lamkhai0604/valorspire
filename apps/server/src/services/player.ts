@@ -1,0 +1,78 @@
+import type { GameData } from "@valorspire/game-data";
+import type { Clock } from "../clock.ts";
+import type { Db } from "../db.ts";
+import { AppError } from "../errors.ts";
+import { REQUIRED_SQUAD_SIZE } from "../rules.ts";
+import { heroStatus, secondsUntil } from "./heroes.ts";
+
+export interface PlayerServiceDeps {
+  db: Db;
+  clock: Clock;
+  data: GameData;
+}
+
+export class PlayerService {
+  private readonly deps: PlayerServiceDeps;
+
+  constructor(deps: PlayerServiceDeps) {
+    this.deps = deps;
+  }
+
+  async state(accountId: string) {
+    const { db, clock, data } = this.deps;
+    const now = clock.now();
+    const [player, heroes, pending] = await Promise.all([
+      db.player.findUniqueOrThrow({ where: { accountId } }),
+      db.hero.findMany({ where: { accountId }, orderBy: [{ squadSlot: "asc" }, { createdAt: "asc" }] }),
+      db.battle.findMany({
+        where: { accountId, mode: "DISPATCH", claimedAt: null },
+        orderBy: { readyAt: "asc" },
+        select: { id: true, dungeonId: true, difficulty: true, readyAt: true },
+      }),
+    ]);
+    return {
+      serverTime: now.toISOString(),
+      dataVersion: data.dataVersion,
+      resources: { gold: player.gold, ore: player.ore },
+      tower: { highestFloor: player.highestFloor, nextFloor: Math.min(player.highestFloor + 1, data.floors.length), floors: data.floors.length },
+      gachaUnlocked: player.gachaUnlocked,
+      infirmaryLevel: player.infirmaryLevel,
+      heroes: heroes.map((h) => {
+        const s = heroStatus(h, now);
+        return {
+          id: h.id,
+          templateId: h.templateId,
+          name: data.heroes[h.templateId]?.name ?? h.templateId,
+          origin: h.origin,
+          level: h.level,
+          stars: h.stars,
+          squadSlot: h.squadSlot,
+          status: s.status,
+          secondsRemaining: secondsUntil(s.until, now),
+        };
+      }),
+      dispatches: pending.map((b) => ({
+        battleId: b.id,
+        dungeonId: b.dungeonId,
+        difficulty: b.difficulty,
+        readyAt: b.readyAt.toISOString(),
+        secondsRemaining: secondsUntil(b.readyAt, now),
+      })),
+    };
+  }
+
+  /** Replaces the squad. Availability is checked when a battle starts, not here. */
+  async setSquad(accountId: string, slots: Array<{ slot: number; heroId: string }>) {
+    const { db } = this.deps;
+    if (slots.length < 1 || slots.length > REQUIRED_SQUAD_SIZE) throw new AppError("SQUAD_INVALID", `A squad has 1-${REQUIRED_SQUAD_SIZE} heroes.`);
+    if (new Set(slots.map((s) => s.slot)).size !== slots.length) throw new AppError("SQUAD_INVALID", "Each slot can hold one hero.");
+    if (new Set(slots.map((s) => s.heroId)).size !== slots.length) throw new AppError("SQUAD_INVALID", "A hero can only take one slot.");
+    await db.$transaction(async (tx) => {
+      const owned = await tx.hero.count({ where: { accountId, id: { in: slots.map((s) => s.heroId) } } });
+      if (owned !== slots.length) throw new AppError("SQUAD_INVALID", "Every hero in the squad must belong to this account.");
+      await tx.hero.updateMany({ where: { accountId }, data: { squadSlot: null } });
+      for (const s of slots) await tx.hero.update({ where: { id: s.heroId }, data: { squadSlot: s.slot } });
+    });
+    return this.state(accountId);
+  }
+}
