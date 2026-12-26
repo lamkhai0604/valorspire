@@ -140,9 +140,9 @@ export interface BattleInput {
   helper?: HelperSpec;
   encounter: Encounter;
   /**
-   * PROVISIONAL (proposed in D2, awaiting owner decision): when true, the
-   * battle is lost as soon as every squad member is down, even if a helper
-   * still stands. Defaults to true.
+   * Owner decision (2026-12-25 Pacific): if the squad falls but the helper
+   * finishes the battle and meets the floor's goal, it is a win. Defaults to
+   * false. Set true for a rule where at least one squad member must stand.
    */
   requireSquadSurvivor?: boolean;
 }

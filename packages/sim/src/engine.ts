@@ -59,7 +59,7 @@ class Battle {
   constructor(input: BattleInput) {
     this.input = input;
     this.rng = new Rng(input.seed);
-    this.requireSquadSurvivor = input.requireSquadSurvivor ?? true;
+    this.requireSquadSurvivor = input.requireSquadSurvivor ?? false;
     const squad = [...input.squad].sort((a, b) => a.slot - b.slot);
     for (const m of squad) {
       const template = input.heroes[m.templateId]!;

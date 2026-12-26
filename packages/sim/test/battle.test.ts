@@ -43,7 +43,7 @@ describe("determinism", () => {
       ticksPerSecond: 10,
       helperId: null,
       helperJoinAtTick: null,
-      requireSquadSurvivor: true,
+      requireSquadSurvivor: false,
     });
   });
 
@@ -51,8 +51,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.2.0",
-        "hash": "172fc07c027611",
+        "engine": "0.3.0",
+        "hash": "0d9473d9cfc3f6",
         "outcome": "win",
         "ticks": 50,
       }
@@ -254,23 +254,46 @@ describe("helper ally (floor 5)", () => {
     expect(targetsOf(r.log, "E0-0")[0]).toBe("A0");
   });
 
-  it("by default the battle is lost when the whole squad is down, even if the helper stands", () => {
-    const r = runBattle(withHelper(0));
-    expect([r.outcome, r.reason]).toEqual(["loss", "squadDown"]);
+  it("owner decision: when the squad falls, the helper fights on and its win counts", () => {
+    const i = input([member("pebble", 0)], normal([["grunt", 0]], 600));
+    i.helper = { member: { templateId: "archer", level: 1, stars: 1 }, joinAtTick: 0 };
+    const r = runBattle(i);
+    expect(r.allies[0]!.alive).toBe(false);
+    expect([r.outcome, r.reason]).toEqual(["win", "allEnemiesDown"]);
     expect(r.helper?.alive).toBe(true);
     expect(r.fallenHeroIds).toEqual(["pebble"]);
   });
 
-  it("with requireSquadSurvivor off, the helper can carry on alone", () => {
-    const r = runBattle(withHelper(0, false));
-    expect(r.reason).not.toBe("squadDown");
-    expect(r.ticks).toBeGreaterThan(runBattle(withHelper(0)).ticks);
+  it("owner decision applies to survival too: the helper outlasting the timer is a win", () => {
+    const i = input([member("pebble", 0)], { id: "s", mode: "survival", timeLimitTicks: 200, waves: [{ enemies: [{ templateId: "brawler", slot: 0, level: 1 }] }] });
+    i.helper = { member: { templateId: "wall", level: 1, stars: 1 }, joinAtTick: 0 };
+    const r = runBattle(i);
+    expect(r.fallenHeroIds).toEqual(["pebble"]);
+    expect([r.outcome, r.reason]).toEqual(["win", "timeLimit"]);
+  });
+
+  it("a squad wiped out before the helper arrives is a loss", () => {
+    const i = input([member("pebble", 0)], normal([["grunt", 0]], 600));
+    i.helper = { member: { templateId: "brute", level: 1, stars: 1 }, joinAtTick: 15 };
+    expect([runBattle(i).outcome, runBattle(i).reason]).toEqual(["loss", "alliesDown"]);
+  });
+
+  it("losing the squad and the helper is still a loss", () => {
+    const i = input([member("pebble", 0)], normal([["brute", 0]]));
+    i.helper = { member: { templateId: "pebble", level: 1, stars: 1 }, joinAtTick: 0 };
+    expect(runBattle(i).reason).toBe("alliesDown");
+  });
+
+  it("requireSquadSurvivor true keeps the stricter rule available", () => {
+    const r = runBattle(withHelper(0, true));
+    expect([r.outcome, r.reason]).toEqual(["loss", "squadDown"]);
+    expect(r.helper?.alive).toBe(true);
+    expect(r.header.requireSquadSurvivor).toBe(true);
   });
 
   it("is never sent to the infirmary list", () => {
     const i = input([member("brawler", 0)], normal([["brute", 0]]));
     i.helper = { member: { templateId: "archer", level: 1, stars: 1 }, joinAtTick: 0 };
-    i.requireSquadSurvivor = false;
     const r = runBattle(i);
     expect(r.outcome).toBe("loss");
     expect(r.helper?.alive).toBe(false);
