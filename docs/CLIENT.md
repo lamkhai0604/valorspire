@@ -27,7 +27,7 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 - Tap a hero or the party bar: choose that hero. The others stroll on their own and make room when needed.
 - Drag to pan, wheel or pinch to zoom. The view follows the chosen hero until it is moved by hand.
 
-Building signs and the party bar are HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or bob and petals are off.
+Building signs and the party bar are HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or breathe and petals are off.
 
 ## Structure
 
@@ -35,7 +35,7 @@ Building signs and the party bar are HTML buttons, so they work with a keyboard.
 | --- | --- |
 | `src/world` | Layout, paths, walking, facing, camera and hit testing. No rendering, covered by tests. |
 | `src/scene` | PixiJS drawing and pointer input. |
-| `src/ui` | HTML layer and all player-facing text (`strings.ts`, Vietnamese). |
+| `src/ui` | HTML layer and all player-facing text (`strings.ts`, English). |
 
 Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 map pixels tall, measured from the approved four-hero composition, and start where that picture places them.
 
@@ -44,7 +44,7 @@ Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 
 - Building outlines and paths were traced by hand from the flat map.
 - The approved expanded map has the four heroes painted into it. The client uses an interim copy with them painted out; a clean export should replace it.
 - The paths behind the infirmary and the Great Hall stop short. Those buildings need their own layers before a hero can walk behind them.
-- There are no walk frames yet. A small hop and sway stand in for them.
+- The walk cycles are interim. A script in `ai-workspace` (`Art/Tools/build_walk_sheets.py`) cuts the legs out of the approved idle sheets and swings them. Drawn frames can replace them in the same layout: 8 rows (facings) by 8 frames, 256 px cells.
 - Foot pivots for Elyra, Mira and Corin were measured by hand.
 - Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.
 - Hero names are not linked to the combat placeholders in `packages/game-data`.

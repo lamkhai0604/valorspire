@@ -4,7 +4,7 @@ import type { BaseWorld, HeroState } from "../world/base-world.ts";
 import type { Camera } from "../world/camera.ts";
 import { FACINGS, type Facing } from "../world/facing.ts";
 import type { Point } from "../world/geometry.ts";
-import { CELL, HEROES, type HeroId } from "../world/heroes.ts";
+import { CELL, HEROES, WALK_CELL, WALK_FRAMES, walkFrame, type HeroId } from "../world/heroes.ts";
 
 const PETALS = 16;
 const GOLD = 0xffd982;
@@ -12,6 +12,7 @@ const GOLD = 0xffd982;
 export interface BaseArt {
   map: Texture;
   sheets: Record<HeroId, Record<Facing, Texture>>;
+  walks: Record<HeroId, Record<Facing, Texture[]>>;
 }
 
 /**
@@ -32,13 +33,21 @@ async function loadTexture(url: string): Promise<Texture> {
 
 export async function loadBaseArt(artUrl: (file: string) => string): Promise<BaseArt> {
   const load = (file: string) => loadTexture(artUrl(file));
-  const [map, ...sheets] = await Promise.all([load("base-day.png"), ...HEROES.map((h) => load(h.sheet))]);
-  if (!map || sheets.some((s) => !s)) throw new Error("art missing");
+  const all = <T>(files: Array<Promise<T>>) => Promise.all(files);
+  const [map, sheets, walkSheets] = await Promise.all([load("base-day.png"), all(HEROES.map((h) => load(h.sheet))), all(HEROES.map((h) => load(h.walkSheet)))]);
   const cut = (sheet: Texture) =>
     Object.fromEntries(
       FACINGS.map((f, i) => [f, new Texture({ source: sheet.source, frame: new Rectangle((i % 4) * CELL, Math.floor(i / 4) * CELL, CELL, CELL) })]),
     ) as Record<Facing, Texture>;
-  return { map, sheets: Object.fromEntries(HEROES.map((h, i) => [h.id, cut(sheets[i]!)])) as BaseArt["sheets"] };
+  const cutWalk = (sheet: Texture) =>
+    Object.fromEntries(
+      FACINGS.map((f, row) => [
+        f,
+        Array.from({ length: WALK_FRAMES }, (_, i) => new Texture({ source: sheet.source, frame: new Rectangle(i * WALK_CELL, row * WALK_CELL, WALK_CELL, WALK_CELL) })),
+      ]),
+    ) as Record<Facing, Texture[]>;
+  const walks = Object.fromEntries(HEROES.map((h, i) => [h.id, cutWalk(walkSheets[i]!)])) as BaseArt["walks"];
+  return { map, walks, sheets: Object.fromEntries(HEROES.map((h, i) => [h.id, cut(sheets[i]!)])) as BaseArt["sheets"] };
 }
 
 interface HeroView {
@@ -122,18 +131,15 @@ export class BaseScene {
     for (const { state, root, body, ring } of this.heroes) {
       const { walker, art } = state;
       const pivot = art.pivots[walker.facing];
-      body.texture = this.art.sheets[art.id][walker.facing];
+      const moving = walker.walking;
+      body.texture = moving ? this.art.walks[art.id][walker.facing][walkFrame(walker.travelled)]! : this.art.sheets[art.id][walker.facing];
       body.anchor.set(pivot.x / CELL, pivot.y / CELL);
       root.position.set(walker.position.x, walker.position.y);
       root.zIndex = walker.position.y;
       ring.visible = art.id === world.selected;
-      // Stand-in motion until walk frames exist: a hop and sway per step, and slow breathing at rest.
-      const step = walker.travelled / 11;
-      const moving = walker.walking && !this.calm;
-      body.y = moving ? -Math.abs(Math.sin(step)) * 3.6 : 0;
-      body.rotation = moving ? Math.sin(step) * 0.035 : 0;
+      const scale = art.scale * (moving ? CELL / WALK_CELL : 1);
       const breath = this.calm || moving ? 0 : Math.sin(this.time * 2 + art.name.length) * 0.008;
-      body.scale.set(art.scale, art.scale * (1 + breath));
+      body.scale.set(scale, scale * (1 + breath));
     }
 
     for (const p of this.petals) {
