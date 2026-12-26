@@ -42,7 +42,8 @@ export interface BuildingText {
 export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
   tower_gate: { name: "Tower Gate", summary: "The way into the hundred-floor Spire. Floors 1 to 5 open first." },
   great_hall: { name: "Great Hall", summary: "Check your climb and ready the squad before a battle." },
-  inn: { name: "Inn", summary: "Recruit new heroes here once you have cleared floor 5." },
+  inn: { name: "Inn", summary: "Home for all your heroes. Four of them keep you company outside, and the rest relax in here." },
   training_hall: { name: "Training Hall", summary: "Spend what you bring back from the dungeons to strengthen your heroes." },
   infirmary: { name: "Infirmary", summary: "Heroes who fall in battle rest here until they recover. Higher levels take longer." },
+  summon: { name: "Summon", summary: "Call new heroes to your side here once you have cleared floor 5." },
 };

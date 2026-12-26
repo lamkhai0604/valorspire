@@ -39,6 +39,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2c4a3a; fon
 .party-status { font-size: 15px; color: #c9cfe2; }
 
 .panel { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 32px)); padding: 18px 20px 20px; background: var(--stone); border-top: 5px solid var(--gold); border-radius: 4px; pointer-events: auto; box-shadow: 0 10px 30px rgb(18 26 51 / 0.35); }
+.panel.is-aside { right: auto; left: var(--edge); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 82px); }
 .panel-title { margin: 0 0 6px; font: 700 28px/1.1 var(--display); color: var(--navy); }
 .panel-text { margin: 0 0 10px; font-size: 18px; }
 .panel-note { margin: 0 0 16px; font-size: 16px; color: #6a5344; }
@@ -87,4 +88,8 @@ div.party-hero:hover { background: var(--navy); }
   .panel { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 124px); right: 16px; }
   .hp-bar { width: 100%; }
   .battle-controls { left: var(--edge); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 128px); justify-content: space-between; }
+}
+
+@media (max-width: 720px) {
+  .panel.is-aside { top: calc(max(16px, env(safe-area-inset-top)) + 48px); bottom: auto; }
 }
