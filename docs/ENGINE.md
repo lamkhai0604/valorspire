@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.3.0)
+# Battle simulator contract (engine 0.4.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -20,7 +20,7 @@ Given the same `BattleInput`, `runBattle` returns an identical result, log and h
 
 ## Order within a tick
 
-1. Survival only: spawn the next wave if its `atTick` has come, or if the field was cleared on the previous tick.
+1. Survival only: if the field was cleared on the previous tick, the next wave arrives now (one wave). Then every wave whose `atTick` has come spawns, in wave order, so waves sharing a tick arrive together, including on the final tick. Waves scheduled at tick 0 arrive with the first wave.
 2. The helper joins if its `joinAtTick` has come.
 3. Squad members act in slot order (0, 1, 2, 3), then the helper, then enemies in spawn order.
 4. Check the end, loss before win: no ally standing (`alliesDown`); squad down while only the helper stands, only when `requireSquadSurvivor` is set (`squadDown`); all enemies down with no waves left (`allEnemiesDown`).
@@ -65,6 +65,7 @@ Ties break by the lowest slot.
 
 - Normal: one wave. Running out of time is `timeout`, which counts as not cleared.
 - Survival: several waves. A wave spawns at its `atTick`, or on the next tick if the field is cleared first. Lasting until the time limit, or clearing every wave, is a win.
+- `wavesCleared` counts spawned waves whose own enemies are all dead, so overlapping waves that die out of order are counted correctly.
 
 ## Result
 

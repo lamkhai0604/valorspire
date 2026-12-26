@@ -31,6 +31,8 @@ interface Unit {
   alive: boolean;
   actionTimer: number;
   skillCooldown: number;
+  /** Enemies only: index of the wave the unit came with. */
+  wave: number;
 }
 
 const isFrontRow = (u: Unit): boolean => (u.side === "ally" ? u.slot < 2 : u.slot < 3);
@@ -100,6 +102,7 @@ class Battle {
       alive: true,
       actionTimer: stats.attackIntervalTicks,
       skillCooldown: template.skill?.cooldownTicks ?? 0,
+      wave: -1,
     };
   }
 
@@ -111,7 +114,9 @@ class Battle {
     for (const e of [...wave.enemies].sort((a, b) => a.slot - b.slot)) {
       const template = this.input.enemies[e.templateId]!;
       const uid = `E${index}-${e.slot}`;
-      this.enemies.push(this.makeUnit(uid, "enemy", e.slot, template, scaleStats(template.stats, e.level, 1)));
+      const unit = this.makeUnit(uid, "enemy", e.slot, template, scaleStats(template.stats, e.level, 1));
+      unit.wave = index;
+      this.enemies.push(unit);
       units.push(uid);
     }
     this.log.push({ t: this.tick, type: "spawn", wave: index, units });
@@ -248,6 +253,28 @@ class Battle {
     return true;
   }
 
+  /**
+   * Survival spawning at the start of a tick, before anyone acts:
+   * 1. if the field was cleared on the previous tick, the next wave arrives now (one wave);
+   * 2. then every wave whose atTick has come, in wave order, so waves sharing a tick arrive together.
+   */
+  private spawnDueWaves(): void {
+    if (this.pendingEarlySpawn) {
+      this.pendingEarlySpawn = false;
+      if (this.nextWave < this.input.encounter.waves.length) this.spawnWave();
+    }
+    while (this.waveDueNow()) this.spawnWave();
+  }
+
+  /** A wave counts as cleared when it has spawned and all of its own enemies are dead. */
+  private countClearedWaves(): number {
+    let cleared = 0;
+    for (let w = 0; w < this.nextWave; w++) {
+      if (this.enemies.every((u) => u.wave !== w || !u.alive)) cleared += 1;
+    }
+    return cleared;
+  }
+
   private waveDueNow(): boolean {
     const wave = this.input.encounter.waves[this.nextWave];
     return wave !== undefined && wave.atTick !== undefined && wave.atTick <= this.tick;
@@ -268,6 +295,7 @@ class Battle {
   run(): BattleResult {
     const { encounter } = this.input;
     this.spawnWave();
+    if (encounter.mode === "survival") this.spawnDueWaves();
     if (this.helperDue()) this.joinHelper();
     let end: { outcome: Outcome; reason: EndReason } | undefined;
 
@@ -278,10 +306,7 @@ class Battle {
       }
       this.tick += 1;
 
-      if (encounter.mode === "survival" && (this.pendingEarlySpawn || this.waveDueNow())) {
-        this.pendingEarlySpawn = false;
-        this.spawnWave();
-      }
+      if (encounter.mode === "survival") this.spawnDueWaves();
       if (this.helperDue()) this.joinHelper();
 
       // Fixed order: squad by slot, helper, then enemies by spawn order. This is part of the engine contract.
@@ -297,7 +322,7 @@ class Battle {
       end = this.endOfTick();
     }
 
-    this.wavesCleared = this.living("enemy").length === 0 ? this.nextWave : this.nextWave - 1;
+    this.wavesCleared = this.countClearedWaves();
     this.log.push({ t: this.tick, type: "end", outcome: end.outcome, reason: end.reason });
 
     const header: BattleHeader = {

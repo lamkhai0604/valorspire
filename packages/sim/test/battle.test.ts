@@ -51,8 +51,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.3.0",
-        "hash": "0d9473d9cfc3f6",
+        "engine": "0.4.0",
+        "hash": "040c1e6db5409d",
         "outcome": "win",
         "ticks": 50,
       }
@@ -216,6 +216,74 @@ describe("outcomes", () => {
     const strong = runBattle(input([member("brawler", 0, 10, 5)], foe));
     expect(weak.outcome).not.toBe("win");
     expect(strong.outcome).toBe("win");
+  });
+});
+
+describe("survival waves (review SIM-01, SIM-02)", () => {
+  // Reviewer's reproduction: one grunt against brutes; nobody dies within 3 ticks.
+  const overlapping = (limit: number) =>
+    input([member("grunt", 0)], {
+      id: "s",
+      mode: "survival",
+      timeLimitTicks: limit,
+      waves: [0, 2, 2].map((at, i) => ({ ...(i > 0 ? { atTick: at } : {}), enemies: [{ templateId: "brute", slot: 0, level: 1 }] })),
+    });
+
+  it.each([3, 2])("limit %i: no wave counts as cleared while its enemies live", (limit) => {
+    const r = runBattle(overlapping(limit));
+    expect(r.log.some((e) => e.type === "death")).toBe(false);
+    expect(r.wavesCleared).toBe(0);
+  });
+
+  it.each([3, 2])("limit %i: waves sharing a tick spawn together, also on the final tick", (limit) => {
+    const r = runBattle(overlapping(limit));
+    expect(r.log.filter((e) => e.type === "spawn").map((e) => e.t)).toEqual([0, 2, 2]);
+    expect(runBattle(overlapping(limit))).toEqual(r);
+  });
+
+  it("waves scheduled at tick 0 arrive with the first wave", () => {
+    const i = overlapping(5);
+    i.encounter.waves[1]!.atTick = 0;
+    const r = runBattle(i);
+    expect(r.log.filter((e) => e.type === "spawn").map((e) => [e.t, e.wave])).toEqual([[0, 0], [0, 1], [2, 2]]);
+  });
+
+  it("counts only waves whose own enemies are dead when overlapping waves die out of order", () => {
+    // Wave 0 is a wall in the back row that a melee brawler cannot reach while the front row stands;
+    // wave 1 (a pebble in the front row) arrives on top of it and dies first.
+    const r = runBattle(
+      input([member("brawler", 0)], {
+        id: "s",
+        mode: "survival",
+        timeLimitTicks: 100,
+        waves: [
+          { enemies: [{ templateId: "wall", slot: 3, level: 1 }] },
+          { atTick: 5, enemies: [{ templateId: "pebble", slot: 0, level: 1 }] },
+        ],
+      }),
+    );
+    const deaths = r.log.filter((e) => e.type === "death").map((e) => (e.type === "death" ? e.unit : ""));
+    expect(deaths).toEqual(["E1-0"]);
+    expect(r.wavesCleared).toBe(1);
+    expect(r.outcome).toBe("win");
+  });
+
+  it("the early-spawn rule still brings one wave on the next tick after a clear", () => {
+    const r = runBattle(
+      input([member("brawler", 0)], {
+        id: "s",
+        mode: "survival",
+        timeLimitTicks: 500,
+        waves: [
+          { enemies: [{ templateId: "pebble", slot: 0, level: 1 }] },
+          { atTick: 400, enemies: [{ templateId: "pebble", slot: 0, level: 1 }] },
+          { atTick: 450, enemies: [{ templateId: "pebble", slot: 0, level: 1 }] },
+        ],
+      }),
+    );
+    const spawns = r.log.filter((e) => e.type === "spawn").map((e) => e.t);
+    expect(spawns).toEqual([0, 11, 21]);
+    expect(r.wavesCleared).toBe(3);
   });
 });
 

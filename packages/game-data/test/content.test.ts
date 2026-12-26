@@ -59,13 +59,15 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
     for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
   });
 
-  it("floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
+  // Measured on seeds 0-999 with engine 0.4.0: level 1 wins 376/1000 (the helper can now finish the fight, D2-a),
+  // level 2 and 3 win 1000/1000. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");
     expect(r.fallenHeroIds.length).toBeGreaterThan(0);
   });
 
-  it("a few levels of training turn floor 5 into a win", () => {
+  it("seed 1: a few levels of training turn floor 5 into a win", () => {
     expect(fight(f5.encounter, atLevel(3), 1, f5.helper).outcome).toBe("win");
   });
 
