@@ -1,4 +1,4 @@
-import { canAscend, type GameData } from "@valorspire/game-data";
+import { ROLE_TO_CLASS, levelCap, nextStar, trainingBudget, type GameData } from "@valorspire/game-data";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
@@ -39,17 +39,20 @@ export class PlayerService {
       infirmaryLevel: player.infirmaryLevel,
       heroes: heroes.map((h) => {
         const s = heroStatus(h, now);
+        const def = data.heroes[h.templateId];
+        const next = nextStar(h.stars);
         return {
           id: h.id,
           templateId: h.templateId,
-          name: data.heroes[h.templateId]?.name ?? h.templateId,
+          name: def?.name ?? h.templateId,
           origin: h.origin,
           level: h.level,
+          levelCap: levelCap(h.stars),
           stars: h.stars,
-          originStars: h.originStars,
-          heroClass: h.heroClass,
-          talentId: h.talentId,
-          canAscend: canAscend(h.stars, h.level),
+          rarity: def?.rarity ?? null,
+          heroClass: def ? ROLE_TO_CLASS[def.role] : null,
+          trainingBudget: trainingBudget(h.stars),
+          nextStar: next && { stars: next.stars, souls: next.souls },
           squadSlot: h.squadSlot,
           status: s.status,
           secondsRemaining: secondsUntil(s.until, now),

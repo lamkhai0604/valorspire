@@ -20,7 +20,7 @@ describe("placeholder content bundle", () => {
     const heroes = Object.values(d.heroes);
     expect(heroes).toHaveLength(8);
     expect(new Set(heroes.map((h) => h.role)).size).toBe(6);
-    expect(new Set(heroes.map((h) => h.baseStars))).toEqual(new Set([1, 2, 3, 4, 5]));
+    expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "rare", "epic"]));
     expect(Object.keys(d.enemies)).toHaveLength(6);
     expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
     expect(d.floors[4]!.encounter.mode).toBe("survival");
@@ -61,7 +61,7 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
     for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
   });
 
-  // Measured on seeds 0-299 with engine 0.4.0: level 1 never wins, level 2 wins about 80%, level 3 always wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  // Measured on seeds 0-499 with engine 0.5.0, all starters 1-star common: levels 1-3 never win, level 4 wins about 95%, level 5 always wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
   it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");
@@ -69,7 +69,7 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
   });
 
   it("seed 1: a few levels of training turn floor 5 into a win", () => {
-    expect(fight(f5.encounter, atLevel(3), 1, f5.helper).outcome).toBe("win");
+    expect(fight(f5.encounter, atLevel(5), 1, f5.helper).outcome).toBe("win");
   });
 
   it("dungeon hard is out of reach at level 1 but easy and normal are not", () => {
@@ -85,7 +85,9 @@ describe("validateGameData catches broken bundles", () => {
   const cases: Array<[string, (g: GameData) => void]> = [
     ["missing version", (g) => void (g.dataVersion = "")],
     ["hero key mismatch", (g) => void (g.heroes["H01"]!.id = "X")],
-    ["bad baseStars", (g) => void (g.heroes["H01"]!.baseStars = 6)],
+    ["unknown rarity", (g) => void ((g.heroes["H01"] as { rarity: string }).rarity = "mythic")],
+    ["starter above 1 star", (g) => void (g.starterSquad[0]!.stars = 2)],
+    ["starter above its level cap", (g) => void (g.starterSquad[0]!.level = 21)],
     ["floor gap", (g) => void g.floors.splice(1, 1)],
     ["unknown enemy in a floor", (g) => void (g.floors[0]!.encounter.waves[0]!.enemies[0]!.templateId = "E99")],
     ["duplicate encounter id", (g) => void (g.floors[1]!.encounter.id = "F1")],

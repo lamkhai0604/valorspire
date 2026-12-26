@@ -51,8 +51,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.4.0",
-        "hash": "040c1e6db5409d",
+        "engine": "0.5.0",
+        "hash": "1fb1b1b194ab02",
         "outcome": "win",
         "ticks": 50,
       }
@@ -418,7 +418,8 @@ describe("input validation", () => {
     ["duplicate slot", (i) => void (i.squad[1]!.slot = 0)],
     ["slot out of range", (i) => void (i.squad[0]!.slot = 4)],
     ["level 0", (i) => void (i.squad[0]!.level = 0)],
-    ["six stars", (i) => void (i.squad[0]!.stars = 6)],
+    ["seven stars", (i) => void (i.squad[0]!.stars = 7)],
+    ["unknown rarity", (i) => void (i.heroes = { ...i.heroes, brawler: { ...i.heroes["brawler"]!, rarity: "mythic" as "epic" } })],
     ["unknown hero", (i) => void (i.squad[0]!.templateId = "nobody")],
     ["unknown enemy", (i) => void (i.encounter.waves[0]!.enemies[0]!.templateId = "nobody")],
     ["no waves", (i) => void (i.encounter.waves = [])],

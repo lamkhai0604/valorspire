@@ -22,7 +22,7 @@ Send `Authorization: Bearer <token>` on every other route. Sessions last `SESSIO
 
 | Method and path | Result |
 | --- | --- |
-| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, current `stars`, fixed `originStars`, `heroClass` (null until chosen for summoned heroes), `talentId` and `canAscend` (level gate only), and pending dispatches. |
+| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `stars`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
 | `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }] }`. Replaces the squad. Availability is checked when a battle starts. |
 
 ## Battles
@@ -65,4 +65,4 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 
 ## Not built yet
 
-Training Hall levelling, infirmary upgrades, buildings, recruitment, the client.
+Training Hall levelling, earning and spending Hero Souls, infirmary upgrades, buildings, recruitment, the client.

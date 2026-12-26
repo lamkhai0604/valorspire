@@ -4,6 +4,7 @@
  */
 
 export type Role = "tank" | "warrior" | "assassin" | "archer" | "mage" | "healer";
+export type Rarity = "common" | "rare" | "epic";
 export type DamageType = "physical" | "magic";
 export type Side = "ally" | "enemy";
 export type Mode = "normal" | "survival";
@@ -79,6 +80,8 @@ export interface UnitTemplate {
   id: string;
   name: string;
   role: Role;
+  /** Fixed per hero. Left out means common; enemies have none. */
+  rarity?: Rarity;
   /** Damage type of the basic attack. */
   damageType: DamageType;
   stats: Stats;

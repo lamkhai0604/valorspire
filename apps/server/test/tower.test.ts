@@ -14,7 +14,11 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
   afterEach(async () => t.close());
 
   const clearTo = async (floor: number) => {
-    for (let f = 1; f <= floor; f++) expect(body(await c.tower(f)).battle.result?.outcome).toBe("win");
+    for (let f = 1; f <= floor; f++) {
+      expect(body(await c.tower(f)).battle.result?.outcome).toBe("win");
+      // A level 1 squad wins floor 4 but its tank falls, so the party rests before the next floor.
+      t.clock.advance(infirmarySeconds(1, 1));
+    }
   };
 
   it("needs an idempotency key", async () => {
@@ -124,7 +128,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
   it("clearing floor 5 for the first time unlocks recruitment", async () => {
     await clearTo(4);
     // Training is not built yet; raise levels directly to stand in for it.
-    await t.db.hero.updateMany({ data: { level: 3 } });
+    await t.db.hero.updateMany({ data: { level: 6 } });
     const win = body(await c.tower(5)).battle;
     expect(win.result?.outcome).toBe("win");
     expect(win.reward).toEqual({ gold: 300, ore: 0, firstClear: true, gachaUnlocked: true });

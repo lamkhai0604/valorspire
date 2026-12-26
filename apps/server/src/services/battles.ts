@@ -39,9 +39,8 @@ type Reward = { gold: number; ore: number; firstClear: boolean; gachaUnlocked: b
 const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false };
 
 /**
- * Engine templates are built per owned hero (template id = hero id) so two
- * copies of the same hero with different levels or, later, rolled stats never
- * collide. See review package question 2.
+ * Engine templates are built per owned hero (template id = hero id), so fallen
+ * heroes come back as account hero ids and training can later change one hero's stats.
  */
 function squadInput(data: GameData, heroes: Hero[]): Pick<BattleInput, "heroes" | "squad"> {
   const templates: Record<string, UnitTemplate> = {};

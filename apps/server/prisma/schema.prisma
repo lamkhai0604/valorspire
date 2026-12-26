@@ -61,16 +61,8 @@ model Hero {
   templateId   String
   origin       HeroOrigin
   level        Int        @default(1)
-  /// Current stars, raised by ascension.
-  stars        Int
-  /// Stars when the hero was obtained; fixed (hero design v0.1, option B).
-  originStars  Int
-  /// One of the seven combat classes, or null until the player chooses (summoned heroes start without one).
-  heroClass    String?
-  /// The hero's one innate talent, or null for the starter heroes until talents are assigned.
-  talentId     String?
-  /// Six card stats (hp, atk, def, mag, spd, luk) for summoned heroes; null for starters, which use their template.
-  cardStats    Json?
+  /// 1-6, raised by ascension. Rarity, class and talent belong to the template, not to this row.
+  stars        Int        @default(1)
   /// 0-3 when in the squad, null otherwise. Unique per account.
   squadSlot    Int?
   injuredUntil DateTime?
@@ -78,8 +70,9 @@ model Hero {
   busyUntil    DateTime?
   createdAt    DateTime   @default(now())
 
+  /// One playable copy per hero; later copies become Hero Souls (hero progression v0.2).
+  @@unique([accountId, templateId])
   @@unique([accountId, squadSlot])
-  @@index([accountId])
 }
 
 enum BattleKind {

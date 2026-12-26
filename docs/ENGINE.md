@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.4.0)
+# Battle simulator contract (engine 0.5.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -56,7 +56,12 @@ Ties break by the lowest slot.
 
 ## Numbers (provisional)
 
-- Stat scaling: `floor(base × starMultiplier × (100 + (level − 1) × 8) / 10000)`, star multipliers 100 / 115 / 130 / 150 / 175 %. Interval, range and crit chance are not scaled.
+- Stat scaling follows hero progression v0.2: `floor(base × (rarity + stars + (level − 1) × 8) / 100)`.
+  - Rarity is 100 / 115 / 130 for common / rare / epic. Enemies count as common.
+  - Stars add 0 / 10 / 20 / 30 / 40 / 50 for 1 to 6 stars.
+  - The gain of 8 per level is **provisional**; the design has not set it.
+  - `permanentStat` also accepts flat training and gear bonuses. Battles do not use them yet.
+- Interval, range and crit chance are not scaled.
 - Damage: `floor(floor(attack × power% / 100) × 100 / (100 + defence))`, minimum 1. Physical uses atk/def, magic uses matk/mdef.
 - Crit: rolled on every hit so the random sequence does not depend on crit stats; a crit deals 150%.
 - Heal: `floor(matk × power% / 100)`, capped at missing HP. The log records the overheal.
@@ -85,7 +90,7 @@ Log events, in resolution order (array order within a tick is the order things h
 
 ## Input validation
 
-`runBattle` rejects bad input with `BattleInputError` before simulating: seed outside 32 bits, squad size outside 1-4, duplicate or out-of-range slots, level outside 1-100, stars outside 1-5, unknown templates, empty or out-of-order waves, a normal encounter with more than one wave, a time limit outside 1-36000 ticks, and rules that use a skill the unit does not have, and a helper with an unknown template or a join tick outside the time limit.
+`runBattle` rejects bad input with `BattleInputError` before simulating: seed outside 32 bits, squad size outside 1-4, duplicate or out-of-range slots, level outside 1-100, stars outside 1-6, an unknown rarity, unknown templates, empty or out-of-order waves, a normal encounter with more than one wave, a time limit outside 1-36000 ticks, and rules that use a skill the unit does not have, and a helper with an unknown template or a join tick outside the time limit.
 
 ## Performance
 

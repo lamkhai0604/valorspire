@@ -1,8 +1,8 @@
-import type { Encounter, HelperSpec, SquadMember, UnitTemplate } from "@valorspire/sim";
+import type { Encounter, HelperSpec, Rarity, SquadMember, UnitTemplate } from "@valorspire/sim";
 
 export interface HeroDef extends UnitTemplate {
-  /** Base rarity when pulled. Final rates and pool are an open design decision. */
-  baseStars: number;
+  /** Fixed for every copy of this hero (hero progression v0.2 §1). Every hero starts at 1 star. */
+  rarity: Rarity;
 }
 
 export interface FloorDef {
