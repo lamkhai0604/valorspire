@@ -5,10 +5,10 @@ import "./style.css";
 // Lets PixiJS run on pages that forbid eval, such as a file preview.
 import "pixi.js/unsafe-eval";
 import { Application } from "pixi.js";
-import { Progress } from "./battle/progress.ts";
-import { HERO_FOR_TEMPLATE } from "./battle/setup.ts";
+import { Save, type Store } from "./battle/save.ts";
 import { loadBaseArt, type BaseArt } from "./scene/base-scene.ts";
 import { loadBattleArt, type BattleArt } from "./scene/battle-scene.ts";
+import { AutoWatchScreen } from "./screens/auto-watch-screen.ts";
 import { BaseScreen } from "./screens/base-screen.ts";
 import { BattleScreen } from "./screens/battle-screen.ts";
 import type { Screen, Stage } from "./screens/screen.ts";
@@ -20,6 +20,15 @@ import { BaseWorld } from "./world/base-world.ts";
 /** The single-file build puts the images here as data URLs; normally they are fetched from the art folder. */
 const embeddedArt = (globalThis as { VALORSPIRE_ART?: Record<string, string> }).VALORSPIRE_ART;
 const artUrl = (file: string) => embeddedArt?.[file] ?? `${import.meta.env.BASE_URL}art/${file}`;
+
+/** Some previews refuse browser storage outright. The game then keeps progress only while it is open. */
+function browserStore(): Store | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 async function start(): Promise<void> {
   const stage = document.querySelector<HTMLElement>("#stage")!;
@@ -52,8 +61,7 @@ async function start(): Promise<void> {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const context: Stage = { app, hudRoot, artUrl, art, calm };
   const world = new BaseWorld({ strolling: !calm });
-  const progress = new Progress();
-  const levels = () => new Map(Object.entries(HERO_FOR_TEMPLATE).map(([id, hero]) => [hero, progress.levelOf(id)]));
+  const save = new Save(browserStore());
   stage.append(app.canvas);
 
   let screen: Screen | null = null;
@@ -63,9 +71,10 @@ async function start(): Promise<void> {
     document.title = `${STRINGS.title} · ${place}`;
     screen = open();
   };
-  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, levels(), () => showBattle(1, 1)));
+  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { fight: (floor) => showBattle(floor, 1), watch: showAuto }));
+  const showAuto = () => show(STRINGS.autoRepeat, () => new AutoWatchScreen(context, battleArt, save, showBase));
   const showBattle = (floor: number, speed: Speed) =>
-    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, progress, floor, speed, { leave: showBase, again: (next) => showBattle(floor, next) }));
+    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, { leave: showBase, again: (next) => showBattle(floor, next) }));
   showBase();
 
   app.renderer.on("resize", (width: number, height: number) => screen?.resize(width, height));

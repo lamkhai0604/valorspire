@@ -1,14 +1,13 @@
+import type { AutoStop } from "@valorspire/game-data";
 import type { BuildingId } from "../world/base-map.ts";
+import type { HeroId } from "../world/heroes.ts";
 
 /** All player-facing text. The game is in English. */
 export const STRINGS = {
   title: "Valorspire",
   place: "Home Base",
-  prototype: "Prototype",
   hint: "Tap a path to walk. Tap a building to visit it.",
   party: "Party",
-  walking: "Walking",
-  resting: "Resting",
   close: "Close",
   loading: "Opening the gates…",
   artMissing: "The game art is missing",
@@ -16,7 +15,7 @@ export const STRINGS = {
   startFailed: "The base could not open",
   startFailedHelp: "This game needs WebGL. Reload the page or try another browser.",
   previewBlockedHelp: "Download the file, then open it in Chrome.",
-  enterFloor: "Enter floor 1",
+  enterFloor: (n: number) => `Enter floor ${n}`,
   floor: (n: number) => `Floor ${n}`,
   floorNames: { 1: "Starfall Meadow" } as Record<number, string>,
   speed: "Battle speed",
@@ -27,14 +26,57 @@ export const STRINGS = {
   timeUp: "Time's up",
   cleared: (n: number, standing: number) => `Floor ${n} cleared with ${standing} of 4 heroes standing.`,
   notCleared: "The slimes held the meadow. Try again.",
-  prototypeBattle: "Prototype: levels reset when you close the game.",
+  prototypeBattle: "Prototype: progress is kept in this browser only.",
   level: (n: number) => `Lv. ${n}`,
   levelUp: (from: number, to: number) => `Level up! ${from} → ${to}`,
   gainedXp: (n: number) => `+${n} XP`,
   again: "Fight again",
   toBase: "Back to base",
+  menu: "Menu",
+  heroes: "Heroes",
+  summon: "Summon",
+  adventure: "Adventure",
+  gold: "Gold",
+  highestFloor: (n: number) => (n > 0 ? `Highest floor: ${n}` : "No floor cleared yet"),
+  recenter: "Center the view",
+  hideUi: "Hide the interface",
+  restore: "Tap or press Esc to bring the interface back",
+  find: "Find",
+  findHero: (name: string) => `Find ${name} on the map`,
+  squadReady: "Main squad, ready to fight.",
+  squadAway: "The squad is fighting in the tower.",
+  reserve: (xp: number, max: number) => `Reserve ${xp} / ${max}`,
+  towerFirst: (xp: number) => `First clear: +${xp} XP for each hero.`,
+  towerCleared: "Cleared. Repeats give less XP.",
+  moreFloors: "Floors 2 to 5 are not in this prototype yet.",
+  autoRepeat: "Auto Repeat",
+  battles: "Number of battles",
+  startRepeat: "Start repeating",
+  repeatTime: (min: number, max: number) => `Takes about ${min} to ${max} seconds in all.`,
+  repeatXp: (min: number, max: number, pct: number) =>
+    `${min === max ? `+${min}` : `+${min} to +${max}`} XP per hero for each win${pct < 100 ? ` (down to ${pct}%: heroes are above this floor's level)` : ""}.`,
+  watch: "Watch",
+  stop: "Stop",
+  summary: "Summary",
+  done: "Done",
+  fold: "Show or hide the details",
+  stopping: "Stopping after this battle",
+  timeLeft: (time: string) => `About ${time} left`,
+  duration: (seconds: number) => (seconds < 60 ? `${Math.ceil(seconds)} s` : `${Math.floor(Math.ceil(seconds) / 60)} min ${Math.ceil(seconds) % 60} s`),
+  liveBattle: (n: number, of: number) => `Live · Battle ${n} of ${of}`,
+  autoTotals: (done: number, of: number, wins: number, losses: number, time: string) => `${done} of ${of} battles · ${wins} won · ${losses} lost · ${time}`,
+  stopReason: {
+    completed: "All battles finished.",
+    defeat: "Stopped: the squad was defeated.",
+    casualty: "Stopped: a hero fell.",
+    reservesFull: "Stopped: every hero has reached its XP limit.",
+    manual: "Stopped by you.",
+  } satisfies Record<AutoStop, string>,
   notOpen: "Not available in this prototype yet.",
 } as const;
+
+/** Fixed classes from the hero registry. */
+export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage" };
 
 export interface BuildingText {
   name: string;

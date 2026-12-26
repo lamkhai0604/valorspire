@@ -1,4 +1,4 @@
-import type { HeroGain, Progress } from "../battle/progress.ts";
+import type { HeroGain, Save } from "../battle/save.ts";
 import { fightFloor, type Battle } from "../battle/setup.ts";
 import { ENTRANCE_SECONDS } from "../battle/stage.ts";
 import { Timeline } from "../battle/timeline.ts";
@@ -28,15 +28,17 @@ export class BattleScreen implements Screen {
   private since = 0;
   private resultShown = false;
 
-  constructor(stage: Stage, art: BattleArt, progress: Progress, floor: number, speed: Speed, actions: { leave(): void; again(speed: Speed): void }) {
+  constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: { leave(): void; again(speed: Speed): void }) {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    this.battle = fightFloor(floor, seed, (id) => progress.levelOf(id));
+    this.battle = fightFloor(floor, seed, (id) => save.levelOf(id));
     // Settled at once, as the server will do, so leaving early changes nothing.
-    this.gains = progress.settle(floor, this.battle.result.outcome);
+    this.gains = save.settle(floor, this.battle.result.outcome);
     this.timeline = new Timeline(this.battle.result, this.battle.units);
     this.speed = speed;
     this.scene = new BattleScene(stage.app, { base: stage.art, battle: art }, this.battle.units, this.timeline, stage.calm);
-    this.hud = new BattleHud(stage.hudRoot, floor, this.battle.units, stage.artUrl, speed, {
+    this.hud = new BattleHud(stage.hudRoot, floor, this.battle.units, stage.artUrl, {
+      kind: "replay",
+      speed,
       setSpeed: (value) => {
         this.speed = value;
       },
@@ -44,9 +46,8 @@ export class BattleScreen implements Screen {
         this.entered = ENTRANCE_SECONDS;
         this.t = this.timeline.duration;
       },
-      leave: actions.leave,
       again: () => actions.again(this.speed),
-    });
+    }, { leave: actions.leave });
     stage.app.canvas.style.cursor = "default";
   }
 

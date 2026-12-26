@@ -1,128 +1,283 @@
+import type { AutoStop } from "@valorspire/game-data";
+import { TICKS_PER_SECOND } from "@valorspire/sim";
+import { autoGains, secondsLeft, type Save } from "../battle/save.ts";
+import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { BUILDINGS, type Building } from "../world/base-map.ts";
-import type { BaseWorld } from "../world/base-world.ts";
 import type { Camera } from "../world/camera.ts";
-import type { HeroId } from "../world/heroes.ts";
-import { BUILDING_TEXT, STRINGS } from "./strings.ts";
-
-export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-/** A hero's face with the level in the corner. */
-export function portrait(face: HTMLImageElement, level: number): HTMLElement {
-  const frame = el("span", "portrait");
-  frame.append(face, el("span", "portrait-level", STRINGS.level(level)));
-  return frame;
-}
+import { HEROES, type HeroId } from "../world/heroes.ts";
+import { el, picture, press, setText } from "./dom.ts";
+import { STARS, firstName, gainList, heroArt, xpBar, xpText } from "./gains.ts";
+import { HOME_COUNTERS } from "./home-config.ts";
+import { icon } from "./icons.ts";
+import { BUILDING_TEXT, HERO_CLASS_TEXT, STRINGS } from "./strings.ts";
+import { towerPanel } from "./tower-panel.ts";
 
 export interface HudActions {
   chooseBuilding(building: Building): void;
   chooseHero(id: HeroId): void;
   closePanel(): void;
-  enterTower(): void;
+  enterTower(floor: number): void;
+  repeat(floor: number, battles: number): void;
+  watch(): void;
+  recenter(): void;
 }
 
-/** HTML layer over the canvas: name signs, party bar and building panel. Real buttons, so keyboard and screen readers work. */
+type Open = { kind: "building"; building: Building } | { kind: "tower" } | { kind: "heroes" } | { kind: "summary" };
+
+/** HTML layer over the home base. Real buttons, so keyboard and screen readers work. It stays put while the map moves. */
 export class Hud {
+  private readonly root: HTMLElement;
+  private readonly save: Save;
+  private readonly artUrl: (file: string) => string;
+  private readonly actions: HudActions;
   private readonly signs = new Map<string, HTMLButtonElement>();
-  private readonly party = new Map<HeroId, { button: HTMLButtonElement; status: HTMLElement }>();
+  private readonly signLayer = el("nav", "signs");
   private readonly panel = el("section", "panel");
-  private readonly panelTitle = el("h2", "panel-title");
-  private readonly panelText = el("p", "panel-text");
-  private readonly panelNote = el("p", "panel-note", STRINGS.notOpen);
-  private readonly enter = el("button", "panel-main", STRINGS.enterFloor);
+  private readonly floor = el("span", "player-floor");
+  private readonly gold = el("span", "counter-value");
+  private readonly auto = el("section", "auto");
+  private readonly autoTitle = el("span", "auto-title");
+  private readonly autoCount = el("span", "auto-count");
+  private readonly autoFill = el("span", "gain-fill");
+  private readonly autoTime = el("p", "auto-time");
+  private readonly autoButtons = el("div", "auto-buttons");
+  private readonly watch: HTMLButtonElement;
+  private readonly stop: HTMLButtonElement;
+  private readonly summary: HTMLButtonElement;
+  private readonly restore = el("p", "restore", STRINGS.restore);
   private readonly hint = el("p", "hint", STRINGS.hint);
-  private openId: string | null = null;
+  private opened: Open | null = null;
+  private shownKey = "";
+  /** The control that opened the panel, to return the focus to. */
+  private opener: HTMLElement | null = null;
 
-  constructor(root: HTMLElement, world: BaseWorld, levels: ReadonlyMap<HeroId, number>, artUrl: (file: string) => string, actions: HudActions, signal: AbortSignal) {
-    const header = el("header", "masthead");
-    header.append(el("h1", "masthead-title", STRINGS.title), el("p", "masthead-place", `${STRINGS.place} · ${STRINGS.prototype}`));
+  constructor(root: HTMLElement, save: Save, artUrl: (file: string) => string, actions: HudActions, signal: AbortSignal) {
+    this.root = root;
+    this.save = save;
+    this.artUrl = artUrl;
+    this.actions = actions;
 
-    const signs = el("nav", "signs");
-    signs.setAttribute("aria-label", STRINGS.place);
+    const player = el("header", "player");
+    const lines = el("div", "player-lines");
+    lines.append(el("h1", "player-title", STRINGS.title), this.floor);
+    this.floor.hidden = !HOME_COUNTERS.highestFloor;
+    player.append(picture("player-face", artUrl(heroArt("H01").portrait)), lines);
+
+    const top = el("div", "topbar");
+    const counter = el("div", "counter");
+    counter.title = STRINGS.gold;
+    counter.append(icon("gold"), el("span", "sr-only", STRINGS.gold), this.gold);
+    counter.hidden = !HOME_COUNTERS.gold;
+    top.append(counter, this.tool("recenter", STRINGS.recenter, () => actions.recenter()), this.tool("hide", STRINGS.hideUi, () => this.setClean(true)));
+
+    this.signLayer.setAttribute("aria-label", STRINGS.place);
     for (const b of BUILDINGS) {
-      const button = el("button", "sign", BUILDING_TEXT[b.id].name);
-      button.type = "button";
-      button.addEventListener("click", () => actions.chooseBuilding(b));
-      this.signs.set(b.id, button);
-      signs.append(button);
+      const sign = press("sign", BUILDING_TEXT[b.id].name, () => actions.chooseBuilding(b));
+      this.signs.set(b.id, sign);
+      this.signLayer.append(sign);
     }
 
-    const party = el("div", "party");
-    party.setAttribute("role", "group");
-    party.setAttribute("aria-label", STRINGS.party);
-    for (const { art } of world.heroes) {
-      const button = el("button", "party-hero");
-      button.type = "button";
-      button.title = art.name;
-      const face = el("img", "party-face");
-      face.src = artUrl(art.portrait);
-      face.alt = "";
-      const status = el("span", "party-status");
-      const label = el("span", "party-label");
-      label.append(el("span", "party-name", art.name.split(" ")[0]!), status);
-      button.append(portrait(face, levels.get(art.id) ?? 1), label);
-      button.addEventListener("click", () => actions.chooseHero(art.id));
-      this.party.set(art.id, { button, status });
-      party.append(button);
-    }
+    const dock = el("nav", "dock");
+    dock.setAttribute("aria-label", STRINGS.menu);
+    dock.append(this.dockItem("heroes", STRINGS.heroes, () => this.toggleHeroes()), this.summonItem());
+    const adventure = press("adventure", [icon("compass"), el("span", "adventure-label", STRINGS.adventure)], () => this.chooseTower());
 
-    const close = el("button", "panel-close", STRINGS.close);
-    close.type = "button";
-    close.addEventListener("click", () => actions.closePanel());
+    this.watch = press("panel-main", STRINGS.watch, () => actions.watch());
+    this.stop = press("panel-close", STRINGS.stop, () => save.stopAuto(Date.now()));
+    this.summary = press("panel-main", STRINGS.summary, () => this.openSummary());
+    this.buildAuto();
+
     this.panel.hidden = true;
     this.panel.setAttribute("aria-live", "polite");
-    this.enter.type = "button";
-    this.enter.addEventListener("click", () => actions.enterTower());
-    const buttons = el("div", "panel-buttons");
-    buttons.append(this.enter, close);
-    this.panel.append(this.panelTitle, this.panelText, this.panelNote, buttons);
+    this.restore.hidden = true;
+    root.append(player, top, this.signLayer, this.auto, dock, adventure, this.panel, this.hint, this.restore);
+    this.hint.hidden = save.highestFloor > 0;
 
-    root.append(header, signs, this.panel, party, this.hint);
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && this.openId) actions.closePanel();
+      if (e.key !== "Escape") return;
+      if (this.clean) this.setClean(false);
+      else if (this.opened) actions.closePanel();
     }, { signal });
   }
 
-  open(building: Building): void {
-    this.openId = building.id;
-    this.panelTitle.textContent = BUILDING_TEXT[building.id].name;
-    this.panelText.textContent = BUILDING_TEXT[building.id].summary;
-    this.enter.hidden = building.id !== "tower_gate";
-    this.panelNote.hidden = building.id === "tower_gate";
-    // The summoning circle sits where the panel normally opens.
-    this.panel.classList.toggle("is-aside", building.id === "summon");
+  private tool(name: "recenter" | "hide", label: string, action: () => void): HTMLButtonElement {
+    const button = press("tool", [icon(name)], action);
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    return button;
+  }
+
+  private dockItem(name: "heroes" | "summon", label: string, action: () => void): HTMLButtonElement {
+    return press("dock-item", [icon(name), el("span", "dock-label", label)], action);
+  }
+
+  private summonItem(): HTMLButtonElement {
+    const summon = BUILDINGS.find((b) => b.id === "summon")!;
+    const item = this.dockItem("summon", STRINGS.summon, () => this.actions.chooseBuilding(summon));
+    // Locked until floor 5 is cleared (D2). The summoning circle on the map shows the same text.
+    if (!this.summonOpen) {
+      const lock = icon("lock");
+      lock.classList.add("dock-lock");
+      item.classList.add("is-locked");
+      item.append(lock, el("span", "dock-note", STRINGS.floor(5)));
+    }
+    return item;
+  }
+
+  private get summonOpen(): boolean {
+    return this.save.highestFloor >= 5;
+  }
+
+  private chooseTower(): void {
+    this.actions.chooseBuilding(BUILDINGS.find((b) => b.id === "tower_gate")!);
+  }
+
+  private buildAuto(): void {
+    const head = press("auto-head", [this.autoTitle, this.autoCount], () => {
+      const folded = this.auto.classList.toggle("is-folded");
+      head.setAttribute("aria-expanded", String(!folded));
+    });
+    head.setAttribute("aria-expanded", "true");
+    head.title = STRINGS.fold;
+    const bar = el("span", "gain-bar");
+    bar.append(this.autoFill);
+    this.autoButtons.append(this.watch, this.stop, this.summary);
+    this.auto.append(head, bar, this.autoTime, this.autoButtons);
+    this.auto.setAttribute("aria-label", STRINGS.autoRepeat);
+  }
+
+  // Hiding the interface
+
+  get clean(): boolean {
+    return this.root.classList.contains("is-clean");
+  }
+
+  setClean(clean: boolean): void {
+    if (clean) this.actions.closePanel();
+    this.root.classList.toggle("is-clean", clean);
+    this.restore.hidden = !clean;
+  }
+
+  // Panels
+
+  private show(open: Open, title: string, body: Node[], side: "right" | "left" | "centre"): void {
+    this.opener = document.activeElement instanceof HTMLElement && !this.panel.contains(document.activeElement) ? document.activeElement : null;
+    this.opened = open;
+    this.panel.className = `panel is-${side}`;
+    this.panel.replaceChildren(el("h2", "panel-title", title), ...body);
     this.panel.hidden = false;
-    this.dismissHint();
+    this.hint.hidden = true;
+  }
+
+  private closeButton(): HTMLButtonElement {
+    return press("panel-close", STRINGS.close, () => this.actions.closePanel());
+  }
+
+  open(building: Building): void {
+    if (building.id === "tower_gate") return this.openTower();
+    const text = BUILDING_TEXT[building.id];
+    // The summoning circle sits where panels normally open.
+    this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", STRINGS.notOpen), this.closeButton()], building.id === "summon" ? "left" : "right");
+  }
+
+  private openTower(): void {
+    const body = towerPanel(this.save, { enter: (floor) => this.actions.enterTower(floor), repeat: (floor, battles) => this.actions.repeat(floor, battles) });
+    this.show({ kind: "tower" }, BUILDING_TEXT.tower_gate.name, [body, this.closeButton()], "right");
+  }
+
+  private toggleHeroes(): void {
+    if (this.opened?.kind === "heroes") this.actions.closePanel();
+    else this.openHeroes();
+  }
+
+  private openHeroes(): void {
+    const list = el("ul", "roster");
+    for (const [templateId, id] of Object.entries(HERO_FOR_TEMPLATE)) {
+      const { level, xp } = this.save.hero(templateId);
+      const row = el("li", "roster-hero");
+      const body = el("span", "gain-body");
+      const line = el("span", "gain-line");
+      line.append(el("span", "gain-name", firstName(templateId)), el("span", "gain-xp", STRINGS.level(level)));
+      const detail = el("span", "gain-line gain-detail");
+      detail.append(el("span", "", `${HERO_CLASS_TEXT[id]} · ${"★".repeat(STARS)}`), el("span", "", xpText(xp, level)));
+      body.append(line, xpBar(xp, level), detail);
+      const find = press("roster-find", STRINGS.find, () => this.actions.chooseHero(id));
+      find.setAttribute("aria-label", STRINGS.findHero(firstName(templateId)));
+      row.append(picture("gain-face", this.artUrl(HEROES.find((h) => h.id === id)!.portrait)), body, find);
+      list.append(row);
+    }
+    const state = el("p", "panel-note", this.save.autoActive ? STRINGS.squadAway : STRINGS.squadReady);
+    this.show({ kind: "heroes" }, STRINGS.heroes, [state, list, this.closeButton()], "right");
+  }
+
+  openSummary(): void {
+    const run = this.save.auto;
+    if (!run || run.state.stop === null) return;
+    const wins = run.state.battles.filter((b) => b.outcome === "win").length;
+    const body = [
+      el("p", "panel-text", STRINGS.stopReason[run.state.stop satisfies AutoStop]),
+      el("p", "panel-note", STRINGS.autoTotals(run.state.battles.length, run.plan.requested, wins, run.state.battles.length - wins, STRINGS.duration(run.state.elapsedTicks / TICKS_PER_SECOND))),
+      gainList(autoGains(run), this.artUrl),
+      press("panel-main", STRINGS.done, () => {
+        this.save.dismissAuto();
+        this.actions.closePanel();
+      }),
+    ];
+    this.show({ kind: "summary" }, `${STRINGS.autoRepeat} · ${STRINGS.floor(run.plan.floor)}`, body, "centre");
   }
 
   close(): void {
-    if (this.openId && this.panel.contains(document.activeElement)) this.signs.get(this.openId)?.focus();
-    this.openId = null;
+    const hadFocus = this.panel.contains(document.activeElement);
+    this.opened = null;
     this.panel.hidden = true;
+    if (hadFocus) this.opener?.focus();
   }
 
   dismissHint(): void {
     this.hint.hidden = true;
   }
 
-  update(world: BaseWorld, camera: Camera, hoveredId: string | null): void {
+  get activeBuildingId(): string | null {
+    if (this.opened?.kind === "building") return this.opened.building.id;
+    return this.opened?.kind === "tower" ? "tower_gate" : null;
+  }
+
+  update(camera: Camera, hoveredId: string | null, now: number): void {
     for (const b of BUILDINGS) {
       const sign = this.signs.get(b.id)!;
       const at = camera.toScreen(b.sign);
       sign.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
-      sign.classList.toggle("is-active", b.id === this.openId || b.id === hoveredId);
+      sign.classList.toggle("is-active", b.id === this.activeBuildingId || b.id === hoveredId);
     }
-    for (const h of world.heroes) {
-      const item = this.party.get(h.art.id)!;
-      const pressed = String(h.art.id === world.selected);
-      if (item.button.getAttribute("aria-pressed") !== pressed) item.button.setAttribute("aria-pressed", pressed);
-      const status = h.walker.walking ? STRINGS.walking : STRINGS.resting;
-      if (item.status.textContent !== status) item.status.textContent = status;
-    }
+    setText(this.floor, STRINGS.highestFloor(this.save.highestFloor));
+    setText(this.gold, this.save.gold.toLocaleString("en-US"));
+    this.updateAuto(now);
+  }
+
+  /** Levels and the tower's choices change when a battle ends, so an open panel is drawn again. */
+  private refreshPanel(): void {
+    const key = `${this.save.auto?.state.battles.length}/${this.save.auto?.state.stop}/${this.save.autoActive}`;
+    if (key === this.shownKey) return;
+    this.shownKey = key;
+    if (this.opened?.kind === "tower") this.openTower();
+    if (this.opened?.kind === "heroes") this.openHeroes();
+  }
+
+  private updateAuto(now: number): void {
+    const run = this.save.auto;
+    this.refreshPanel();
+    this.auto.hidden = !run;
+    if (!run) return;
+    const { state, plan } = run;
+    const done = state.battles.length;
+    const ended = state.stop !== null;
+    setText(this.autoTitle, `${STRINGS.autoRepeat} · ${STRINGS.floor(plan.floor)}`);
+    setText(this.autoCount, `${done} / ${plan.requested}`);
+    this.autoFill.style.width = `${(done / plan.requested) * 100}%`;
+    setText(this.autoTime, ended ? STRINGS.stopReason[state.stop!] : state.stopAtTick !== null ? STRINGS.stopping : STRINGS.timeLeft(STRINGS.duration(secondsLeft(run, now))));
+    this.watch.hidden = ended;
+    this.stop.hidden = ended || state.stopAtTick !== null;
+    this.summary.hidden = !ended;
   }
 }
 

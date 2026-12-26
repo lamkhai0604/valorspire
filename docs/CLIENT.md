@@ -1,6 +1,6 @@
 # Web client
 
-Status: **prototype**. Two screens, the main base and the floor 1 battle, with no server connection. PixiJS 8 and Vite.
+Status: **prototype**. The main base, the floor 1 battle and a live view of Auto Repeat, with no server connection. PixiJS 8 and Vite.
 
 ## Run it
 
@@ -24,18 +24,24 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 
 - Tap a path: the chosen hero walks there. Tap the grass: the hero walks to the nearest point on a path.
 - Tap a building or its sign: the hero walks to it and a panel says what the building is for.
-- Tap a hero or the party bar: choose that hero. The others stroll on their own and make room when needed.
+- Tap a hero, or **Find** in the Heroes panel: choose that hero. The others stroll on their own and make room when needed.
 - Drag to pan, wheel or pinch to zoom. The view follows the chosen hero until it is moved by hand.
 
-Building signs and the party bar are HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or breathe and petals are off.
+- **Adventure** or the Tower Gate: enter floor 1, or repeat it 1, 5, 10 or 20 times once cleared. The strip at the top left follows the batch, with Watch, Stop and a summary.
+- The round buttons at the top right center the view and hide the interface. A tap or Escape brings it back.
+
+The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until floor 5. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.
+
+The interface is HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or breathe and petals are off.
 
 ## Battle
 
 Tower Gate, then **Enter floor 1**. The simulator runs first and returns its log; the screen only replays that log. `Timeline` places each wind-up so the blow lands on its exact tick, and every pose is a function of battle time, so skipping and changing speed cannot change a result.
 
-- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. In the real game the server runs it and sends the result. Nothing is saved, and only experience is granted.
+- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. `src/battle/save.ts` stands in for the server: it keeps levels, gold and the running batch in this browser's storage and applies the rules from `packages/game-data`. In the real game all of this is on the server. A new data or engine version starts the save over.
 - 1x shows the battle at half pace, because floor 1 lasts about four seconds with the placeholder numbers. 2x is the true pace.
-- Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`. Levels are held in memory and reset when the page closes.
+- Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`.
+- Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
 - Only floor 1 has art. Other floors are refused.
 - Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04). Stats are still placeholders.
 

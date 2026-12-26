@@ -1,0 +1,198 @@
+import {
+  advanceAuto,
+  autoTicks,
+  estimateAutoSeconds,
+  floorXp,
+  gainXp,
+  newAutoState,
+  placeholderData,
+  requestAutoStop,
+  sampleBattleTicks,
+  towerXp,
+  type AutoHero,
+  type AutoPlan,
+  type AutoState,
+  type HeroXp,
+} from "@valorspire/game-data";
+import { ENGINE_VERSION, TICKS_PER_SECOND, type BattleResult } from "@valorspire/sim";
+
+export interface HeroGain {
+  templateId: string;
+  gained: number;
+  before: HeroXp;
+  after: HeroXp;
+}
+
+export interface AutoRun {
+  plan: AutoPlan;
+  squad: AutoHero[];
+  state: AutoState;
+  startedAt: number;
+}
+
+export interface Store {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+interface SaveData {
+  /** Placeholder data and rules change often, so a save from another version starts over. */
+  version: string;
+  heroes: Record<string, HeroXp>;
+  cleared: number[];
+  gold: number;
+  auto: AutoRun | null;
+}
+
+const KEY = "valorspire.prototype";
+const VERSION = `${placeholderData.dataVersion}/${ENGINE_VERSION}`;
+const SQUAD = placeholderData.starterSquad;
+
+const fresh = (): SaveData => ({
+  version: VERSION,
+  heroes: Object.fromEntries(SQUAD.map((m) => [m.templateId, { level: m.level, xp: 0 }])),
+  cleared: [],
+  gold: 0,
+  auto: null,
+});
+
+/**
+ * PROTOTYPE ONLY: stands in for the server. It keeps progress in this browser
+ * and applies the same rules from game-data. A player could edit it, which is
+ * why the real game keeps all of this on the server.
+ */
+export class Save {
+  private data: SaveData;
+  private readonly store: Store | null;
+
+  constructor(store: Store | null) {
+    this.store = store;
+    this.data = this.read() ?? fresh();
+  }
+
+  private read(): SaveData | null {
+    try {
+      const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
+      return data?.version === VERSION ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private write(): void {
+    try {
+      this.store?.setItem(KEY, JSON.stringify(this.data));
+    } catch {
+      // Private windows and previews may refuse storage; the game still works until it is closed.
+    }
+  }
+
+  get gold(): number {
+    return this.data.gold;
+  }
+
+  get highestFloor(): number {
+    return Math.max(0, ...this.data.cleared);
+  }
+
+  get auto(): AutoRun | null {
+    return this.data.auto;
+  }
+
+  get autoActive(): boolean {
+    return this.data.auto !== null && this.data.auto.state.stop === null;
+  }
+
+  isCleared(floor: number): boolean {
+    return this.data.cleared.includes(floor);
+  }
+
+  hero(templateId: string): HeroXp {
+    return this.data.heroes[templateId] ?? { level: 1, xp: 0 };
+  }
+
+  levelOf(templateId: string): number {
+    return this.hero(templateId).level;
+  }
+
+  /** Records a battle the player fought by hand and returns what each hero gained, in squad order. */
+  settle(floorNumber: number, outcome: BattleResult["outcome"]): HeroGain[] {
+    const floor = placeholderData.floors[floorNumber - 1]!;
+    const won = outcome === "win";
+    const first = won && !this.isCleared(floorNumber);
+    if (first) {
+      this.data.cleared.push(floorNumber);
+      this.data.gold += floor.firstClearReward.gold;
+    }
+    const gains = SQUAD.map(({ templateId, stars }): HeroGain => {
+      const before = this.hero(templateId);
+      const share = first ? "firstClear" : won ? "repeatClear" : "loss";
+      const { level, xp, credited } = gainXp(before, towerXp(floorXp(floorNumber), share, before.level, floor.xpReferenceLevel), stars);
+      this.data.heroes[templateId] = { level, xp };
+      return { templateId, gained: credited, before, after: { level, xp } };
+    });
+    this.write();
+    return gains;
+  }
+
+  /** The batch that would start now. */
+  planAuto(floorNumber: number, requested: number, seed: number): { plan: AutoPlan; squad: AutoHero[]; samples: number[] } {
+    const { dataVersion, heroes, enemies, floors } = placeholderData;
+    const floor = floors[floorNumber - 1]!;
+    const battle = { dataVersion, heroes, enemies, encounter: floor.encounter, ...(floor.helper ? { helper: floor.helper } : {}) };
+    const squad = SQUAD.map((m): AutoHero => ({ id: m.templateId, slot: m.slot, stars: m.stars, ...this.hero(m.templateId) }));
+    const samples = sampleBattleTicks({ battle }, squad);
+    return { squad, samples, plan: { floor: floorNumber, requested, seed, battle, floorXp: floorXp(floorNumber), referenceLevel: floor.xpReferenceLevel, typicalTicks: samples[samples.length >> 1]! } };
+  }
+
+  startAuto(floor: number, requested: number, seed: number, now: number): void {
+    if (this.autoActive || !this.isCleared(floor)) return;
+    const { plan, squad } = this.planAuto(floor, requested, seed);
+    this.data.auto = { plan, squad, state: newAutoState(squad), startedAt: now };
+    this.write();
+  }
+
+  /** Pays every battle that has ended by now, also after the page was closed. */
+  tickAuto(now: number): void {
+    const run = this.data.auto;
+    if (!run || run.state.stop !== null) return;
+    this.applyAuto(run, advanceAuto(run.plan, run.state, autoTicks(run.startedAt, now)));
+  }
+
+  stopAuto(now: number): void {
+    const run = this.data.auto;
+    if (run) this.applyAuto(run, requestAutoStop(run.plan, run.state, autoTicks(run.startedAt, now)));
+  }
+
+  /** Clears a finished batch once its summary was read. */
+  dismissAuto(): void {
+    if (this.autoActive) return;
+    this.data.auto = null;
+    this.write();
+  }
+
+  private applyAuto(run: AutoRun, state: AutoState): void {
+    if (state === run.state) return;
+    run.state = state;
+    for (const h of state.heroes) this.data.heroes[h.id] = { level: h.level, xp: h.xp };
+    this.write();
+  }
+}
+
+export const secondsLeft = (run: AutoRun, now: number): number => estimateAutoSeconds(run.plan, run.state, autoTicks(run.startedAt, now));
+
+/** Seconds since the battle under way began. */
+export const secondsIntoBattle = (run: AutoRun, now: number): number => Math.max(0, (now - run.startedAt) / 1000 - run.state.elapsedTicks / TICKS_PER_SECOND);
+
+/** Everything a batch has earned so far. */
+export function autoGains(run: AutoRun): HeroGain[] {
+  return run.squad.map((h) => {
+    const after = run.state.heroes.find((x) => x.id === h.id)!;
+    return {
+      templateId: h.id,
+      gained: run.state.battles.reduce((sum, b) => sum + b.heroes.find((x) => x.id === h.id)!.xp, 0),
+      before: { level: h.level, xp: h.xp },
+      after: { level: after.level, xp: after.xp },
+    };
+  });
+}

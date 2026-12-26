@@ -1,5 +1,5 @@
 import { placeholderData, type FloorDef } from "@valorspire/game-data";
-import { runBattle, scaleStats, type BattleResult, type UnitTemplate } from "@valorspire/sim";
+import { runBattle, scaleStats, type BattleResult, type SquadMember, type UnitTemplate } from "@valorspire/sim";
 import type { HeroId } from "../world/heroes.ts";
 
 export type MonsterId = "slime";
@@ -37,11 +37,21 @@ const isMelee = (template: UnitTemplate) => template.stats.range === 1;
  */
 export function fightFloor(floorNumber: number, seed: number, levelOf: (templateId: string) => number = () => 1): Battle {
   const data = placeholderData;
-  const floor: FloorDef | undefined = data.floors.find((f) => f.floor === floorNumber);
-  if (!floor || !PLAYABLE_FLOORS.includes(floorNumber)) throw new Error(`floor ${floorNumber} cannot be shown yet`);
   const squad = data.starterSquad.map((m) => ({ ...m, level: levelOf(m.templateId) }));
-  const result = runBattle({ seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad, encounter: floor.encounter });
+  const { encounter } = shownFloor(floorNumber);
+  return stageBattle(floorNumber, runBattle({ seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad, encounter }), squad);
+}
 
+function shownFloor(floorNumber: number): FloorDef {
+  const floor = placeholderData.floors.find((f) => f.floor === floorNumber);
+  if (!floor || !PLAYABLE_FLOORS.includes(floorNumber)) throw new Error(`floor ${floorNumber} cannot be shown yet`);
+  return floor;
+}
+
+/** Matches a finished battle with the pictures and health bars that show it. */
+export function stageBattle(floorNumber: number, result: BattleResult, squad: readonly SquadMember[]): Battle {
+  const data = placeholderData;
+  const floor = shownFloor(floorNumber);
   const allies = squad.map((member): UnitInfo => {
     const uid = `A${member.slot}`;
     const hero = HERO_FOR_TEMPLATE[member.templateId];
