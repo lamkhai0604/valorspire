@@ -64,14 +64,14 @@ Repeats a cleared tower floor 1, 5, 10 or 20 times. Battles take their real leng
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /tower/:floor/auto` | none | Time range per battle and each hero's experience efficiency. |
+| `GET /tower/:floor/auto` | none | Time range per battle and each hero's experience efficiency and what a win would really add (`xpPerWin`). |
 | `POST /tower/:floor/auto` | `{ battles: 1 \| 5 \| 10 \| 20 }` | `201 { auto }`. Needs an `Idempotency-Key`. One batch at a time per account. |
-| `POST /auto/stop` | none | The battle under way still counts; then the batch ends. |
+| `POST /auto/:id/stop` | none | The battle under way still counts; then the batch ends. Safe to repeat, and never affects another batch. |
 | `POST /auto/:id/acknowledge` | none | `204`. Removes a finished batch from `/me`. |
 | `GET /auto/:id/battles/:index` | none | A finished battle in full, or the one under way up to now with `outcome: null`. |
 
 - `/me` returns `auto`: the running batch, or the last one until acknowledged.
-- A batch ends when it is complete, after a defeat, after a win in which a hero fell, when every reserve is full, or on a manual stop.
+- A batch ends when it is complete, after a defeat, after a win in which a hero fell, when every reserve is full, on a manual stop, or when a server update changed the rules it started under (`updated`; finished battles stay paid).
 - Results are worked out only when due, inside the account's lock, before any other operation. The stored seed is private. Estimates use finished battles or unrelated sample fights, so they say nothing about the future.
 - Squad heroes are `busy` and the squad cannot change while a batch runs. Recovery counts from the end of the battle.
 

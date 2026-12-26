@@ -55,6 +55,8 @@ export const STRINGS = {
   repeatTime: (min: number, max: number) => `Takes about ${min} to ${max} seconds in all.`,
   repeatXp: (min: number, max: number, pct: number) =>
     `${min === max ? `+${min}` : `+${min} to +${max}`} XP per hero for each win${pct < 100 ? ` (down to ${pct}%: heroes are above this floor's level)` : ""}.`,
+  reservesFull: "Every hero has reached its XP limit, so repeating gives nothing.",
+  summonLocked: "Locked until you clear floor 5.",
   watch: "Watch",
   stop: "Stop",
   summary: "Summary",
@@ -71,6 +73,7 @@ export const STRINGS = {
     casualty: "Stopped: a hero fell.",
     reservesFull: "Stopped: every hero has reached its XP limit.",
     manual: "Stopped by you.",
+    updated: "Ended early because the game was updated.",
   } satisfies Record<AutoStop, string>,
   notOpen: "Not available in this prototype yet.",
 } as const;

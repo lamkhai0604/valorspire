@@ -30,6 +30,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
   const start = (floor: number, battles: number, key = newKey()) => c.call("POST", `/tower/${floor}/auto`, { battles }, { "idempotency-key": key });
   const auto = async () => (await c.call("GET", "/me")).json().auto as AutoView | null;
   const code = (res: { json(): { error: { code: string } } }) => res.json().error.code;
+  const stop = (id: string) => c.call("POST", `/auto/${id}/stop`);
   /** Marks floors as cleared without fighting, and sets every hero's level. */
   const prepare = async (highestFloor: number, hero: { level: number; xp?: number }) => {
     await t.db.player.updateMany({ data: { highestFloor } });
@@ -114,16 +115,41 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
     expect((await c.call("PUT", "/squad", { slots })).statusCode).toBe(200);
   });
 
-  it("a manual stop finishes the battle under way, then frees the squad", async () => {
+  it("a manual stop finishes the battle under way, then frees the squad, and can be repeated", async () => {
     await prepare(1, { level: 1 });
-    await start(1, 20);
+    const { id } = (await start(1, 20)).json().auto;
     t.clock.advance(1);
-    const stopping = (await c.call("POST", "/auto/stop")).json().auto as AutoView;
-    expect(stopping).toMatchObject({ status: "stopping", completed: 0 });
+    expect((await stop(id)).json().auto).toMatchObject({ status: "stopping", completed: 0 });
+    expect((await stop(id)).json().auto).toMatchObject({ status: "stopping", completed: 0 });
     expect((await c.me()).heroes.every((h) => h.status === "busy")).toBe(true);
     t.clock.advance(60);
     expect(await auto()).toMatchObject({ status: "ended", stopReason: "manual", completed: 1 });
-    expect((await c.call("POST", "/auto/stop")).statusCode).toBe(404);
+    expect((await stop(id)).json().auto).toMatchObject({ status: "ended", stopReason: "manual", completed: 1 });
+    expect((await stop("00000000-0000-4000-8000-000000000000")).statusCode).toBe(404);
+  });
+
+  it("a late stop for a finished batch never touches the next one", async () => {
+    await prepare(1, { level: 1 });
+    const a = (await start(1, 1)).json().auto.id;
+    t.clock.advance(60);
+    const [, started] = await Promise.all([stop(a), start(1, 20), stop(a)]);
+    const b = started.json().auto.id;
+    expect((await stop(a)).json().auto).toMatchObject({ id: a, status: "ended", stopReason: "completed" });
+    expect(await auto()).toMatchObject({ id: b, status: "running" });
+  });
+
+  it("ends a batch that a rule change overtook, and frees the squad", async () => {
+    await prepare(1, { level: 1 });
+    const { id } = (await start(1, 20)).json().auto;
+    t.clock.advance(10);
+    const paid = (await auto())!.completed;
+    const row = await t.db.autoBatch.findUniqueOrThrow({ where: { id } });
+    const stored = row.plan as { plan: object };
+    await t.db.autoBatch.update({ where: { id }, data: { plan: { ...stored, plan: { ...stored.plan, rules: "old" } } } });
+    t.clock.advance(3600);
+    expect(await auto()).toMatchObject({ status: "ended", stopReason: "updated", completed: paid });
+    expect((await c.me()).heroes.every((h) => h.status === "ready")).toBe(true);
+    expect((await c.call("GET", `/auto/${id}/battles/0`)).statusCode).toBe(404);
   });
 
   it("stops when someone falls in a win, and recovery counts from that moment", async () => {
@@ -149,6 +175,11 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
   it("does not start when every reserve is full", async () => {
     await prepare(1, { level: 20, xp: 3000 });
     expect(code(await start(1, 5))).toBe("RESERVES_FULL");
+    // One point of room in one hero is enough, and the preview shows exactly that.
+    await t.db.hero.updateMany({ where: { templateId: "H02" }, data: { xp: 2999 } });
+    const preview = (await c.call("GET", "/tower/1/auto")).json();
+    expect(preview.heroes.map((h: { xpPerWin: number }) => h.xpPerWin)).toEqual([0, 1, 0, 0]);
+    expect((await start(1, 5)).statusCode).toBe(201);
   });
 
   it("never shows a result before it is due", async () => {
@@ -195,6 +226,6 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
     const { id } = (await start(1, 1)).json().auto;
     const other = client(t.app, await register(t.app));
     expect((await other.call("GET", `/auto/${id}/battles/0`)).statusCode).toBe(404);
-    expect((await other.call("POST", "/auto/stop")).statusCode).toBe(404);
+    expect((await other.call("POST", `/auto/${id}/stop`)).statusCode).toBe(404);
   });
 });

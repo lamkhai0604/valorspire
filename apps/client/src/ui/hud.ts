@@ -177,7 +177,7 @@ export class Hud {
     if (building.id === "tower_gate") return this.openTower();
     const text = BUILDING_TEXT[building.id];
     // The summoning circle sits where panels normally open.
-    this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", STRINGS.notOpen), this.closeButton()], building.id === "summon" ? "left" : "right");
+    this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", building.id === "summon" && !this.summonOpen ? STRINGS.summonLocked : STRINGS.notOpen), this.closeButton()], building.id === "summon" ? "left" : "right");
   }
 
   private openTower(): void {

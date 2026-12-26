@@ -1,14 +1,17 @@
 import {
+  AUTO_RULES,
   advanceAuto,
   autoTicks,
   currentAutoBattle,
   estimateAutoSeconds,
   floorXp,
+  gainXp,
   newAutoState,
   replayAutoBattle,
   requestAutoStop,
   reserveFull,
   sampleBattleTicks,
+  towerXp,
   xpEfficiencyPct,
   type AutoHero,
   type AutoPlan,
@@ -127,7 +130,7 @@ export class AutoService {
     const { seed: _seed, squad: _squad, ...battle } = resolvedInput(input);
     const squad = heroes.map((h): AutoHero => ({ id: h.id, slot: h.squadSlot!, level: h.level, xp: h.xp, stars: h.stars }));
     const samples = sampleBattleTicks({ battle }, squad);
-    return { squad, plan: { floor: floorNumber, requested, seed, battle, floorXp: floorXp(floorNumber), referenceLevel: floor.xpReferenceLevel, typicalTicks: samples[samples.length >> 1]! } };
+    return { squad, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floorXp(floorNumber), referenceLevel: floor.xpReferenceLevel, typicalTicks: samples[samples.length >> 1]! } };
   }
 
   private requireCleared(player: Player, floor: number) {
@@ -147,7 +150,7 @@ export class AutoService {
       return {
         floor,
         secondsPerBattle: { min: samples[0]! / TICKS_PER_SECOND, max: samples.at(-1)! / TICKS_PER_SECOND },
-        heroes: squad.map((h) => ({ heroId: h.id, xpEfficiencyPct: xpEfficiencyPct(h.level, plan.referenceLevel), reserveFull: reserveFull(h, h.stars) })),
+        heroes: squad.map((h) => ({ heroId: h.id, xpEfficiencyPct: xpEfficiencyPct(h.level, plan.referenceLevel), xpPerWin: gainXp(h, towerXp(plan.floorXp, "repeatClear", h.level, plan.referenceLevel), h.stars).credited, reserveFull: reserveFull(h, h.stars) })),
       };
     });
   }
@@ -179,14 +182,18 @@ export class AutoService {
     });
   }
 
-  /** The battle under way still counts, so stopping cannot be used to escape a bad fight. */
-  async stop(accountId: string) {
+  /**
+   * The battle under way still counts, so stopping cannot be used to escape a bad fight.
+   * It names its batch, so a late retry can never stop a newer one. Repeating it is harmless.
+   */
+  async stop(accountId: string, id: string) {
     const { db, clock } = this.deps;
     return db.$transaction(async (tx) => {
       const player = await lockPlayer(tx, accountId);
       const now = clock.now();
-      const batch = await activeBatch(tx, accountId);
-      if (!batch) throw new AppError("NOT_FOUND", "No Auto Repeat is running.");
+      const batch = await tx.autoBatch.findFirst({ where: { id, accountId } });
+      if (!batch) throw new AppError("NOT_FOUND", "Auto Repeat not found.");
+      if (batch.endedAt) return { auto: autoView(batch, now) };
       const state = requestAutoStop(planOf(batch).plan, stateOf(batch), tickAt(batch, now));
       return { auto: autoView(await save(tx, player, batch, state), now) };
     });
@@ -210,6 +217,7 @@ export class AutoService {
       const { plan, squad } = planOf(batch);
       const state = stateOf(batch);
       const units = (allies: ReturnType<typeof currentAutoBattle>["allies"]) => allies.map(({ uid, templateId, maxHp }) => ({ uid, heroId: templateId, maxHp }));
+      if (plan.rules !== AUTO_RULES) throw new AppError("NOT_FOUND", "This battle was fought under older rules and can no longer be shown.");
       if (index < state.battles.length) {
         const r = replayAutoBattle(plan, squad, index, state.battles);
         return { index, live: false, units: units(r.allies), outcome: r.outcome, ticks: r.ticks, log: r.log };

@@ -1,4 +1,4 @@
-import { AUTO_BATCH_SIZES, TOWER_XP_PCT, floorXp, towerXp } from "@valorspire/game-data";
+import { AUTO_BATCH_SIZES, floorXp, gainXp, towerXp, xpEfficiencyPct } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import type { Save } from "../battle/save.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
@@ -52,9 +52,11 @@ function repeatPicker(save: Save, floor: number, actions: TowerActions): HTMLEle
   };
   show();
 
-  const xp = squad.map((h) => towerXp(plan.floorXp, "repeatClear", h.level, plan.referenceLevel));
-  const full = (plan.floorXp * TOWER_XP_PCT.repeatClear) / 100;
-  box.append(sizes, time, el("p", "repeat-line", STRINGS.repeatXp(Math.min(...xp), Math.max(...xp), Math.round((Math.min(...xp) / full) * 100))));
-  box.append(press("panel-close", STRINGS.startRepeat, () => actions.repeat(floor, battles)));
+  // What a win would really add, after the level gap and any reserve that is nearly full.
+  const xp = squad.map((h) => gainXp(h, towerXp(plan.floorXp, "repeatClear", h.level, plan.referenceLevel), h.stars).credited);
+  const efficiency = Math.min(...squad.map((h) => xpEfficiencyPct(h.level, plan.referenceLevel)));
+  const start = press("panel-close", STRINGS.startRepeat, () => actions.repeat(floor, battles));
+  start.disabled = save.reservesFull;
+  box.append(sizes, time, el("p", "repeat-line", save.reservesFull ? STRINGS.reservesFull : STRINGS.repeatXp(Math.min(...xp), Math.max(...xp), efficiency)), start);
   return box;
 }
