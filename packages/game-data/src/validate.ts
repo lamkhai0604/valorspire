@@ -1,4 +1,5 @@
-import { validateBattleInput, type BattleInput, type Encounter, type HelperSpec } from "@valorspire/sim";
+import { RARITY_PCT, validateBattleInput, type BattleInput, type Encounter, type HelperSpec } from "@valorspire/sim";
+import { levelCap } from "./progression.ts";
 import type { GameData } from "./types.ts";
 
 export class GameDataError extends Error {
@@ -20,12 +21,17 @@ export function validateGameData(data: GameData): void {
   for (const [key, h] of Object.entries(data.heroes)) {
     if (key !== h.id) fail(`hero key ${key} does not match id ${h.id}`);
     if (!ROLES.has(h.role)) fail(`hero ${h.id} has unknown role ${h.role}`);
-    if (!Number.isInteger(h.baseStars) || h.baseStars < 1 || h.baseStars > 5) fail(`hero ${h.id} baseStars must be 1-5`);
+    if (!Object.hasOwn(RARITY_PCT, h.rarity)) fail(`hero ${h.id} has unknown rarity ${String(h.rarity)}`);
   }
   for (const [key, en] of Object.entries(data.enemies)) {
     if (key !== en.id) fail(`enemy key ${key} does not match id ${en.id}`);
   }
   if (Object.keys(data.heroes).some((id) => id in data.enemies)) fail("hero and enemy ids must not overlap");
+
+  for (const m of data.starterSquad) {
+    if (m.stars !== 1) fail(`starter ${m.templateId} must start at 1 star`);
+    if (m.level > levelCap(m.stars)) fail(`starter ${m.templateId} is above its level cap`);
+  }
 
   const encounterIds = new Set<string>();
   const check = (enc: Encounter, helper?: HelperSpec) => {

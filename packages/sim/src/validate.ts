@@ -6,6 +6,7 @@ import {
   MAX_STARS,
   MAX_TIME_LIMIT_TICKS,
   MIN_STARS,
+  RARITY_PCT,
 } from "./constants.ts";
 import type { BattleInput, UnitTemplate } from "./types.ts";
 
@@ -33,6 +34,7 @@ export function validateTemplate(t: UnitTemplate, where: string): void {
   if (!inRange(s.attackIntervalTicks, 1, 600)) fail(`${where} ${t.id}: attackIntervalTicks must be 1-600`);
   if (!inRange(s.range, 1, 3)) fail(`${where} ${t.id}: range must be 1-3`);
   if (!inRange(s.critPerMille, 0, 1000)) fail(`${where} ${t.id}: critPerMille must be 0-1000`);
+  if (t.rarity !== undefined && !Object.hasOwn(RARITY_PCT, t.rarity)) fail(`${where} ${t.id}: unknown rarity ${String(t.rarity)}`);
   if (!Array.isArray(t.rules)) fail(`${where} ${t.id}: rules must be an array`);
   if (t.skill) {
     if (!inRange(t.skill.cooldownTicks, 1, 6000)) fail(`${where} ${t.id}: skill cooldown must be 1-6000`);

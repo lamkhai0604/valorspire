@@ -65,7 +65,7 @@ class Battle {
     const squad = [...input.squad].sort((a, b) => a.slot - b.slot);
     for (const m of squad) {
       const template = input.heroes[m.templateId]!;
-      this.allies.push(this.makeUnit(`A${m.slot}`, "ally", m.slot, template, scaleStats(template.stats, m.level, m.stars)));
+      this.allies.push(this.makeUnit(`A${m.slot}`, "ally", m.slot, template, scaleStats(template.stats, m.level, m.stars, template.rarity)));
     }
     this.squadSize = this.allies.length;
   }
@@ -78,7 +78,7 @@ class Battle {
   private joinHelper(): void {
     const spec = this.input.helper!;
     const template = this.input.heroes[spec.member.templateId]!;
-    const unit = this.makeUnit("H", "ally", HELPER_SLOT, template, scaleStats(template.stats, spec.member.level, spec.member.stars));
+    const unit = this.makeUnit("H", "ally", HELPER_SLOT, template, scaleStats(template.stats, spec.member.level, spec.member.stars, template.rarity));
     this.helper = unit;
     this.allies.push(unit);
     this.log.push({ t: this.tick, type: "join", unit: unit.uid, templateId: template.id });

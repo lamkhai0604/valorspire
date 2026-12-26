@@ -124,7 +124,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
   it("clearing floor 5 for the first time unlocks recruitment", async () => {
     await clearTo(4);
     // Training is not built yet; raise levels directly to stand in for it.
-    await t.db.hero.updateMany({ data: { level: 3 } });
+    await t.db.hero.updateMany({ data: { level: 6 } });
     const win = body(await c.tower(5)).battle;
     expect(win.result?.outcome).toBe("win");
     expect(win.reward).toEqual({ gold: 300, ore: 0, firstClear: true, gachaUnlocked: true });

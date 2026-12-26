@@ -18,7 +18,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
 
   it("SRV-01: floor 5 re-runs from the stored record alone after live data changes", async () => {
     for (let f = 1; f <= 4; f++) await c.tower(f);
-    await t.db.hero.updateMany({ data: { level: 3 } });
+    await t.db.hero.updateMany({ data: { level: 6 } });
     t.seeds.push(31337);
     const { battle } = body(await c.tower(5));
     expect(battle.result?.outcome).toBe("win");

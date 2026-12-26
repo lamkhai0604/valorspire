@@ -45,7 +45,7 @@ export function fightFloor(floorNumber: number, seed: number): Battle {
     const hero = HERO_FOR_TEMPLATE[member.templateId];
     if (!hero) throw new Error(`no hero art for ${member.templateId}`);
     const template = data.heroes[member.templateId]!;
-    return { uid, side: "ally", slot: member.slot, maxHp: scaleStats(template.stats, member.level, member.stars).hp, melee: isMelee(template), look: { type: "hero", hero } };
+    return { uid, side: "ally", slot: member.slot, maxHp: scaleStats(template.stats, member.level, member.stars, template.rarity).hp, melee: isMelee(template), look: { type: "hero", hero } };
   });
   const enemies = floor.encounter.waves.flatMap((wave, w) =>
     wave.enemies.map((enemy, i): UnitInfo => {
