@@ -10,10 +10,11 @@
  * server and client can be built and tested before real content lands.
  * Replace the whole file when approved content arrives and bump DATA_VERSION.
  */
+import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.5-placeholder";
+export const DATA_VERSION = "0.0.6-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -57,7 +58,7 @@ const heroList: HeroDef[] = [
     rules: skillFirst,
   },
   {
-    id: "H05", name: "Warrior (placeholder)", role: "warrior", rarity: "common", damageType: "physical",
+    id: "H05", name: "Warrior (placeholder)", role: "warrior", rarity: "epic", damageType: "physical",
     stats: s(300, 26, 16, 0, 10, 11, 1, 80),
     skill: { id: "H05-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 70, cooldownTicks: 70, target: "nearest" },
     rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 2 }], do: { type: "useSkill" } }],
@@ -106,18 +107,19 @@ const byId = <T extends { id: string }>(list: T[]): Record<string, T> => Object.
 
 const e = (templateId: string, slot: number, level: number) => ({ templateId, slot, level });
 
-const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: number): FloorDef => ({
+const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: number, soulFor: string): FloorDef => ({
   floor,
   encounter: { id: `F${floor}`, mode: "normal", timeLimitTicks: 1800, waves: [{ enemies }] },
+  xp: floorXp(floor),
   xpReferenceLevel: floor,
-  firstClearReward: { gold },
+  firstClearReward: { gold, souls: { [soulFor]: 1 } },
 });
 
 const floors: FloorDef[] = [
-  normalFloor(1, [e("E01", 0, 1), e("E01", 1, 1)], 100),
-  normalFloor(2, [e("E01", 0, 2), e("E01", 1, 2), e("E03", 3, 1)], 120),
-  normalFloor(3, [e("E02", 1, 5), e("E01", 0, 5), e("E03", 4, 5)], 140),
-  normalFloor(4, [e("E02", 1, 9), e("E05", 0, 9), e("E04", 3, 9), e("E03", 5, 9)], 160),
+  normalFloor(1, [e("E01", 0, 1), e("E01", 1, 1)], 100, "H01"),
+  normalFloor(2, [e("E01", 0, 2), e("E01", 1, 2), e("E03", 3, 1)], 120, "H02"),
+  normalFloor(3, [e("E02", 1, 5), e("E01", 0, 5), e("E03", 4, 5)], 140, "H03"),
+  normalFloor(4, [e("E02", 1, 9), e("E05", 0, 9), e("E04", 3, 9), e("E03", 5, 9)], 160, "H04"),
   {
     floor: 5,
     encounter: {
@@ -130,9 +132,12 @@ const floors: FloorDef[] = [
         { atTick: 700, enemies: [e("E02", 0, 14), e("E02", 2, 14), e("E06", 3, 14), e("E03", 5, 14)] },
       ],
     } satisfies Encounter,
-    helper: { member: { templateId: "H06", level: 1, stars: 4 }, joinAtTick: 300 },
+    // Rhea arrives 20 seconds in, and joins the player once the floor is cleared.
+    helper: { member: { templateId: "H05", level: 4, stars: 1 }, joinAtTick: 200 },
+    // More than the usual 260: the fight lasts about 45 seconds, three times as long as floor 4.
+    xp: 600,
     xpReferenceLevel: 5,
-    firstClearReward: { gold: 300 },
+    firstClearReward: { gold: 300, souls: { H01: 1, H02: 1, H03: 1, H04: 1 }, joins: { templateId: "H05", level: 4 } },
   },
 ];
 

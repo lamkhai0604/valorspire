@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
-import { floorXp, gainXp, towerXp, type GameData, type TowerResult } from "@valorspire/game-data";
-import { ENGINE_VERSION, runBattle, type BattleHeader, type BattleInput, type BattleResult, type HelperSpec } from "@valorspire/sim";
+import { gainXp, towerXp, type FirstClearReward, type GameData, type TowerResult } from "@valorspire/game-data";
+import { ENGINE_VERSION, TICKS_PER_SECOND, runBattle, type BattleHeader, type BattleInput, type BattleResult, type HelperSpec } from "@valorspire/sim";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
@@ -35,7 +35,7 @@ interface StartSpec {
 }
 
 /** Fixed when the battle starts. `xp` is what a first clear gives each hero; repeats and losses give a share of it, less for heroes above `xpLevel`. */
-type PinnedReward = { gold: number; ore: number; xp: number; xpLevel: number };
+type PinnedReward = { gold: number; ore: number; xp: number; xpLevel: number } & Partial<Pick<FirstClearReward, "souls" | "joins">>;
 
 type HeroGain = { heroId: string; xp: number; from: number; to: number };
 type Reward = {
@@ -43,11 +43,14 @@ type Reward = {
   ore: number;
   firstClear: boolean;
   gachaUnlocked: boolean;
+  /** Hero Souls and story heroes, on a first clear only. */
+  souls: Array<{ heroId: string; count: number }>;
+  joined: Array<{ heroId: string; templateId: string; level: number }>;
   /** Experience each squad hero kept, fallen ones included, and its level before and after. Empty for dungeons. */
   heroes: HeroGain[];
 };
 
-const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, heroes: [] };
+const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] };
 
 /** Re-runs a stored battle from its persisted input alone. */
 export function replayStoredBattle(stored: { input: unknown }): BattleResult {
@@ -72,7 +75,7 @@ export class BattleService {
       encounter: def.encounter,
       ...(def.helper ? { helper: def.helper } : {}),
       dispatchSeconds: 0,
-      winReward: { gold: def.firstClearReward.gold, ore: 0, xp: floorXp(floor), xpLevel: def.xpReferenceLevel },
+      winReward: { ...def.firstClearReward, ore: 0, xp: def.xp, xpLevel: def.xpReferenceLevel },
     });
   }
 
@@ -111,6 +114,11 @@ export class BattleService {
         throw new AppError("FLOOR_LOCKED", `Clear floor ${player.highestFloor + 1} first.`, { nextFloor: player.highestFloor + 1 });
       }
 
+      // Repeats take time and share one clock with Auto Repeat, so they start there.
+      if (spec.kind === "TOWER" && spec.floor! <= player.highestFloor) {
+        throw new AppError("FLOOR_CLEARED", "This floor is cleared. Repeat it with Auto Repeat, one battle or more.", { floor: spec.floor });
+      }
+
       const heroes = await readySquad(tx, accountId, now);
 
       const seed = this.deps.seed();
@@ -128,12 +136,17 @@ export class BattleService {
       const resolved = resolvedInput(input);
       const readyAt = new Date(now.getTime() + spec.dispatchSeconds * 1000);
 
-      // Injuries start when the result becomes real for the player.
+      // A live battle keeps the squad for its real length, so skipping the replay gives no extra attempts.
+      // Only a tower first clear frees it at once.
+      const freeAtOnce = spec.kind === "TOWER" && result.outcome === "win";
+      const backAt = spec.mode === "DISPATCH" || freeAtOnce ? readyAt : new Date(now.getTime() + (result.ticks * 1000) / TICKS_PER_SECOND);
+
+      // Recovery starts when the squad is back.
       const fallen = new Set(result.fallenHeroIds);
       for (const h of heroes) {
         const patch: Prisma.HeroUpdateInput = {};
-        if (spec.mode === "DISPATCH") patch.busyUntil = readyAt;
-        if (fallen.has(h.id)) patch.injuredUntil = new Date(readyAt.getTime() + infirmarySeconds(h.level, player.infirmaryLevel) * 1000);
+        if (!freeAtOnce) patch.busyUntil = backAt;
+        if (fallen.has(h.id)) patch.injuredUntil = new Date(backAt.getTime() + infirmarySeconds(h.level, player.infirmaryLevel) * 1000);
         if (Object.keys(patch).length > 0) await tx.hero.update({ where: { id: h.id }, data: patch });
       }
 
@@ -190,7 +203,7 @@ export class BattleService {
               ...(unlock ? { gachaUnlocked: true } : {}),
             },
           });
-          reward = { ...NO_REWARD, gold: winReward.gold, firstClear: true, gachaUnlocked: unlock && !player.gachaUnlocked };
+          reward = { ...NO_REWARD, ...(await this.grantFirstClear(tx, battle.accountId, winReward)), gold: winReward.gold, firstClear: true, gachaUnlocked: unlock && !player.gachaUnlocked };
         }
       } else {
         await tx.player.update({
@@ -205,6 +218,18 @@ export class BattleService {
       reward = { ...reward, heroes: await this.grantXp(tx, battle, winReward, result) };
     }
     return tx.battle.update({ where: { id: battle.id }, data: { reward, claimedAt: now } });
+  }
+
+  /** Souls and story heroes. The floor's one FloorClear row guarantees this runs once per account and floor. */
+  private async grantFirstClear(tx: Tx, accountId: string, { souls = {}, joins }: PinnedReward): Promise<Pick<Reward, "souls" | "joined">> {
+    const given: Reward["souls"] = [];
+    for (const [templateId, count] of Object.entries(souls)) {
+      const hero = await tx.hero.update({ where: { accountId_templateId: { accountId, templateId } }, data: { souls: { increment: count } } });
+      given.push({ heroId: hero.id, count });
+    }
+    if (!joins) return { souls: given, joined: [] };
+    const hero = await tx.hero.create({ data: { accountId, templateId: joins.templateId, level: joins.level, origin: "HELPER" } });
+    return { souls: given, joined: [{ heroId: hero.id, templateId: hero.templateId, level: hero.level }] };
   }
 
   /** Every hero of the squad that fought gains, fallen ones included. In the stored input, template ids are hero ids. */

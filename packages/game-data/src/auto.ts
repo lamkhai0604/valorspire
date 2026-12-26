@@ -12,7 +12,10 @@ import { gainXp, reserveFull, towerXp, type HeroXp } from "./xp.ts";
  * The code a running batch depends on. Raise the last part when experience or
  * stop rules change, so an old batch is never continued under new rules.
  */
-export const AUTO_RULES = `${ENGINE_VERSION}/2`;
+export const AUTO_RULES = `${ENGINE_VERSION}/3`;
+
+/** The squad gathers for 5 seconds before every repeat. PROVISIONAL; without it, low floors gave the most experience per minute. */
+export const REGROUP_TICKS = 5 * TICKS_PER_SECOND;
 
 export const AUTO_BATCH_SIZES = [1, 5, 10, 20] as const;
 
@@ -33,7 +36,9 @@ export interface AutoPlan {
   battle: Omit<BattleInput, "seed" | "squad">;
   floorXp: number;
   referenceLevel: number;
-  /** Usual length of one battle for this squad, for estimates only. */
+  /** Pause before every battle. */
+  regroupTicks: number;
+  /** Usual length of one battle for this squad, without the pause, for estimates only. */
   typicalTicks: number;
 }
 
@@ -49,11 +54,13 @@ export interface AutoBattle {
 export interface AutoState {
   heroes: AutoHero[];
   battles: AutoBattle[];
-  /** Combined length of the finished battles. */
+  /** Tick at which the last finished battle ended, pauses included. */
   elapsedTicks: number;
   /** When the player asked to stop. The battle under way at that moment still counts. */
   stopAtTick: number | null;
   stop: AutoStop | null;
+  /** Tick at which the batch ended and the squad came home. */
+  endTick: number | null;
 }
 
 export const newAutoState = (heroes: readonly AutoHero[]): AutoState => ({
@@ -62,7 +69,11 @@ export const newAutoState = (heroes: readonly AutoHero[]): AutoState => ({
   elapsedTicks: 0,
   stopAtTick: null,
   stop: null,
+  endTick: null,
 });
+
+/** Tick at which the battle after the finished ones starts. */
+export const nextBattleTick = (plan: AutoPlan, state: AutoState): number => state.elapsedTicks + plan.regroupTicks;
 
 const seedFor = (key: string): number => parseInt(cyrb53(key).slice(-8), 16);
 
@@ -94,14 +105,14 @@ function finishBattle(plan: AutoPlan, state: AutoState, result: BattleResult): A
       fallen: result.fallenHeroIds,
     },
   ];
-  const elapsedTicks = state.elapsedTicks + result.ticks;
+  const elapsedTicks = nextBattleTick(plan, state) + result.ticks;
   let stop: AutoStop | null = null;
   if (result.outcome !== "win") stop = "defeat";
   else if (result.fallenHeroIds.length > 0) stop = "casualty";
   else if (battles.length >= plan.requested) stop = "completed";
   else if (heroes.every((h) => reserveFull(h, h.stars))) stop = "reservesFull";
-  else if (state.stopAtTick !== null && elapsedTicks >= state.stopAtTick) stop = "manual";
-  return { ...state, heroes, battles, elapsedTicks, stop };
+  else if (state.stopAtTick !== null) stop = "manual";
+  return { ...state, heroes, battles, elapsedTicks, stop, endTick: stop === null ? null : elapsedTicks };
 }
 
 /**
@@ -110,23 +121,23 @@ function finishBattle(plan: AutoPlan, state: AutoState, result: BattleResult): A
  * no longer be worked out as promised.
  */
 export function advanceAuto(plan: AutoPlan, state: AutoState, nowTick: number): AutoState {
-  if (state.stop === null && plan.rules !== AUTO_RULES) return { ...state, stop: "updated" };
+  if (state.stop === null && plan.rules !== AUTO_RULES) return { ...state, stop: "updated", endTick: state.elapsedTicks };
   let next = state;
   while (next.stop === null) {
-    // A battle takes at least one tick, so this skips needless work on frequent polls.
-    if (next.elapsedTicks >= nowTick) break;
+    const startTick = nextBattleTick(plan, next);
+    if (startTick >= nowTick) break; // Still gathering, so there is nothing to work out yet.
     const result = currentAutoBattle(plan, next);
-    if (next.elapsedTicks + result.ticks > nowTick) break;
+    if (startTick + result.ticks > nowTick) break;
     next = finishBattle(plan, next, result);
   }
   return next;
 }
 
-/** A stop on the exact tick a battle ends starts no other. A battle already under way still counts. */
+/** While the squad gathers, a stop ends the batch at once. A battle already under way still counts. */
 export function requestAutoStop(plan: AutoPlan, state: AutoState, nowTick: number): AutoState {
   const settled = advanceAuto(plan, state, nowTick);
   if (settled.stop !== null || settled.stopAtTick !== null) return settled;
-  if (settled.elapsedTicks >= nowTick) return { ...settled, stopAtTick: nowTick, stop: "manual" };
+  if (nowTick <= nextBattleTick(plan, settled)) return { ...settled, stopAtTick: nowTick, stop: "manual", endTick: nowTick };
   return { ...settled, stopAtTick: nowTick };
 }
 
@@ -141,7 +152,7 @@ export function sampleBattleTicks(plan: Pick<AutoPlan, "battle">, heroes: readon
 export function estimateAutoSeconds(plan: AutoPlan, state: AutoState, nowTick: number): number {
   if (state.stop !== null) return 0;
   const done = state.battles.length;
-  const usual = done > 0 ? state.elapsedTicks / done : plan.typicalTicks;
+  const usual = done > 0 ? state.elapsedTicks / done : plan.regroupTicks + plan.typicalTicks;
   const after = state.stopAtTick !== null ? 0 : plan.requested - done - 1;
   const current = Math.max(0, usual - (nowTick - state.elapsedTicks));
   return Math.ceil((current + after * usual) / TICKS_PER_SECOND);

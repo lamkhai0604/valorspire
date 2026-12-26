@@ -5,15 +5,25 @@ export interface HeroDef extends UnitTemplate {
   rarity: Rarity;
 }
 
+export interface FirstClearReward {
+  gold: number;
+  /** Hero Souls by hero id. */
+  souls: Record<string, number>;
+  /** A story hero who joins the player for good, at 1 star. */
+  joins?: { templateId: string; level: number };
+}
+
 export interface FloorDef {
   floor: number;
   encounter: Encounter;
-  /** Owner decision D2: floor 5 adds one helping hero outside the four slots. Which hero, and when it joins, is PROVISIONAL. */
+  /** Story guest who fights beside the squad until the floor is first cleared (owner decision, 2026-12-26: Rhea on floor 5). When she arrives is PROVISIONAL. */
   helper?: HelperSpec;
+  /** Experience for each squad hero on a first clear; repeats and losses give a share of it. */
+  xp: number;
   /** TRIAL: heroes above this level earn less experience on repeats and losses. */
   xpReferenceLevel: number;
-  /** PROVISIONAL reward for the first clear only. */
-  firstClearReward: { gold: number };
+  /** Paid once per account, on top of the experience. */
+  firstClearReward: FirstClearReward;
 }
 
 export interface DungeonDifficulty {

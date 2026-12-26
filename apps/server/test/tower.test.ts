@@ -40,10 +40,12 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     expect(battle.status).toBe("claimed");
     expect(battle.result?.outcome).toBe("win");
     expect(battle.result?.log.length).toBeGreaterThan(0);
-    expect(battle.reward).toEqual({ gold: 100, ore: 0, firstClear: true, gachaUnlocked: false, heroes: Array(4).fill({ heroId: expect.any(String), xp: 100, from: 1, to: 1 }) });
-    const again = body(await c.tower(1));
-    expect(again.battle.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, heroes: Array(4).fill({ heroId: expect.any(String), xp: 40, from: 1, to: 1 }) });
+    expect(battle.reward).toEqual({ gold: 100, ore: 0, firstClear: true, gachaUnlocked: false, souls: [{ heroId: expect.any(String), count: 1 }], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 100, from: 1, to: 1 }) });
+    const again = await c.tower(1);
+    expect([again.statusCode, again.json().error.code]).toEqual([409, "FLOOR_CLEARED"]);
     const me = await c.me();
+    expect(me.heroes.map((h) => [h.templateId, h.souls])).toEqual([["H01", 1], ["H02", 0], ["H04", 0], ["H03", 0]]);
+    expect(me.heroes.every((h) => h.status === "ready")).toBe(true);
     expect(me.resources.gold).toBe(100);
     expect(me.tower.highestFloor).toBe(1);
   });
@@ -64,14 +66,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     await t.db.hero.updateMany({ data: { level: 20, xp: 2950 } });
     expect(body(await c.tower(1)).battle.reward?.heroes.map((h) => h.xp)).toEqual([50, 50, 50, 50]);
     expect((await c.me()).heroes.map((h) => [h.level, h.xp])).toEqual(Array(4).fill([20, 3000]));
-    expect(body(await c.tower(1)).battle.reward?.heroes.map((h) => h.xp)).toEqual([0, 0, 0, 0]);
-  });
-
-  it("each hero loses experience by its own level on repeats", async () => {
-    await c.tower(1);
-    await t.db.hero.updateMany({ where: { templateId: "H01" }, data: { level: 6, xp: 0 } });
-    const gains = body(await c.tower(1)).battle.reward!.heroes;
-    expect(gains.map((h) => h.xp)).toEqual([20, 40, 40, 40]);
+    expect(body(await c.tower(2)).battle.reward?.heroes.map((h) => h.xp)).toEqual([0, 0, 0, 0]);
   });
 
   it("a loss does not use up the first clear", async () => {
@@ -79,7 +74,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     expect(body(await c.tower(5)).battle.result?.outcome).toBe("loss");
     t.clock.advance(3600);
     await t.db.hero.updateMany({ data: { level: 6 } });
-    expect(body(await c.tower(5)).battle.reward).toMatchObject({ firstClear: true, heroes: Array(4).fill(expect.objectContaining({ xp: 260 })) });
+    expect(body(await c.tower(5)).battle.reward).toMatchObject({ firstClear: true, heroes: Array(4).fill(expect.objectContaining({ xp: 600 })) });
   });
 
   it("resending the same request returns the same battle without paying again", async () => {
@@ -103,9 +98,8 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
 
   it("two first clears at the same moment pay once", async () => {
     const results = await Promise.all([c.tower(1), c.tower(1), c.tower(1)]);
-    expect(results.map((r) => r.statusCode)).toEqual([201, 201, 201]);
-    const firsts = results.filter((r) => body(r).battle.reward?.firstClear);
-    expect(firsts).toHaveLength(1);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409, 409]);
+    expect((await c.me()).heroes.reduce((sum, h) => sum + h.souls, 0)).toBe(1);
     expect((await c.me()).resources.gold).toBe(100);
     expect(await t.db.floorClear.count()).toBe(1);
   });
@@ -138,9 +132,14 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     await clearTo(4);
     const loss = body(await c.tower(5)).battle;
     expect(loss.result?.outcome).toBe("loss");
-    expect(loss.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, heroes: Array(4).fill({ heroId: expect.any(String), xp: 39, from: 3, to: 3 }) });
+    expect(loss.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 90, from: 3, to: 3 }) });
     const injured = loss.result!.injuredHeroIds;
     expect(injured.length).toBeGreaterThan(0);
+
+    // The squad comes back after the battle's real length, and recovery starts then.
+    expect((await c.me()).heroes.every((h) => h.status === "busy")).toBe(true);
+    expect((await c.tower(5)).json().error.code).toBe("HERO_UNAVAILABLE");
+    t.clock.advance((loss.result as unknown as { ticks: number }).ticks / 10);
 
     const me = await c.me();
     const wait = infirmarySeconds(3, 1); // Floors 1-4 bring the squad to level 3.
@@ -165,12 +164,54 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     await t.db.hero.updateMany({ data: { level: 6 } });
     const win = body(await c.tower(5)).battle;
     expect(win.result?.outcome).toBe("win");
-    expect(win.reward).toEqual({ gold: 300, ore: 0, firstClear: true, gachaUnlocked: true, heroes: Array(4).fill({ heroId: expect.any(String), xp: 260, from: 6, to: 6 }) });
+    expect(win.reward).toEqual({
+      gold: 300, ore: 0, firstClear: true, gachaUnlocked: true,
+      souls: Array(4).fill({ heroId: expect.any(String), count: 1 }),
+      joined: [{ heroId: expect.any(String), templateId: "H05", level: 4 }],
+      heroes: Array(4).fill({ heroId: expect.any(String), xp: 600, from: 6, to: 6 }),
+    });
     const me = await c.me();
+    const rhea = me.heroes.find((h) => h.templateId === "H05")!;
+    expect(rhea).toMatchObject({ level: 4, xp: 0, stars: 1, souls: 0, squadSlot: null, origin: "HELPER", status: "ready" });
+    expect(me.heroes.filter((h) => h.templateId !== "H05").map((h) => h.souls)).toEqual([2, 2, 2, 2]);
     expect(me.gachaUnlocked).toBe(true);
     expect(me.tower.highestFloor).toBe(5);
     const pull = await c.call("POST", "/gacha/pulls");
     expect([pull.statusCode, pull.json().error.code]).toEqual([501, "NOT_IMPLEMENTED"]);
+  });
+
+  describe("ascension", () => {
+    const hero = async (templateId: string) => (await c.me()).heroes.find((h) => h.templateId === templateId)!;
+    const ascend = (id: string, stars: number) => c.call("POST", `/heroes/${id}/ascend`, { stars });
+
+    it("spends Souls once, raises the cap and uses the reserve, however often it is sent", async () => {
+      await t.db.hero.updateMany({ where: { templateId: "H01" }, data: { level: 20, xp: 3000, souls: 2 } });
+      const { id } = await hero("H01");
+      const results = await Promise.all([ascend(id, 2), ascend(id, 2), ascend(id, 2)]);
+      expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+      expect(await hero("H01")).toMatchObject({ stars: 2, souls: 1, level: 21, xp: 0, levelCap: 30 });
+    });
+
+    it("needs enough Souls, one star at a time, and the player's own hero", async () => {
+      const { id } = await hero("H01");
+      expect((await ascend(id, 2)).json().error.code).toBe("SOULS_NEEDED");
+      await t.db.hero.updateMany({ data: { souls: 50 } });
+      expect((await ascend(id, 3)).statusCode).toBe(400);
+      expect((await ascend(id, 7)).statusCode).toBe(400);
+      const other = client(t.app, await register(t.app));
+      expect((await other.call("POST", `/heroes/${id}/ascend`, { stars: 2 })).statusCode).toBe(404);
+      expect(await hero("H01")).toMatchObject({ stars: 1, souls: 50 });
+    });
+
+    it("waits for a running Auto Repeat", async () => {
+      await c.tower(1);
+      const { id } = await hero("H01");
+      await c.call("POST", "/tower/1/auto", { battles: 5 }, { "idempotency-key": newKey() });
+      expect((await ascend(id, 2)).json().error.code).toBe("AUTO_ACTIVE");
+      t.clock.advance(3600);
+      expect((await ascend(id, 2)).statusCode).toBe(200);
+      expect(await hero("H01")).toMatchObject({ stars: 2, souls: 0 });
+    });
   });
 
   it("battles are private to their account", async () => {

@@ -37,6 +37,23 @@ describe("placeholder content bundle", () => {
     expect(d.heroes["H05"]!.role).toBe("warrior");
   });
 
+  it("first clears give each starter two Souls in all, and Rhea joins after floor 5", () => {
+    const total: Record<string, number> = {};
+    for (const f of d.floors) for (const [id, n] of Object.entries(f.firstClearReward.souls)) total[id] = (total[id] ?? 0) + n;
+    expect(total).toEqual({ H01: 2, H02: 2, H03: 2, H04: 2 });
+    expect(d.floors.map((f) => f.firstClearReward.joins?.templateId ?? null)).toEqual([null, null, null, null, "H05"]);
+    expect(f5.firstClearReward.joins).toEqual({ templateId: f5.helper!.member.templateId, level: f5.helper!.member.level });
+    expect(d.heroes["H05"]!.rarity).toBe("epic");
+  });
+
+  it("Rhea makes repeating floor 5 easier once she is in the squad", () => {
+    const wins = (ids: string[]) => {
+      const squad = ids.map((templateId, slot) => ({ templateId, slot, level: 5, stars: 1 }));
+      return Array.from({ length: 60 }, (_, seed) => fight(f5.encounter, squad, seed)).filter((r) => r.outcome === "win").length;
+    };
+    expect(wins(["H01", "H05", "H04", "H03"])).toBeGreaterThan(wins(["H01", "H02", "H04", "H03"]) + 30);
+  });
+
   it("only floor 5 brings a helper, and it is not one of the starter four (D1/D2)", () => {
     expect(d.floors.slice(0, 4).every((f) => f.helper === undefined)).toBe(true);
     expect(f5.helper).toBeDefined();
@@ -101,6 +118,8 @@ describe("validateGameData catches broken bundles", () => {
     ["duplicate encounter id", (g) => void (g.floors[1]!.encounter.id = "F1")],
     ["dungeon missing a difficulty", (g) => void g.dungeons[0]!.difficulties.pop()],
     ["zero dispatch time", (g) => void (g.dungeons[0]!.difficulties[0]!.dispatchSeconds = 0)],
+    ["Souls for a hero the player may not own", (g) => void (g.floors[0]!.firstClearReward.souls = { H05: 1 })],
+    ["a starter joining again", (g) => void (g.floors[4]!.firstClearReward.joins = { templateId: "H01", level: 1 })],
     ["unknown helper hero", (g) => void (g.floors[4]!.helper!.member.templateId = "H99")],
     ["hero id reused as enemy id", (g) => void (g.enemies["H01"] = { ...g.enemies["E01"]!, id: "H01" })],
   ];

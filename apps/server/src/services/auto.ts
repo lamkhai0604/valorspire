@@ -1,12 +1,13 @@
 import {
   AUTO_RULES,
+  REGROUP_TICKS,
   advanceAuto,
   autoTicks,
   currentAutoBattle,
   estimateAutoSeconds,
-  floorXp,
   gainXp,
   newAutoState,
+  nextBattleTick,
   replayAutoBattle,
   requestAutoStop,
   reserveFull,
@@ -53,7 +54,7 @@ async function save(tx: Tx, player: Player, batch: AutoBatch, state: AutoState):
   const before = stateOf(batch);
   if (state === before) return batch;
   const ended = state.stop !== null;
-  const endedAt = ended ? timeOf(batch, state.elapsedTicks) : null;
+  const endedAt = ended ? timeOf(batch, state.endTick!) : null;
   const last = state.battles.at(-1);
   if (state.battles.length > before.battles.length) {
     for (const h of state.heroes) await tx.hero.update({ where: { id: h.id }, data: { level: h.level, xp: h.xp } });
@@ -93,8 +94,9 @@ export function autoView(batch: AutoBatch, now: Date) {
     stopReason: state.stop,
     startedAt: batch.startedAt.toISOString(),
     endedAt: batch.endedAt?.toISOString() ?? null,
-    elapsedSeconds: running ? Math.floor(tick / TICKS_PER_SECOND) : state.elapsedTicks / TICKS_PER_SECOND,
-    current: running ? { index: state.battles.length, startedAt: timeOf(batch, state.elapsedTicks).toISOString() } : null,
+    elapsedSeconds: running ? Math.floor(tick / TICKS_PER_SECOND) : state.endTick! / TICKS_PER_SECOND,
+    /** The battle under way, or the next one while the squad gathers: then `startedAt` is still ahead. */
+    current: running ? { index: state.battles.length, startedAt: timeOf(batch, nextBattleTick(plan, state)).toISOString() } : null,
     /** An estimate from finished battles, not a promise. */
     estimate: running ? { secondsRemaining, finishAt: new Date(now.getTime() + secondsRemaining * 1000).toISOString() } : null,
     heroes: squad.map((h) => {
@@ -124,13 +126,13 @@ export class AutoService {
       heroes: { ...data.heroes, ...templates },
       enemies: data.enemies,
       squad: members,
+      // The story guest came for the first clear only.
       encounter: floor.encounter,
-      ...(floor.helper ? { helper: floor.helper } : {}),
     };
     const { seed: _seed, squad: _squad, ...battle } = resolvedInput(input);
     const squad = heroes.map((h): AutoHero => ({ id: h.id, slot: h.squadSlot!, level: h.level, xp: h.xp, stars: h.stars }));
     const samples = sampleBattleTicks({ battle }, squad);
-    return { squad, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floorXp(floorNumber), referenceLevel: floor.xpReferenceLevel, typicalTicks: samples[samples.length >> 1]! } };
+    return { squad, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floor.xp, referenceLevel: floor.xpReferenceLevel, regroupTicks: REGROUP_TICKS, typicalTicks: samples[samples.length >> 1]! } };
   }
 
   private requireCleared(player: Player, floor: number) {
@@ -149,6 +151,8 @@ export class AutoService {
       const samples = sampleBattleTicks(plan, squad);
       return {
         floor,
+        /** Pause before every battle, on top of the battle itself. */
+        regroupSeconds: plan.regroupTicks / TICKS_PER_SECOND,
         secondsPerBattle: { min: samples[0]! / TICKS_PER_SECOND, max: samples.at(-1)! / TICKS_PER_SECOND },
         heroes: squad.map((h) => ({ heroId: h.id, xpEfficiencyPct: xpEfficiencyPct(h.level, plan.referenceLevel), xpPerWin: gainXp(h, towerXp(plan.floorXp, "repeatClear", h.level, plan.referenceLevel), h.stars).credited, reserveFull: reserveFull(h, h.stars) })),
       };
@@ -223,9 +227,9 @@ export class AutoService {
         return { index, live: false, units: units(r.allies), outcome: r.outcome, ticks: r.ticks, log: r.log };
       }
       if (index > state.battles.length || state.stop !== null) throw new AppError("NOT_READY", "This battle has not started.");
-      const tick = tickAt(batch, now) - state.elapsedTicks;
+      const tick = tickAt(batch, now) - nextBattleTick(plan, state);
       const r = currentAutoBattle(plan, state);
-      return { index, live: true, units: units(r.allies), outcome: null, ticks: tick, log: r.log.filter((e) => e.t <= tick) };
+      return { index, live: true, units: units(r.allies), outcome: null, ticks: Math.max(0, tick), log: r.log.filter((e) => e.t <= tick) };
     });
   }
 }
