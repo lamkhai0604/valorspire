@@ -56,12 +56,20 @@ describe("every encounter runs to a clean end", () => {
   });
 });
 
+describe("placeholder crit chances", () => {
+  it("every hero can crit, and among the starters the archer does so most", () => {
+    const crit = (id: string) => d.heroes[id]!.stats.critPerMille;
+    for (const id of Object.keys(d.heroes)) expect(crit(id)).toBeGreaterThanOrEqual(50);
+    for (const id of ["H01", "H03", "H04"]) expect(crit("H02")).toBeGreaterThan(crit(id));
+  });
+});
+
 describe("placeholder difficulty curve (smoke only; real balance is owned by design)", () => {
   it("a new squad clears floors 1-4", () => {
     for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
   });
 
-  // Measured on seeds 0-499 with engine 0.5.0, all starters 1-star common: levels 1-3 never win, level 4 wins about 95%, level 5 always wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  // Measured on seeds 0-1999 with engine 0.6.0, all starters 1-star common: levels 1-3 almost never win, level 4 wins about 87%, level 5 always wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
   it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");

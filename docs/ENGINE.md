@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.5.0)
+# Battle simulator contract (engine 0.6.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -63,7 +63,9 @@ Ties break by the lowest slot.
   - `permanentStat` also accepts flat training and gear bonuses. Battles do not use them yet.
 - Interval, range and crit chance are not scaled.
 - Damage: `floor(floor(attack × power% / 100) × 100 / (100 + defence))`, minimum 1. Physical uses atk/def, magic uses matk/mdef.
-- Crit: rolled on every hit so the random sequence does not depend on crit stats; a crit deals 150%.
+- Spread: each hit then deals 90% to 110% of that, in whole percent steps with equal chance, rounded to nearest.
+- Crit: a crit deals 150% after the spread. Spread and crit are both rolled on every hit, in that order, so the random sequence does not depend on stats.
+- Healing has no spread and no crit.
 - Heal: `floor(matk × power% / 100)`, capped at missing HP. The log records the overheal.
 
 ## Modes

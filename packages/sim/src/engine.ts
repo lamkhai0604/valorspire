@@ -1,4 +1,4 @@
-import { CRIT_MULTIPLIER_PCT, ENGINE_VERSION, HELPER_SLOT, TICKS_PER_SECOND } from "./constants.ts";
+import { CRIT_MULTIPLIER_PCT, DAMAGE_SPREAD_PCT, ENGINE_VERSION, HELPER_SLOT, TICKS_PER_SECOND } from "./constants.ts";
 import { cyrb53 } from "./hash.ts";
 import { Rng } from "./rng.ts";
 import { scaleStats } from "./scaling.ts";
@@ -198,7 +198,9 @@ class Battle {
     const attack = type === "physical" ? attacker.stats.atk : attacker.stats.matk;
     const defence = type === "physical" ? target.stats.def : target.stats.mdef;
     let value = Math.floor((Math.floor((attack * powerPct) / 100) * 100) / (100 + defence));
-    // Always roll so the RNG sequence does not depend on crit stats.
+    // Every hit takes two rolls, spread then crit, so the random sequence does not depend on stats.
+    const roll = 100 - DAMAGE_SPREAD_PCT + this.rng.int(2 * DAMAGE_SPREAD_PCT + 1);
+    value = Math.floor((value * roll + 50) / 100); // Rounded to nearest, so the average does not drift down.
     const crit = this.rng.chance(attacker.stats.critPerMille);
     if (crit) value = Math.floor((value * CRIT_MULTIPLIER_PCT) / 100);
     return { value: Math.max(1, value), crit };
