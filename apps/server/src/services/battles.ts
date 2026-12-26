@@ -1,14 +1,14 @@
 import { randomInt } from "node:crypto";
-import { floorXp, gainXp, towerXp, type GameData } from "@valorspire/game-data";
-import { ENGINE_VERSION, runBattle, type BattleHeader, type BattleInput, type BattleResult, type HelperSpec, type UnitTemplate } from "@valorspire/sim";
+import { floorXp, gainXp, towerXp, type GameData, type TowerResult } from "@valorspire/game-data";
+import { ENGINE_VERSION, runBattle, type BattleHeader, type BattleInput, type BattleResult, type HelperSpec } from "@valorspire/sim";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
-import type { Battle, Hero, Prisma } from "../generated/prisma/client.ts";
-import { GACHA_UNLOCK_FLOOR, REQUIRED_SQUAD_SIZE, infirmarySeconds } from "../rules.ts";
-import { heroStatus, secondsUntil } from "./heroes.ts";
-
-type Tx = Prisma.TransactionClient;
+import type { Battle, Prisma } from "../generated/prisma/client.ts";
+import { GACHA_UNLOCK_FLOOR, infirmarySeconds } from "../rules.ts";
+import { settleAuto } from "./auto.ts";
+import { secondsUntil } from "./heroes.ts";
+import { lockPlayer, readySquad, resolvedInput, squadInput, type Tx } from "./squad.ts";
 
 export type SeedSource = () => number;
 export const cryptoSeed: SeedSource = () => randomInt(0, 2 ** 32);
@@ -34,55 +34,20 @@ interface StartSpec {
   winReward: PinnedReward;
 }
 
-/** Fixed when the battle starts. `xp` is what a first clear gives each hero; repeats and losses give a share of it. */
-type PinnedReward = { gold: number; ore: number; xp: number };
+/** Fixed when the battle starts. `xp` is what a first clear gives each hero; repeats and losses give a share of it, less for heroes above `xpLevel`. */
+type PinnedReward = { gold: number; ore: number; xp: number; xpLevel: number };
 
-type LevelUp = { heroId: string; from: number; to: number };
+type HeroGain = { heroId: string; xp: number; from: number; to: number };
 type Reward = {
   gold: number;
   ore: number;
   firstClear: boolean;
   gachaUnlocked: boolean;
-  /** Experience granted to every squad hero, fallen ones included. */
-  xp: number;
-  levelUps: LevelUp[];
+  /** Experience each squad hero kept, fallen ones included, and its level before and after. Empty for dungeons. */
+  heroes: HeroGain[];
 };
 
-const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, xp: 0, levelUps: [] };
-
-/**
- * Engine templates are built per owned hero (template id = hero id), so fallen
- * heroes come back as account hero ids and training can later change one hero's stats.
- */
-function squadInput(data: GameData, heroes: Hero[]): Pick<BattleInput, "heroes" | "squad"> {
-  const templates: Record<string, UnitTemplate> = {};
-  const squad = heroes.map((h) => {
-    const base = data.heroes[h.templateId];
-    if (!base) throw new Error(`hero ${h.id} has unknown template ${h.templateId}`);
-    templates[h.id] = { ...base, id: h.id };
-    return { templateId: h.id, slot: h.squadSlot!, level: h.level, stars: h.stars };
-  });
-  return { heroes: templates, squad };
-}
-
-/** Keeps only the templates the battle used, so the stored input is complete and self-contained. */
-export function resolvedInput(input: BattleInput): BattleInput {
-  const heroIds = new Set<string>(input.squad.map((m) => m.templateId));
-  if (input.helper) heroIds.add(input.helper.member.templateId);
-  const enemyIds = new Set(input.encounter.waves.flatMap((w) => w.enemies.map((e) => e.templateId)));
-  const pick = (all: Readonly<Record<string, UnitTemplate>>, ids: Set<string>) =>
-    Object.fromEntries([...ids].sort().map((id) => [id, all[id]!]));
-  return {
-    seed: input.seed,
-    dataVersion: input.dataVersion,
-    heroes: pick(input.heroes, heroIds),
-    enemies: pick(input.enemies, enemyIds),
-    squad: input.squad,
-    ...(input.helper ? { helper: input.helper } : {}),
-    encounter: input.encounter,
-    ...(input.requireSquadSurvivor !== undefined ? { requireSquadSurvivor: input.requireSquadSurvivor } : {}),
-  };
-}
+const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, heroes: [] };
 
 /** Re-runs a stored battle from its persisted input alone. */
 export function replayStoredBattle(stored: { input: unknown }): BattleResult {
@@ -96,12 +61,6 @@ export class BattleService {
     this.deps = deps;
   }
 
-  /** Serialises all battle writes for one account, so checks and rewards cannot race. */
-  private async lockPlayer(tx: Tx, accountId: string) {
-    await tx.$queryRaw`SELECT 1 FROM "Player" WHERE "accountId" = ${accountId}::uuid FOR UPDATE`;
-    return tx.player.findUniqueOrThrow({ where: { accountId } });
-  }
-
   async startTower(accountId: string, floor: number, idempotencyKey: string) {
     const def = this.deps.data.floors.find((f) => f.floor === floor);
     if (!def) throw new AppError("NOT_FOUND", `Floor ${floor} does not exist in this build.`);
@@ -113,7 +72,7 @@ export class BattleService {
       encounter: def.encounter,
       ...(def.helper ? { helper: def.helper } : {}),
       dispatchSeconds: 0,
-      winReward: { gold: def.firstClearReward.gold, ore: 0, xp: floorXp(floor) },
+      winReward: { gold: def.firstClearReward.gold, ore: 0, xp: floorXp(floor), xpLevel: def.xpReferenceLevel },
     });
   }
 
@@ -129,15 +88,16 @@ export class BattleService {
       difficulty,
       encounter: diff.encounter,
       dispatchSeconds: mode === "DISPATCH" ? diff.dispatchSeconds : 0,
-      winReward: { gold: diff.reward.gold, ore: diff.reward.ore, xp: 0 },
+      winReward: { gold: diff.reward.gold, ore: diff.reward.ore, xp: 0, xpLevel: 1 },
     });
   }
 
   private async start(accountId: string, idempotencyKey: string, spec: StartSpec) {
     const { db, clock, data } = this.deps;
     return db.$transaction(async (tx) => {
-      const player = await this.lockPlayer(tx, accountId);
+      const player = await lockPlayer(tx, accountId);
       const now = clock.now();
+      await settleAuto(tx, player, now);
 
       const existing = await tx.battle.findUnique({ where: { accountId_idempotencyKey: { accountId, idempotencyKey } } });
       if (existing) {
@@ -151,15 +111,7 @@ export class BattleService {
         throw new AppError("FLOOR_LOCKED", `Clear floor ${player.highestFloor + 1} first.`, { nextFloor: player.highestFloor + 1 });
       }
 
-      const heroes = await tx.hero.findMany({ where: { accountId, squadSlot: { not: null } }, orderBy: { squadSlot: "asc" } });
-      if (heroes.length !== REQUIRED_SQUAD_SIZE) {
-        throw new AppError("SQUAD_INVALID", `A battle needs ${REQUIRED_SQUAD_SIZE} heroes in the squad.`, { squadSize: heroes.length });
-      }
-      const unavailable = heroes
-        .map((h) => ({ id: h.id, ...heroStatus(h, now) }))
-        .filter((h) => h.status !== "ready")
-        .map((h) => ({ heroId: h.id, status: h.status, secondsRemaining: secondsUntil(h.until, now) }));
-      if (unavailable.length > 0) throw new AppError("HERO_UNAVAILABLE", "Some squad heroes are not ready.", { heroes: unavailable });
+      const heroes = await readySquad(tx, accountId, now);
 
       const seed = this.deps.seed();
       const { heroes: templates, squad } = squadInput(data, heroes);
@@ -249,29 +201,29 @@ export class BattleService {
       }
     }
     if (battle.kind === "TOWER") {
-      const xp = towerXp(winReward.xp, reward.firstClear ? "firstClear" : battle.outcome === "win" ? "repeatClear" : "loss");
-      reward = { ...reward, xp, levelUps: await this.grantXp(tx, battle, xp) };
+      const result = reward.firstClear ? "firstClear" : battle.outcome === "win" ? "repeatClear" : "loss";
+      reward = { ...reward, heroes: await this.grantXp(tx, battle, winReward, result) };
     }
     return tx.battle.update({ where: { id: battle.id }, data: { reward, claimedAt: now } });
   }
 
-  /** Every hero of the squad that fought gets the same experience. In the stored input, template ids are hero ids. */
-  private async grantXp(tx: Tx, battle: Battle, xp: number): Promise<LevelUp[]> {
+  /** Every hero of the squad that fought gains, fallen ones included. In the stored input, template ids are hero ids. */
+  private async grantXp(tx: Tx, battle: Battle, pinned: PinnedReward, result: TowerResult): Promise<HeroGain[]> {
     const { squad } = battle.input as unknown as BattleInput;
     const heroes = await tx.hero.findMany({ where: { accountId: battle.accountId, id: { in: squad.map((m) => m.templateId) } }, orderBy: { squadSlot: "asc" } });
-    const levelUps: LevelUp[] = [];
+    const gains: HeroGain[] = [];
     for (const h of heroes) {
-      const next = gainXp(h, xp, h.stars);
-      await tx.hero.update({ where: { id: h.id }, data: next });
-      if (next.level > h.level) levelUps.push({ heroId: h.id, from: h.level, to: next.level });
+      const { level, xp, credited } = gainXp(h, towerXp(pinned.xp, result, h.level, pinned.xpLevel), h.stars);
+      await tx.hero.update({ where: { id: h.id }, data: { level, xp } });
+      gains.push({ heroId: h.id, xp: credited, from: h.level, to: level });
     }
-    return levelUps;
+    return gains;
   }
 
   async claim(accountId: string, battleId: string) {
     const { db, clock } = this.deps;
     return db.$transaction(async (tx) => {
-      await this.lockPlayer(tx, accountId);
+      await lockPlayer(tx, accountId);
       const now = clock.now();
       const battle = await tx.battle.findFirst({ where: { id: battleId, accountId } });
       if (!battle) throw new AppError("NOT_FOUND", "Battle not found.");

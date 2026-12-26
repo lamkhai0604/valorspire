@@ -13,7 +13,7 @@
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.4-placeholder";
+export const DATA_VERSION = "0.0.5-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -109,6 +109,7 @@ const e = (templateId: string, slot: number, level: number) => ({ templateId, sl
 const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: number): FloorDef => ({
   floor,
   encounter: { id: `F${floor}`, mode: "normal", timeLimitTicks: 1800, waves: [{ enemies }] },
+  xpReferenceLevel: floor,
   firstClearReward: { gold },
 });
 
@@ -130,6 +131,7 @@ const floors: FloorDef[] = [
       ],
     } satisfies Encounter,
     helper: { member: { templateId: "H06", level: 1, stars: 4 }, joinAtTick: 300 },
+    xpReferenceLevel: 5,
     firstClearReward: { gold: 300 },
   },
 ];

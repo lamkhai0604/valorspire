@@ -10,6 +10,8 @@ export interface FloorDef {
   encounter: Encounter;
   /** Owner decision D2: floor 5 adds one helping hero outside the four slots. Which hero, and when it joins, is PROVISIONAL. */
   helper?: HelperSpec;
+  /** TRIAL: heroes above this level earn less experience on repeats and losses. */
+  xpReferenceLevel: number;
   /** PROVISIONAL reward for the first clear only. */
   firstClearReward: { gold: number };
 }

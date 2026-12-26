@@ -14,7 +14,7 @@ describe.skipIf(!TEST_DATABASE_URL)("dungeon battles: live and dispatch", () => 
   it("a live run pays at once", async () => {
     const { battle } = body(await c.dungeon("easy", "live"));
     expect([battle.status, battle.result?.outcome]).toEqual(["claimed", "win"]);
-    expect(battle.reward).toEqual({ gold: 60, ore: 10, firstClear: false, gachaUnlocked: false, xp: 0, levelUps: [] });
+    expect(battle.reward).toEqual({ gold: 60, ore: 10, firstClear: false, gachaUnlocked: false, heroes: [] });
     expect((await c.me()).resources).toEqual({ gold: 60, ore: 10 });
   });
 
@@ -39,7 +39,7 @@ describe.skipIf(!TEST_DATABASE_URL)("dungeon battles: live and dispatch", () => 
     expect([ready.status, ready.result.outcome]).toEqual(["ready", "win"]);
     const claimed = body(await c.claim(battle.id));
     expect(claimed.alreadyClaimed).toBe(false);
-    expect(claimed.battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false, xp: 0, levelUps: [] });
+    expect(claimed.battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false, heroes: [] });
     const twice = body(await c.claim(battle.id));
     expect(twice.alreadyClaimed).toBe(true);
     me = await c.me();
@@ -77,7 +77,7 @@ describe.skipIf(!TEST_DATABASE_URL)("dungeon battles: live and dispatch", () => 
     const injured = me.heroes.filter((h) => h.status === "injured");
     expect(injured.map((h) => h.id).sort()).toEqual([...revealed.result.injuredHeroIds].sort());
     for (const h of injured) expect(h.secondsRemaining).toBe(infirmarySeconds(1, 1));
-    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, xp: 0, levelUps: [] });
+    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, heroes: [] });
   });
 
   it("nobody else can read or claim a dispatch", async () => {
