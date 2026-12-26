@@ -14,7 +14,11 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
   afterEach(async () => t.close());
 
   const clearTo = async (floor: number) => {
-    for (let f = 1; f <= floor; f++) expect(body(await c.tower(f)).battle.result?.outcome).toBe("win");
+    for (let f = 1; f <= floor; f++) {
+      expect(body(await c.tower(f)).battle.result?.outcome).toBe("win");
+      // A level 1 squad wins floor 4 but its tank falls, so the party rests before the next floor.
+      t.clock.advance(infirmarySeconds(1, 1));
+    }
   };
 
   it("needs an idempotency key", async () => {
