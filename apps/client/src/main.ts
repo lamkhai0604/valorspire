@@ -5,7 +5,7 @@ import "@fontsource/alegreya-sans/latin-500.css";
 import "@fontsource/alegreya-sans/vietnamese-700.css";
 import "@fontsource/alegreya-sans/latin-700.css";
 import "./style.css";
-import { Application } from "pixi.js";
+import { Application, Assets } from "pixi.js";
 import { BaseScene, loadBaseArt, type BaseArt } from "./scene/base-scene.ts";
 import { attachInput } from "./scene/input.ts";
 import { Hud, showNotice } from "./ui/hud.ts";
@@ -14,7 +14,9 @@ import { MAP_SIZE, NODES, type Building } from "./world/base-map.ts";
 import { BaseWorld } from "./world/base-world.ts";
 import { Camera } from "./world/camera.ts";
 
-const artUrl = (file: string) => `${import.meta.env.BASE_URL}art/${file}`;
+/** The single-file build puts the images here as data URLs; normally they are fetched from the art folder. */
+const embeddedArt = (globalThis as { VALORSPIRE_ART?: Record<string, string> }).VALORSPIRE_ART;
+const artUrl = (file: string) => embeddedArt?.[file] ?? `${import.meta.env.BASE_URL}art/${file}`;
 
 async function start(): Promise<void> {
   const stage = document.querySelector<HTMLElement>("#stage")!;
@@ -31,6 +33,9 @@ async function start(): Promise<void> {
     autoDensity: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
   });
+
+  // Opened straight from disk, a page may not start image workers.
+  if (embeddedArt) Assets.setPreferences({ preferWorkers: false });
 
   let art: BaseArt;
   try {

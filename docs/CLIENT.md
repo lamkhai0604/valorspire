@@ -12,6 +12,8 @@ npm run client                        # http://127.0.0.1:5173
 
 Without the art step the page explains what is missing instead of starting.
 
+To share a playable copy, run `npm run client:single` after syncing the art. It writes one HTML file to `apps/client/dist-single/valorspire.html` that opens without a server. The file contains the art, so treat it as private.
+
 ## Art stays out of this repository
 
 This repository is public and the art is private. `scripts/sync-art.ts` copies the images into `apps/client/public/art`, which git ignores. Do not commit image files here. A build made after syncing contains the art in `dist/`, so treat that folder as private too.
