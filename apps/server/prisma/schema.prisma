@@ -61,6 +61,8 @@ model Hero {
   templateId   String
   origin       HeroOrigin
   level        Int        @default(1)
+  /// Experience towards the next level.
+  xp           Int        @default(0)
   /// 1-6, raised by ascension. Rarity, class and talent belong to the template, not to this row.
   stars        Int        @default(1)
   /// 0-3 when in the squad, null otherwise. Unique per account.

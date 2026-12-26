@@ -11,6 +11,7 @@ export interface UnitInfo {
   maxHp: number;
   /** Fights at close range, so it runs up to the front line. */
   melee: boolean;
+  level: number;
   look: { type: "hero"; hero: HeroId } | { type: "monster"; monster: MonsterId };
 }
 
@@ -21,7 +22,7 @@ export interface Battle {
 }
 
 /** Hero IDs from the owner's registry: Kaelen tank, Elyra archer, Mira healer, Corin mage. */
-const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin" };
+export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin" };
 /** Floor 1 is two Starshard Slimes. Other floors need their own monsters before they can be shown. */
 const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { E01: "slime" };
 
@@ -34,25 +35,26 @@ const isMelee = (template: UnitTemplate) => template.stats.range === 1;
  * real game the server runs it and sends this result; everything after this
  * function only replays the log and never decides anything.
  */
-export function fightFloor(floorNumber: number, seed: number): Battle {
+export function fightFloor(floorNumber: number, seed: number, levelOf: (templateId: string) => number = () => 1): Battle {
   const data = placeholderData;
   const floor: FloorDef | undefined = data.floors.find((f) => f.floor === floorNumber);
   if (!floor || !PLAYABLE_FLOORS.includes(floorNumber)) throw new Error(`floor ${floorNumber} cannot be shown yet`);
-  const result = runBattle({ seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad: data.starterSquad, encounter: floor.encounter });
+  const squad = data.starterSquad.map((m) => ({ ...m, level: levelOf(m.templateId) }));
+  const result = runBattle({ seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad, encounter: floor.encounter });
 
-  const allies = data.starterSquad.map((member): UnitInfo => {
+  const allies = squad.map((member): UnitInfo => {
     const uid = `A${member.slot}`;
     const hero = HERO_FOR_TEMPLATE[member.templateId];
     if (!hero) throw new Error(`no hero art for ${member.templateId}`);
     const template = data.heroes[member.templateId]!;
-    return { uid, side: "ally", slot: member.slot, maxHp: scaleStats(template.stats, member.level, member.stars, template.rarity).hp, melee: isMelee(template), look: { type: "hero", hero } };
+    return { uid, side: "ally", slot: member.slot, level: member.level, maxHp: scaleStats(template.stats, member.level, member.stars, template.rarity).hp, melee: isMelee(template), look: { type: "hero", hero } };
   });
   const enemies = floor.encounter.waves.flatMap((wave, w) =>
     wave.enemies.map((enemy, i): UnitInfo => {
       const monster = MONSTER_FOR_TEMPLATE[enemy.templateId];
       if (!monster) throw new Error(`no monster art for ${enemy.templateId}`);
       const template = data.enemies[enemy.templateId]!;
-      return { uid: `E${w}-${i}`, side: "enemy", slot: enemy.slot, maxHp: scaleStats(template.stats, enemy.level, 1).hp, melee: isMelee(template), look: { type: "monster", monster } };
+      return { uid: `E${w}-${i}`, side: "enemy", slot: enemy.slot, level: enemy.level, maxHp: scaleStats(template.stats, enemy.level, 1).hp, melee: isMelee(template), look: { type: "monster", monster } };
     }),
   );
   return { floor: floorNumber, result, units: [...allies, ...enemies] };

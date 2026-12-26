@@ -5,6 +5,8 @@ import "./style.css";
 // Lets PixiJS run on pages that forbid eval, such as a file preview.
 import "pixi.js/unsafe-eval";
 import { Application } from "pixi.js";
+import { Progress } from "./battle/progress.ts";
+import { HERO_FOR_TEMPLATE } from "./battle/setup.ts";
 import { loadBaseArt, type BaseArt } from "./scene/base-scene.ts";
 import { loadBattleArt, type BattleArt } from "./scene/battle-scene.ts";
 import { BaseScreen } from "./screens/base-screen.ts";
@@ -50,6 +52,8 @@ async function start(): Promise<void> {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const context: Stage = { app, hudRoot, artUrl, art, calm };
   const world = new BaseWorld({ strolling: !calm });
+  const progress = new Progress();
+  const levels = () => new Map(Object.entries(HERO_FOR_TEMPLATE).map(([id, hero]) => [hero, progress.levelOf(id)]));
   stage.append(app.canvas);
 
   let screen: Screen | null = null;
@@ -59,9 +63,9 @@ async function start(): Promise<void> {
     document.title = `${STRINGS.title} · ${place}`;
     screen = open();
   };
-  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, () => showBattle(1, 1)));
+  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, levels(), () => showBattle(1, 1)));
   const showBattle = (floor: number, speed: Speed) =>
-    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, floor, speed, { leave: showBase, again: (next) => showBattle(floor, next) }));
+    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, progress, floor, speed, { leave: showBase, again: (next) => showBattle(floor, next) }));
   showBase();
 
   app.renderer.on("resize", (width: number, height: number) => screen?.resize(width, height));

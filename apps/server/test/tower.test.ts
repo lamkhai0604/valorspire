@@ -16,8 +16,8 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
   const clearTo = async (floor: number) => {
     for (let f = 1; f <= floor; f++) {
       expect(body(await c.tower(f)).battle.result?.outcome).toBe("win");
-      // A level 1 squad wins floor 4 but its tank falls, so the party rests before the next floor.
-      t.clock.advance(infirmarySeconds(1, 1));
+      // The tank can fall on floor 4, so the party rests before the next floor.
+      t.clock.advance(infirmarySeconds(3, 1));
     }
   };
 
@@ -40,12 +40,32 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     expect(battle.status).toBe("claimed");
     expect(battle.result?.outcome).toBe("win");
     expect(battle.result?.log.length).toBeGreaterThan(0);
-    expect(battle.reward).toEqual({ gold: 100, ore: 0, firstClear: true, gachaUnlocked: false });
+    expect(battle.reward).toEqual({ gold: 100, ore: 0, firstClear: true, gachaUnlocked: false, xp: 100, levelUps: [] });
     const again = body(await c.tower(1));
-    expect(again.battle.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false });
+    expect(again.battle.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, xp: 30, levelUps: [] });
     const me = await c.me();
     expect(me.resources.gold).toBe(100);
     expect(me.tower.highestFloor).toBe(1);
+  });
+
+  it("experience levels the whole squad and is granted once per battle", async () => {
+    const heroes = async () => (await c.me()).heroes.map((h) => [h.level, h.xp, h.xpToNext]);
+    expect(await heroes()).toEqual(Array(4).fill([1, 0, 150]));
+    await c.tower(1);
+    expect(await heroes()).toEqual(Array(4).fill([1, 100, 150]));
+    const key = newKey();
+    const { battle } = body(await c.tower(2, key));
+    expect(battle.reward?.xp).toBe(140);
+    expect(battle.reward?.levelUps).toHaveLength(4);
+    expect(battle.reward?.levelUps[0]).toMatchObject({ from: 1, to: 2 });
+    await c.tower(2, key);
+    expect(await heroes()).toEqual(Array(4).fill([2, 90, 300]));
+  });
+
+  it("experience stops at the level cap of the hero's stars", async () => {
+    await t.db.hero.updateMany({ data: { level: 20 } });
+    expect(body(await c.tower(1)).battle.reward).toMatchObject({ xp: 100, levelUps: [] });
+    expect((await c.me()).heroes.map((h) => [h.level, h.xp, h.xpToNext])).toEqual(Array(4).fill([20, 0, null]));
   });
 
   it("resending the same request returns the same battle without paying again", async () => {
@@ -104,12 +124,12 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     await clearTo(4);
     const loss = body(await c.tower(5)).battle;
     expect(loss.result?.outcome).toBe("loss");
-    expect(loss.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false });
+    expect(loss.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, xp: 65, levelUps: [] });
     const injured = loss.result!.injuredHeroIds;
     expect(injured.length).toBeGreaterThan(0);
 
     const me = await c.me();
-    const wait = infirmarySeconds(1, 1);
+    const wait = infirmarySeconds(3, 1); // Floors 1-4 bring the squad to level 3.
     for (const h of me.heroes) {
       expect(h.status).toBe(injured.includes(h.id) ? "injured" : "ready");
       if (injured.includes(h.id)) expect(h.secondsRemaining).toBe(wait);
@@ -131,7 +151,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     await t.db.hero.updateMany({ data: { level: 6 } });
     const win = body(await c.tower(5)).battle;
     expect(win.result?.outcome).toBe("win");
-    expect(win.reward).toEqual({ gold: 300, ore: 0, firstClear: true, gachaUnlocked: true });
+    expect(win.reward).toEqual({ gold: 300, ore: 0, firstClear: true, gachaUnlocked: true, xp: 260, levelUps: [] });
     const me = await c.me();
     expect(me.gachaUnlocked).toBe(true);
     expect(me.tower.highestFloor).toBe(5);
