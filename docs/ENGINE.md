@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.2.0)
+# Battle simulator contract (engine 0.3.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -23,7 +23,7 @@ Given the same `BattleInput`, `runBattle` returns an identical result, log and h
 1. Survival only: spawn the next wave if its `atTick` has come, or if the field was cleared on the previous tick.
 2. The helper joins if its `joinAtTick` has come.
 3. Squad members act in slot order (0, 1, 2, 3), then the helper, then enemies in spawn order.
-4. Check the end, loss before win: no ally standing (`alliesDown`); squad down while only the helper stands (`squadDown`, see below); all enemies down with no waves left (`allEnemiesDown`).
+4. Check the end, loss before win: no ally standing (`alliesDown`); squad down while only the helper stands, only when `requireSquadSurvivor` is set (`squadDown`); all enemies down with no waves left (`allEnemiesDown`).
 5. If the battle has not ended and this was the last tick: survival is a win, normal is a timeout (`timeLimit`).
 
 A unit killed earlier in the same tick does not act. Because the end check (4) runs before the clock check (5), killing the last enemy on the final tick is a win, and the last hero falling on the final tick of a survival battle is a loss. Both cases have tests.
@@ -40,7 +40,7 @@ A unit killed earlier in the same tick does not act. Because the end check (4) r
 
 Floor 5 adds one helping hero beside the four-hero squad. It does not use a squad slot. It joins at `joinAtTick`, stands in the back row (slot 4) and can be targeted like any ally. Its id and join tick are recorded in the log header.
 
-`requireSquadSurvivor` (default true) ends the battle as a loss when every squad member is down even if the helper still stands. This follows the proposal in D2 and waits for the owner's decision; set it to false to let the helper fight on alone.
+Owner decision (2026-12-25 Pacific): if every squad member falls but the helper finishes the battle and meets the floor's goal (clears the waves, or lasts until the time limit in survival), it is a win. This is the default. A squad wiped out before the helper joins is a loss, because no ally is standing at that moment. `requireSquadSurvivor: true` keeps the stricter rule (squad down is a loss) available if a floor ever needs it.
 
 The helper never appears in `fallenHeroIds`, so it is never sent to the infirmary.
 
