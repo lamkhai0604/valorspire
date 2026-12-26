@@ -13,7 +13,7 @@
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.3-placeholder";
+export const DATA_VERSION = "0.0.4-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -28,10 +28,13 @@ const s = (hp: number, atk: number, def: number, matk: number, mdef: number, int
 
 const skillFirst: BehaviorRule[] = [{ when: [{ type: "skillReady" }], do: { type: "useSkill" } }];
 
+/** PROVISIONAL: every hero can crit at least 5% of the time. */
+const BASE_CRIT = 50;
+
 const heroList: HeroDef[] = [
   {
     id: "H01", name: "Tank (placeholder)", role: "tank", rarity: "common", damageType: "physical",
-    stats: s(420, 14, 30, 0, 20, 14, 1),
+    stats: s(420, 14, 30, 0, 20, 14, 1, BASE_CRIT),
     skill: { id: "H01-S", name: "Shield bash", effect: "damage", damageType: "physical", powerPct: 160, cooldownTicks: 60, target: "nearest" },
     rules: skillFirst,
   },
@@ -43,13 +46,13 @@ const heroList: HeroDef[] = [
   },
   {
     id: "H03", name: "Healer (placeholder)", role: "healer", rarity: "common", damageType: "magic",
-    stats: s(190, 6, 6, 26, 16, 12, 3),
+    stats: s(190, 6, 6, 26, 16, 12, 3, BASE_CRIT),
     skill: { id: "H03-S", name: "Mend", effect: "heal", damageType: "magic", powerPct: 150, cooldownTicks: 40, target: "lowestHpAlly" },
     rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 80 }], do: { type: "useSkill" } }],
   },
   {
     id: "H04", name: "Mage (placeholder)", role: "mage", rarity: "common", damageType: "magic",
-    stats: s(180, 6, 5, 30, 18, 13, 3),
+    stats: s(180, 6, 5, 30, 18, 13, 3, BASE_CRIT),
     skill: { id: "H04-S", name: "Fire burst", effect: "aoeDamage", damageType: "magic", powerPct: 90, cooldownTicks: 60, target: "nearest" },
     rules: skillFirst,
   },
@@ -67,7 +70,7 @@ const heroList: HeroDef[] = [
   },
   {
     id: "H07", name: "Tank B (placeholder)", role: "tank", rarity: "epic", damageType: "physical",
-    stats: s(520, 16, 36, 0, 28, 14, 1),
+    stats: s(520, 16, 36, 0, 28, 14, 1, BASE_CRIT),
     skill: { id: "H07-S", name: "Rally", effect: "heal", damageType: "magic", powerPct: 100, cooldownTicks: 90, target: "self" },
     rules: [{ when: [{ type: "skillReady" }, { type: "selfHpBelowPct", pct: 50 }], do: { type: "useSkill" } }],
   },
