@@ -41,4 +41,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run db:migrate
       - run: npm test
+      - run: npm run client:build
       - run: npm run bench -- 500

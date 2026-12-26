@@ -6,3 +6,5 @@ coverage/
 .env.*
 apps/server/src/generated/
 !.env.example
+# Art is private; copied in by npm run art:sync
+apps/client/public/art/

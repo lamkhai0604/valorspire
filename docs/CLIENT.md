@@ -1,0 +1,44 @@
+# Web client
+
+Status: **prototype**. One scene, the main base, with no server connection. PixiJS 8 and Vite.
+
+## Run it
+
+```bash
+npm ci
+npm run art:sync -- ../ai-workspace   # path to a local checkout of ai-workspace
+npm run client                        # http://127.0.0.1:5173
+```
+
+Without the art step the page explains what is missing instead of starting.
+
+## Art stays out of this repository
+
+This repository is public and the art is private. `scripts/sync-art.ts` copies the images into `apps/client/public/art`, which git ignores. Do not commit image files here. A build made after syncing contains the art in `dist/`, so treat that folder as private too.
+
+## What the player can do
+
+- Tap a path: the chosen hero walks there. Tap the grass: the hero walks to the nearest point on a path.
+- Tap a building or its sign: the hero walks to it and a panel says what the building is for.
+- Tap a hero or the party bar: choose that hero. The others stroll on their own and make room when needed.
+- Drag to pan, wheel or pinch to zoom. The view follows the chosen hero until it is moved by hand.
+
+Building signs and the party bar are HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or bob and petals are off.
+
+## Structure
+
+| Folder | Holds |
+| --- | --- |
+| `src/world` | Layout, paths, walking, facing, camera and hit testing. No rendering, covered by tests. |
+| `src/scene` | PixiJS drawing and pointer input. |
+| `src/ui` | HTML layer and all player-facing text (`strings.ts`, Vietnamese). |
+
+Coordinates are pixels of MAP-01 v2 (1672 x 941). Heroes are drawn so their bodies are about 116 map pixels tall, the approved scale reference.
+
+## Provisional
+
+- Building outlines and paths were traced by hand from the flat map.
+- The path to the east expansion is closed. It runs behind the Great Hall, which needs its own layer before a hero can walk there.
+- There are no walk frames yet. A small hop and sway stand in for them.
+- Foot pivots for Elyra and Mira were measured by hand. Mira's design awaits the owner's approval.
+- Hero names are not linked to the combat placeholders in `packages/game-data`.

@@ -1,0 +1,21 @@
+{
+  "name": "@valorspire/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Valorspire web client (PixiJS). First scene: the main base.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@fontsource/alegreya-sans": "^6.0.0",
+    "@fontsource/alegreya-sc": "^6.0.0",
+    "pixi.js": "^8.24.0"
+  }
+}

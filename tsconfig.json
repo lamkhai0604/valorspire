@@ -23,5 +23,6 @@
       "@valorspire/game-data": ["packages/game-data/src/index.ts"]
     }
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "apps/*/prisma.config.ts", "scripts", "vitest.config.ts"]
+  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "apps/*/prisma.config.ts", "scripts", "vitest.config.ts"],
+  "exclude": ["apps/client"]
 }

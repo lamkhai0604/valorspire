@@ -12,12 +12,15 @@
   "scripts": {
     "db:generate": "npm run db:generate -w @valorspire/server",
     "db:migrate": "npm run db:migrate -w @valorspire/server",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck -w @valorspire/client",
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node --experimental-strip-types scripts/bench.ts",
     "server": "npm run start -w @valorspire/server",
-    "check": "npm run db:generate && npm run typecheck && npm test"
+    "check": "npm run db:generate && npm run typecheck && npm test",
+    "client": "npm run dev -w @valorspire/client",
+    "client:build": "npm run build -w @valorspire/client",
+    "art:sync": "node --experimental-strip-types scripts/sync-art.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

@@ -1,0 +1,35 @@
+/**
+ * Copies the art the web client needs from a local checkout of ai-workspace
+ * into apps/client/public/art, which git ignores.
+ *
+ * This repository is public and the art is not, so image files are never
+ * committed here.
+ *
+ *   npm run art:sync -- ../ai-workspace
+ */
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const FILES: Record<string, string> = {
+  "base-day.png": "Map/MAP-01-v2.png",
+  "kaelen-idle8.png": "Hero/Kaelen/H01-G-atlas.png",
+  "kaelen-portrait.webp": "Hero/Kaelen/H01-C_Kaelen-Veyr_Portrait_v1.webp",
+  "elyra-idle8.webp": "Hero/Elyra/H02-G_Idle8.webp",
+  "elyra-portrait.webp": "Hero/Elyra/H02-C_Portrait.webp",
+  "mira-idle8.webp": "Hero/Mira/H03-G_Idle8.webp",
+  "mira-portrait.webp": "Hero/Mira/H03-C_Portrait.webp",
+};
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const source = join(resolve(process.argv[2] ?? join(root, "../ai-workspace")), "valorspire/Art/Concepts");
+const target = join(root, "apps/client/public/art");
+
+const missing = Object.values(FILES).filter((f) => !existsSync(join(source, f)));
+if (missing.length > 0) {
+  console.error(`Art not found under ${source}:\n  ${missing.join("\n  ")}\nPass the path to ai-workspace: npm run art:sync -- <path>`);
+  process.exit(1);
+}
+mkdirSync(target, { recursive: true });
+for (const [name, from] of Object.entries(FILES)) copyFileSync(join(source, from), join(target, name));
+console.log(`Copied ${Object.keys(FILES).length} files to apps/client/public/art`);
