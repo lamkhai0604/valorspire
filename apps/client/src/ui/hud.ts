@@ -4,7 +4,7 @@ import type { Camera } from "../world/camera.ts";
 import type { HeroId } from "../world/heroes.ts";
 import { BUILDING_TEXT, STRINGS } from "./strings.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -15,6 +15,7 @@ export interface HudActions {
   chooseBuilding(building: Building): void;
   chooseHero(id: HeroId): void;
   closePanel(): void;
+  enterTower(): void;
 }
 
 /** HTML layer over the canvas: name signs, party bar and building panel. Real buttons, so keyboard and screen readers work. */
@@ -24,10 +25,12 @@ export class Hud {
   private readonly panel = el("section", "panel");
   private readonly panelTitle = el("h2", "panel-title");
   private readonly panelText = el("p", "panel-text");
+  private readonly panelNote = el("p", "panel-note", STRINGS.notOpen);
+  private readonly enter = el("button", "panel-main", STRINGS.enterFloor);
   private readonly hint = el("p", "hint", STRINGS.hint);
   private openId: string | null = null;
 
-  constructor(root: HTMLElement, world: BaseWorld, artUrl: (file: string) => string, actions: HudActions) {
+  constructor(root: HTMLElement, world: BaseWorld, artUrl: (file: string) => string, actions: HudActions, signal: AbortSignal) {
     const header = el("header", "masthead");
     header.append(el("h1", "masthead-title", STRINGS.title), el("p", "masthead-place", `${STRINGS.place} · ${STRINGS.prototype}`));
 
@@ -65,18 +68,24 @@ export class Hud {
     close.addEventListener("click", () => actions.closePanel());
     this.panel.hidden = true;
     this.panel.setAttribute("aria-live", "polite");
-    this.panel.append(this.panelTitle, this.panelText, el("p", "panel-note", STRINGS.notOpen), close);
+    this.enter.type = "button";
+    this.enter.addEventListener("click", () => actions.enterTower());
+    const buttons = el("div", "panel-buttons");
+    buttons.append(this.enter, close);
+    this.panel.append(this.panelTitle, this.panelText, this.panelNote, buttons);
 
     root.append(header, signs, this.panel, party, this.hint);
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && this.openId) actions.closePanel();
-    });
+    }, { signal });
   }
 
   open(building: Building): void {
     this.openId = building.id;
     this.panelTitle.textContent = BUILDING_TEXT[building.id].name;
     this.panelText.textContent = BUILDING_TEXT[building.id].summary;
+    this.enter.hidden = building.id !== "tower_gate";
+    this.panelNote.hidden = building.id === "tower_gate";
     this.panel.hidden = false;
     this.dismissHint();
   }

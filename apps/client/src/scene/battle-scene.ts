@@ -1,0 +1,257 @@
+import { Container, Graphics, Sprite, Text, type Application, type Texture } from "pixi.js";
+import type { UnitInfo } from "../battle/setup.ts";
+import { BATTLE_HERO_HEIGHT, cheerPose, entrancePose, fightPose, fitArena, postOf, type Pose } from "../battle/stage.ts";
+import type { Cue, Timeline } from "../battle/timeline.ts";
+import type { Point } from "../world/geometry.ts";
+import { CELL, HERO_HEIGHT, HEROES, WALK_CELL, walkFrame, type HeroArt } from "../world/heroes.ts";
+import type { BaseArt } from "./base-scene.ts";
+import { cutFrame, loadTexture } from "./textures.ts";
+
+const GROW = BATTLE_HERO_HEIGHT / HERO_HEIGHT;
+const GOLD = 0xffd982;
+const INK = 0x14203a;
+
+/** Elyra's sheet is built from separate parts: 320 px cells, 8 per row. */
+const PARTS_CELL = 320;
+const PARTS_PIVOT = { x: 263 / 512, y: 457 / 512 } as const;
+const PARTS_ROWS = { stand: { from: 0, frames: 12 }, shoot: { from: 16, frames: 16 }, walk: { from: 32, frames: 16 } } as const;
+
+/** The three poses on the M01 sheet, with the point that touches the ground (or the middle, for the leap). */
+const SLIME = {
+  stand: { x: 100, y: 300, width: 530, height: 440, pivot: { x: 365, y: 706 } },
+  crouch: { x: 730, y: 365, width: 590, height: 375, pivot: { x: 1027, y: 706 } },
+  leap: { x: 1400, y: 145, width: 520, height: 485, pivot: { x: 1630, y: 420 } },
+} as const;
+/** M01 is approved at 45% of Kaelen's height. */
+const SLIME_SCALE = (BATTLE_HERO_HEIGHT * 0.45) / 395;
+
+export interface BattleArt {
+  arena: Texture;
+  elyra: Record<keyof typeof PARTS_ROWS, Texture[]>;
+  slime: Record<keyof typeof SLIME, Texture>;
+}
+
+export async function loadBattleArt(artUrl: (file: string) => string): Promise<BattleArt> {
+  const [arena, elyra, slime] = await Promise.all([loadTexture(artUrl("floor-1.png")), loadTexture(artUrl("elyra-battle.webp")), loadTexture(artUrl("slime.webp"))]);
+  const strip = ({ from, frames }: { from: number; frames: number }) =>
+    Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL));
+  const pose = (name: keyof typeof SLIME) => cutFrame(slime, SLIME[name].x, SLIME[name].y, SLIME[name].width, SLIME[name].height);
+  return {
+    arena,
+    elyra: { stand: strip(PARTS_ROWS.stand), shoot: strip(PARTS_ROWS.shoot), walk: strip(PARTS_ROWS.walk) },
+    slime: { stand: pose("stand"), crouch: pose("crouch"), leap: pose("leap") },
+  };
+}
+
+interface UnitView {
+  unit: UnitInfo;
+  hero: HeroArt | null;
+  root: Container;
+  shadow: Graphics;
+  body: Sprite;
+  bar: Graphics;
+  /** Trails behind the real value, so the player sees how much a blow took. */
+  shownHp: number;
+}
+
+/** Where the fight is: walking in, fighting at battle time `t`, or over for `since` seconds. */
+export type Moment = { phase: "entrance"; k: number } | { phase: "fight"; t: number } | { phase: "over"; since: number; won: boolean };
+
+/** Draws one battle from its timeline. It can be asked for any moment, so pausing and skipping need no special care. */
+export class BattleScene {
+  private readonly stage = new Container();
+  private readonly unitLayer = new Container({ sortableChildren: true });
+  private readonly effects = new Graphics();
+  private readonly views: UnitView[];
+  private readonly numbers: Array<{ text: Text; at: number; target: string; drift: number }>;
+  private readonly art: { base: BaseArt; battle: BattleArt };
+  private readonly timeline: Timeline;
+  private readonly calm: boolean;
+  private clock = 0;
+
+  constructor(app: Application, art: { base: BaseArt; battle: BattleArt }, units: readonly UnitInfo[], timeline: Timeline, calm: boolean) {
+    this.art = art;
+    this.timeline = timeline;
+    this.calm = calm;
+    this.stage.addChild(new Sprite(art.battle.arena), this.unitLayer, this.effects);
+    this.views = units.map((unit) => this.makeUnit(unit));
+    const numberLayer = new Container();
+    this.numbers = timeline.hits.map((hit, i) => {
+      const text = new Text({
+        text: hit.heal ? `+${hit.value}` : String(hit.value),
+        style: {
+          fontFamily: "Alegreya Sans, sans-serif",
+          fontWeight: "700",
+          fontSize: hit.crit ? 50 : 36,
+          fill: hit.heal ? 0xa8f0a0 : hit.crit ? GOLD : 0xffffff,
+          stroke: { color: INK, width: 6, join: "round" },
+        },
+      });
+      text.anchor.set(0.5);
+      text.visible = false;
+      numberLayer.addChild(text);
+      return { text, at: hit.at, target: hit.target, drift: ((i % 3) - 1) * 46 };
+    });
+    this.stage.addChild(numberLayer);
+    app.stage.addChild(this.stage);
+    this.resize(app.screen.width, app.screen.height);
+  }
+
+  private makeUnit(unit: UnitInfo): UnitView {
+    const hero = unit.look.type === "hero" ? HEROES.find((h) => h.id === (unit.look as { hero: string }).hero)! : null;
+    const shadow = new Graphics();
+    const width = hero ? 45 : 48;
+    for (const [grow, alpha] of [[1, 0.14], [0.8, 0.14], [0.6, 0.16]] as const) shadow.ellipse(0, 0, width * grow, width * 0.38 * grow).fill({ color: INK, alpha });
+    const root = new Container();
+    const body = new Sprite();
+    const bar = new Graphics();
+    root.addChild(shadow, body, bar);
+    this.unitLayer.addChild(root);
+    return { unit, hero, root, shadow, body, bar, shownHp: unit.maxHp };
+  }
+
+  resize(width: number, height: number): void {
+    const { scale, x, y } = fitArena({ width, height });
+    this.stage.scale.set(scale);
+    this.stage.position.set(x, y);
+  }
+
+  update(seconds: number, moment: Moment): void {
+    this.clock += this.calm ? 0 : seconds;
+    const t = moment.phase === "entrance" ? 0 : moment.phase === "fight" ? moment.t : this.timeline.duration + moment.since * 0.5;
+    const posts = (uid: string): Point => postOf(this.views.find((v) => v.unit.uid === uid)!.unit);
+
+    for (const view of this.views) {
+      let pose = moment.phase === "entrance" ? entrancePose(view.unit, moment.k, this.clock) : fightPose(view.unit, this.timeline, posts, t, this.clock);
+      if (pose && moment.phase === "over" && moment.won && !this.calm) pose = cheerPose(view.unit, pose, moment.since);
+      view.root.visible = pose !== null;
+      if (pose) this.place(view, pose, t, seconds);
+    }
+    this.drawEffects(t, moment.phase === "entrance");
+
+    for (const n of this.numbers) {
+      const age = (t - n.at) / 0.55;
+      n.text.visible = moment.phase !== "entrance" && age >= 0 && age < 1;
+      if (!n.text.visible) continue;
+      const at = posts(n.target);
+      const target = this.views.find((v) => v.unit.uid === n.target)!;
+      n.text.position.set(at.x + n.drift, at.y - (target.hero ? 196 : 124) - (n.drift === 0 ? 24 : 0) - (1 - (1 - age) ** 3) * 46);
+      n.text.alpha = Math.min(1, (1 - age) * 2.5);
+      n.text.scale.set(age < 0.12 ? 0.6 + (age / 0.12) * 0.55 : 1.15 - Math.min(0.15, age - 0.12));
+    }
+  }
+
+  private place(view: UnitView, pose: Pose, t: number, seconds: number): void {
+    const { root, body, shadow, unit } = view;
+    root.position.set(pose.x, pose.y);
+    root.zIndex = pose.y;
+    root.alpha = pose.alpha;
+    shadow.scale.set(Math.max(0.55, 1 - pose.lift / 260));
+    const scale = view.hero ? this.dressHero(body, view.hero, pose) : this.dressSlime(body, pose);
+    body.scale.set(scale * pose.stretchX, scale * pose.stretchY);
+    body.position.set(0, -pose.lift);
+    body.rotation = pose.tilt;
+    body.tint = this.timeline.sinceHurt(unit.uid, t) < 0.09 ? (view.hero ? 0xff9d8f : 0xffe2dc) : 0xffffff;
+
+    const hp = this.timeline.hpAt(unit.uid, t);
+    view.shownHp = Math.max(hp, view.shownHp - unit.maxHp * seconds * 0.6);
+    const width = view.hero ? 84 : 76;
+    const y = view.hero ? -BATTLE_HERO_HEIGHT - 26 : -96;
+    view.bar.clear();
+    if (hp <= 0 && view.shownHp <= hp) return;
+    view.bar
+      .roundRect(-width / 2 - 2, y - 2, width + 4, 13, 5)
+      .fill(INK)
+      .roundRect(-width / 2, y, (width * view.shownHp) / unit.maxHp, 9, 3)
+      .fill(0xf6dc98);
+    if (hp > 0) view.bar.roundRect(-width / 2, y, (width * hp) / unit.maxHp, 9, 3).fill(unit.side === "ally" ? 0x63c25a : 0xe2604a);
+  }
+
+  /** Picks the picture for a hero and returns its scale. */
+  private dressHero(body: Sprite, hero: HeroArt, pose: Pose): number {
+    const scale = hero.scale * GROW;
+    const steps = walkFrame(pose.progress / GROW);
+    if (hero.id === "elyra") {
+      const { stand, shoot, walk } = this.art.battle.elyra;
+      body.anchor.set(PARTS_PIVOT.x, PARTS_PIVOT.y);
+      if (pose.clip === "shoot") body.texture = shoot[Math.min(shoot.length - 1, Math.floor(pose.progress * shoot.length))]!;
+      else if (pose.clip === "walk") body.texture = walk[steps % walk.length]!;
+      else body.texture = stand[Math.floor(this.clock * 7) % stand.length]!;
+      return (scale * CELL) / PARTS_CELL;
+    }
+    const facing = pose.clip === "walk" ? "E" : "SE";
+    body.anchor.set(hero.pivots[facing].x / CELL, hero.pivots[facing].y / CELL);
+    body.texture = pose.clip === "walk" ? this.art.base.walks[hero.id].E[steps]! : this.art.base.sheets[hero.id].SE;
+    return pose.clip === "walk" ? (scale * CELL) / WALK_CELL : scale;
+  }
+
+  private dressSlime(body: Sprite, pose: Pose): number {
+    const name = pose.clip === "crouch" || pose.clip === "leap" ? pose.clip : "stand";
+    const frame = SLIME[name];
+    body.texture = this.art.battle.slime[name];
+    body.anchor.set((frame.pivot.x - frame.x) / frame.width, (frame.pivot.y - frame.y) / frame.height);
+    return SLIME_SCALE;
+  }
+
+  private drawEffects(t: number, hidden: boolean): void {
+    this.effects.clear();
+    if (hidden) return;
+    for (const cue of this.timeline.cues) {
+      if (t < cue.release || t > cue.impact + 0.22) continue;
+      if (t >= (this.timeline.deaths.get(cue.unit) ?? Infinity) && t < cue.impact) continue;
+      const src = this.views.find((v) => v.unit.uid === cue.unit)!;
+      const dst = this.views.find((v) => v.unit.uid === cue.target)!;
+      const to = this.bodyCentre(dst);
+      if (t < cue.impact) this.drawFlight(cue, src, to, (t - cue.release) / (cue.impact - cue.release));
+      else this.drawImpact(cue, src, to, (t - cue.impact) / 0.22);
+    }
+  }
+
+  private bodyCentre(view: UnitView): Point {
+    const at = postOf(view.unit);
+    return { x: at.x, y: at.y - (view.hero ? 70 : 38) };
+  }
+
+  private drawFlight(cue: Cue, src: UnitView, to: Point, k: number): void {
+    const at = postOf(src.unit);
+    const from = cue.style === "shot" ? { x: at.x + 92, y: at.y - 72 } : { x: at.x - 30, y: at.y - 150 };
+    const x = from.x + (to.x - from.x) * k;
+    const y = from.y + (to.y - from.y) * k - Math.sin(k * Math.PI) * (cue.style === "shot" ? 14 : 34);
+    const g = this.effects;
+    if (cue.style === "shot") {
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      g.moveTo(x - dx * 95, y - dy * 95).lineTo(x - dx * 40, y - dy * 40).stroke({ width: 5, color: 0xffffff, alpha: 0.35, cap: "round" });
+      g.moveTo(x - dx * 46, y - dy * 46).lineTo(x, y).stroke({ width: 6, color: 0x4a3426, cap: "round" });
+      g.moveTo(x - dx * 44, y - dy * 44).lineTo(x - dx * 8, y - dy * 8).stroke({ width: 3, color: 0xc8a078 });
+      g.poly([x + dx * 12, y + dy * 12, x - dx * 6 - dy * 7, y - dy * 6 + dx * 7, x - dx * 6 + dy * 7, y - dy * 6 - dx * 7]).fill(0x4a4d5a);
+    } else {
+      g.circle(x, y, 20).fill({ color: GOLD, alpha: 0.3 }).circle(x, y, 12).fill({ color: GOLD, alpha: 0.75 }).circle(x, y, 6).fill(0xffffff);
+    }
+  }
+
+  private drawImpact(cue: Cue, src: UnitView, at: Point, k: number): void {
+    const g = this.effects;
+    const fade = 1 - k;
+    if (cue.style === "strike" && src.hero) {
+      // A crescent that sweeps down through the target.
+      const r = 62;
+      const sweep = -1.9 + Math.min(1, k * 2.4) * 2.7;
+      g.moveTo(at.x + Math.cos(-1.9) * r, at.y + Math.sin(-1.9) * r).arc(at.x, at.y, r, -1.9, sweep).stroke({ width: 15 * fade, color: 0xffffff, alpha: 0.9 * fade, cap: "round" });
+    }
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2 + cue.impact * 7;
+      const inner = 14 + 34 * k;
+      const outer = inner + 20 * fade;
+      g.moveTo(at.x + Math.cos(angle) * inner, at.y + Math.sin(angle) * inner)
+        .lineTo(at.x + Math.cos(angle) * outer, at.y + Math.sin(angle) * outer)
+        .stroke({ width: 5, color: cue.style === "cast" ? GOLD : 0xffffff, alpha: fade, cap: "round" });
+    }
+  }
+
+  destroy(): void {
+    this.stage.destroy({ children: true });
+  }
+}
+

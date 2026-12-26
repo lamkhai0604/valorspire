@@ -1,10 +1,11 @@
-import { Application, BlurFilter, Container, Graphics, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
+import { Application, BlurFilter, Container, Graphics, Sprite, type Texture } from "pixi.js";
 import { BUILDINGS, MAP_SIZE, type Building } from "../world/base-map.ts";
 import type { BaseWorld, HeroState } from "../world/base-world.ts";
 import type { Camera } from "../world/camera.ts";
 import { FACINGS, turnTowards, type Facing } from "../world/facing.ts";
 import type { Point } from "../world/geometry.ts";
-import { CELL, HEROES, WALK_CELL, WALK_FRAMES, walkFrame, type HeroId } from "../world/heroes.ts";
+import { CELL, HEROES, WALK_CELL, walkFrame, type HeroId } from "../world/heroes.ts";
+import { cutIdle, cutWalk, loadTexture } from "./textures.ts";
 
 const PETALS = 16;
 const GOLD = 0xffd982;
@@ -17,39 +18,18 @@ export interface BaseArt {
   walks: Record<HeroId, Record<Facing, Texture[]>>;
 }
 
-/**
- * Loads through an <img> element. PixiJS's own loader fetches the file, which
- * the single-file build cannot do where a page may not make requests, such as
- * a file preview.
- */
-async function loadTexture(url: string): Promise<Texture> {
-  const image = new Image();
-  await new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error("image did not load"));
-    image.src = url;
-  });
-  // Mipmaps keep the 512 px frames clean when they are drawn at about a quarter of that size.
-  return new Texture({ source: new ImageSource({ resource: image, autoGenerateMipmaps: true }) });
-}
-
 export async function loadBaseArt(artUrl: (file: string) => string): Promise<BaseArt> {
   const load = (file: string) => loadTexture(artUrl(file));
-  const all = <T>(files: Array<Promise<T>>) => Promise.all(files);
-  const [map, sheets, walkSheets] = await Promise.all([load("base-day.png"), all(HEROES.map((h) => load(h.sheet))), all(HEROES.map((h) => load(h.walkSheet)))]);
-  const cut = (sheet: Texture) =>
-    Object.fromEntries(
-      FACINGS.map((f, i) => [f, new Texture({ source: sheet.source, frame: new Rectangle((i % 4) * CELL, Math.floor(i / 4) * CELL, CELL, CELL) })]),
-    ) as Record<Facing, Texture>;
-  const cutWalk = (sheet: Texture) =>
-    Object.fromEntries(
-      FACINGS.map((f, row) => [
-        f,
-        Array.from({ length: WALK_FRAMES }, (_, i) => new Texture({ source: sheet.source, frame: new Rectangle(i * WALK_CELL, row * WALK_CELL, WALK_CELL, WALK_CELL) })),
-      ]),
-    ) as Record<Facing, Texture[]>;
-  const walks = Object.fromEntries(HEROES.map((h, i) => [h.id, cutWalk(walkSheets[i]!)])) as BaseArt["walks"];
-  return { map, walks, sheets: Object.fromEntries(HEROES.map((h, i) => [h.id, cut(sheets[i]!)])) as BaseArt["sheets"] };
+  const [map, sheets, walkSheets] = await Promise.all([
+    load("base-day.png"),
+    Promise.all(HEROES.map((h) => load(h.sheet))),
+    Promise.all(HEROES.map((h) => load(h.walkSheet))),
+  ]);
+  return {
+    map,
+    sheets: Object.fromEntries(HEROES.map((h, i) => [h.id, cutIdle(sheets[i]!)])) as BaseArt["sheets"],
+    walks: Object.fromEntries(HEROES.map((h, i) => [h.id, cutWalk(walkSheets[i]!)])) as BaseArt["walks"],
+  };
 }
 
 interface HeroView {
@@ -161,5 +141,10 @@ export class BaseScene {
       p.view.position.set(p.x, p.y);
       p.view.rotation = this.time * 0.8 + p.phase;
     }
+  }
+
+  destroy(): void {
+    // Textures stay: the battle and the next visit to the base use them again.
+    this.stage.destroy({ children: true });
   }
 }
