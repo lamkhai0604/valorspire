@@ -34,7 +34,7 @@ const css = output.filter((o) => o.type === "asset" && o.fileName.endsWith(".css
 const inline = (code: string) => code.replace(/<\/(script|style)/gi, "<\\/$1");
 
 const html = `<!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

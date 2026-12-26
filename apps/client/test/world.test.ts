@@ -4,7 +4,8 @@ import { BaseWorld, PERSONAL_SPACE } from "../src/world/base-world.ts";
 import { Camera, MAX_ZOOM } from "../src/world/camera.ts";
 import { FACINGS, facingFor } from "../src/world/facing.ts";
 import { distance, insidePolygon, type Point } from "../src/world/geometry.ts";
-import { HEROES } from "../src/world/heroes.ts";
+import { BUILDING_TEXT, STRINGS } from "../src/ui/strings.ts";
+import { HEROES, WALK_CYCLE, WALK_FRAMES, walkFrame } from "../src/world/heroes.ts";
 import { findPath, snapToPath, trimPath } from "../src/world/walk-graph.ts";
 import { VERTICAL_FORESHORTENING, WALK_SPEED, Walker } from "../src/world/walker.ts";
 
@@ -102,6 +103,20 @@ describe("walker", () => {
     expect(down.facing).toBe("S");
     down.update(60);
     expect([down.position, down.walking]).toEqual([{ x: 0, y: 500 }, false]);
+  });
+});
+
+describe("walk cycle", () => {
+  it("plays every frame in order once per cycle and then repeats", () => {
+    const step = WALK_CYCLE / WALK_FRAMES;
+    const seen = Array.from({ length: WALK_FRAMES * 2 }, (_, i) => walkFrame((i + 0.5) * step));
+    expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+});
+
+describe("text", () => {
+  it("is in English: no Vietnamese letters", () => {
+    expect(JSON.stringify([STRINGS, BUILDING_TEXT])).not.toMatch(/[\u00C0-\u01B0\u1EA0-\u1EF9]/);
   });
 });
 

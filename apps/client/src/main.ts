@@ -1,8 +1,5 @@
-import "@fontsource/alegreya-sc/vietnamese-700.css";
 import "@fontsource/alegreya-sc/latin-700.css";
-import "@fontsource/alegreya-sans/vietnamese-500.css";
 import "@fontsource/alegreya-sans/latin-500.css";
-import "@fontsource/alegreya-sans/vietnamese-700.css";
 import "@fontsource/alegreya-sans/latin-700.css";
 import "./style.css";
 // Lets PixiJS run on pages that forbid eval, such as a file preview.
