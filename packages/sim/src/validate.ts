@@ -1,0 +1,93 @@
+import {
+  ENEMY_SLOTS,
+  HERO_SLOTS,
+  MAX_LEVEL,
+  MAX_SQUAD_SIZE,
+  MAX_STARS,
+  MAX_TIME_LIMIT_TICKS,
+  MIN_STARS,
+} from "./constants.ts";
+import type { BattleInput, UnitTemplate } from "./types.ts";
+
+export class BattleInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BattleInputError";
+  }
+}
+
+const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
+const inRange = (v: unknown, lo: number, hi: number): v is number => isInt(v) && v >= lo && v <= hi;
+
+function fail(message: string): never {
+  throw new BattleInputError(message);
+}
+
+export function validateTemplate(t: UnitTemplate, where: string): void {
+  const s = t.stats;
+  if (!t.id) fail(`${where}: template has no id`);
+  if (!inRange(s.hp, 1, 10_000_000)) fail(`${where} ${t.id}: hp must be a positive integer`);
+  for (const key of ["atk", "def", "matk", "mdef"] as const) {
+    if (!inRange(s[key], 0, 10_000_000)) fail(`${where} ${t.id}: ${key} must be a non-negative integer`);
+  }
+  if (!inRange(s.attackIntervalTicks, 1, 600)) fail(`${where} ${t.id}: attackIntervalTicks must be 1-600`);
+  if (!inRange(s.range, 1, 3)) fail(`${where} ${t.id}: range must be 1-3`);
+  if (!inRange(s.critPerMille, 0, 1000)) fail(`${where} ${t.id}: critPerMille must be 0-1000`);
+  if (!Array.isArray(t.rules)) fail(`${where} ${t.id}: rules must be an array`);
+  if (t.skill) {
+    if (!inRange(t.skill.cooldownTicks, 1, 6000)) fail(`${where} ${t.id}: skill cooldown must be 1-6000`);
+    if (!inRange(t.skill.powerPct, 0, 10_000)) fail(`${where} ${t.id}: skill powerPct must be 0-10000`);
+  }
+  for (const rule of t.rules) {
+    if (rule.do.type === "useSkill" && !t.skill) fail(`${where} ${t.id}: rule uses a skill the unit does not have`);
+  }
+}
+
+/** Throws BattleInputError on the first problem found. */
+export function validateBattleInput(input: BattleInput): void {
+  if (!inRange(input.seed, 0, 0xffffffff)) fail("seed must be an unsigned 32-bit integer");
+  if (typeof input.dataVersion !== "string" || input.dataVersion === "") fail("dataVersion is required");
+
+  const { squad, encounter } = input;
+  if (!Array.isArray(squad) || squad.length < 1 || squad.length > MAX_SQUAD_SIZE) {
+    fail(`squad must have 1-${MAX_SQUAD_SIZE} heroes`);
+  }
+  const heroSlots = new Set<number>();
+  for (const m of squad) {
+    if (!inRange(m.slot, 0, HERO_SLOTS - 1)) fail(`hero slot must be 0-${HERO_SLOTS - 1}`);
+    if (heroSlots.has(m.slot)) fail(`hero slot ${m.slot} is used twice`);
+    heroSlots.add(m.slot);
+    if (!inRange(m.level, 1, MAX_LEVEL)) fail(`hero level must be 1-${MAX_LEVEL}`);
+    if (!inRange(m.stars, MIN_STARS, MAX_STARS)) fail(`hero stars must be ${MIN_STARS}-${MAX_STARS}`);
+    const t = input.heroes[m.templateId];
+    if (!t) fail(`unknown hero template ${m.templateId}`);
+    validateTemplate(t, "hero");
+  }
+
+  if (encounter.mode !== "normal" && encounter.mode !== "survival") fail("encounter mode must be normal or survival");
+  if (!inRange(encounter.timeLimitTicks, 1, MAX_TIME_LIMIT_TICKS)) {
+    fail(`timeLimitTicks must be 1-${MAX_TIME_LIMIT_TICKS}`);
+  }
+  if (!Array.isArray(encounter.waves) || encounter.waves.length < 1) fail("encounter needs at least one wave");
+  if (encounter.mode === "normal" && encounter.waves.length !== 1) fail("normal encounters have exactly one wave");
+
+  let lastAt = 0;
+  encounter.waves.forEach((wave, i) => {
+    if (wave.enemies.length < 1 || wave.enemies.length > ENEMY_SLOTS) fail(`wave ${i} needs 1-${ENEMY_SLOTS} enemies`);
+    if (wave.atTick !== undefined) {
+      if (!inRange(wave.atTick, 0, encounter.timeLimitTicks)) fail(`wave ${i} atTick is outside the time limit`);
+      if (wave.atTick < lastAt) fail(`wave ${i} spawns before the previous wave`);
+      lastAt = wave.atTick;
+    }
+    const slots = new Set<number>();
+    for (const e of wave.enemies) {
+      if (!inRange(e.slot, 0, ENEMY_SLOTS - 1)) fail(`enemy slot must be 0-${ENEMY_SLOTS - 1}`);
+      if (slots.has(e.slot)) fail(`wave ${i}: enemy slot ${e.slot} is used twice`);
+      slots.add(e.slot);
+      if (!inRange(e.level, 1, MAX_LEVEL)) fail(`enemy level must be 1-${MAX_LEVEL}`);
+      const t = input.enemies[e.templateId];
+      if (!t) fail(`unknown enemy template ${e.templateId}`);
+      validateTemplate(t, "enemy");
+    }
+  });
+}

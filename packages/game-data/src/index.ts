@@ -1,0 +1,3 @@
+export * from "./types.ts";
+export { DATA_VERSION, placeholderData } from "./placeholder.ts";
+export { GameDataError, validateGameData } from "./validate.ts";

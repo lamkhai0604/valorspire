@@ -1,0 +1,61 @@
+import { validateBattleInput, type BattleInput, type Encounter } from "@valorspire/sim";
+import type { GameData } from "./types.ts";
+
+export class GameDataError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GameDataError";
+  }
+}
+
+const ROLES = new Set(["tank", "warrior", "assassin", "archer", "mage", "healer"]);
+
+/** Cross-checks a content bundle. Throws GameDataError on the first problem. */
+export function validateGameData(data: GameData): void {
+  const fail = (m: string): never => {
+    throw new GameDataError(m);
+  };
+  if (!data.dataVersion) fail("dataVersion is required");
+
+  for (const [key, h] of Object.entries(data.heroes)) {
+    if (key !== h.id) fail(`hero key ${key} does not match id ${h.id}`);
+    if (!ROLES.has(h.role)) fail(`hero ${h.id} has unknown role ${h.role}`);
+    if (!Number.isInteger(h.baseStars) || h.baseStars < 1 || h.baseStars > 5) fail(`hero ${h.id} baseStars must be 1-5`);
+  }
+  for (const [key, en] of Object.entries(data.enemies)) {
+    if (key !== en.id) fail(`enemy key ${key} does not match id ${en.id}`);
+  }
+  if (Object.keys(data.heroes).some((id) => id in data.enemies)) fail("hero and enemy ids must not overlap");
+
+  const encounterIds = new Set<string>();
+  const check = (enc: Encounter) => {
+    if (encounterIds.has(enc.id)) fail(`encounter id ${enc.id} is used twice`);
+    encounterIds.add(enc.id);
+    const probe: BattleInput = {
+      seed: 0,
+      dataVersion: data.dataVersion,
+      heroes: data.heroes,
+      enemies: data.enemies,
+      squad: data.starterSquad,
+      encounter: enc,
+    };
+    try {
+      validateBattleInput(probe);
+    } catch (err) {
+      fail(`encounter ${enc.id}: ${(err as Error).message}`);
+    }
+  };
+
+  data.floors.forEach((f, i) => {
+    if (f.floor !== i + 1) fail(`floors must be numbered 1..n in order (found ${f.floor} at position ${i + 1})`);
+    check(f.encounter);
+  });
+  for (const d of data.dungeons) {
+    const ids = d.difficulties.map((x) => x.id).join(",");
+    if (ids !== "easy,normal,hard") fail(`dungeon ${d.id} must have easy, normal and hard`);
+    for (const diff of d.difficulties) {
+      if (!Number.isInteger(diff.dispatchSeconds) || diff.dispatchSeconds <= 0) fail(`${d.id}/${diff.id}: dispatchSeconds must be positive`);
+      check(diff.encounter);
+    }
+  }
+}

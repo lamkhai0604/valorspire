@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { runBattle, type Encounter, type SquadMember } from "@valorspire/sim";
+import { GameDataError, placeholderData as d, validateGameData, type GameData } from "@valorspire/game-data";
+
+const fight = (encounter: Encounter, squad: SquadMember[] = d.starterSquad, seed = 1) =>
+  runBattle({ seed, dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, squad, encounter });
+
+const atLevel = (level: number) => d.starterSquad.map((m) => ({ ...m, level }));
+
+describe("placeholder content bundle", () => {
+  it("is flagged as placeholder and passes validation", () => {
+    expect(d.placeholder).toBe(true);
+    expect(d.dataVersion).toMatch(/placeholder/);
+    expect(() => validateGameData(d)).not.toThrow();
+  });
+
+  it("covers the 0.1 scope: 8 heroes over 6 roles, 6 enemies, floors 1-5, one dungeon with 3 difficulties", () => {
+    const heroes = Object.values(d.heroes);
+    expect(heroes).toHaveLength(8);
+    expect(new Set(heroes.map((h) => h.role)).size).toBe(6);
+    expect(new Set(heroes.map((h) => h.baseStars))).toEqual(new Set([1, 2, 3, 4, 5]));
+    expect(Object.keys(d.enemies)).toHaveLength(6);
+    expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
+    expect(d.floors[4]!.encounter.mode).toBe("survival");
+    expect(d.floors.slice(0, 4).every((f) => f.encounter.mode === "normal")).toBe(true);
+    expect(d.dungeons).toHaveLength(1);
+    expect(d.dungeons[0]!.difficulties.map((x) => x.id)).toEqual(["easy", "normal", "hard"]);
+  });
+
+  it("starter squad has 4 heroes in two rows", () => {
+    expect(d.starterSquad.map((m) => m.slot).sort()).toEqual([0, 1, 2, 3]);
+  });
+});
+
+describe("every encounter runs to a clean end", () => {
+  const all: Encounter[] = [...d.floors.map((f) => f.encounter), ...d.dungeons.flatMap((x) => x.difficulties.map((y) => y.encounter))];
+  it.each(all.map((e) => [e.id, e] as const))("%s", (_id, enc) => {
+    for (const seed of [1, 2, 3]) {
+      const r = fight(enc, d.starterSquad, seed);
+      expect(["win", "loss", "timeout"]).toContain(r.outcome);
+      expect(r.log.at(-1)?.type).toBe("end");
+      expect(r.header.dataVersion).toBe(d.dataVersion);
+    }
+  });
+});
+
+describe("placeholder difficulty curve (smoke only; real balance is owned by design)", () => {
+  it("a new squad clears floors 1-4", () => {
+    for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
+  });
+
+  it("floor 5 survival beats a new squad, so the loss and infirmary loop can be tested", () => {
+    const r = fight(d.floors[4]!.encounter);
+    expect(r.outcome).toBe("loss");
+    expect(r.fallenHeroIds.length).toBeGreaterThan(0);
+  });
+
+  it("a few levels of training turn floor 5 into a win", () => {
+    expect(fight(d.floors[4]!.encounter, atLevel(3)).outcome).toBe("win");
+  });
+
+  it("dungeon hard is out of reach at level 1 but easy and normal are not", () => {
+    const [easy, normal, hard] = d.dungeons[0]!.difficulties;
+    expect(fight(easy!.encounter).outcome).toBe("win");
+    expect(fight(normal!.encounter).outcome).toBe("win");
+    expect(fight(hard!.encounter).outcome).toBe("loss");
+  });
+});
+
+describe("validateGameData catches broken bundles", () => {
+  const clone = (): GameData => structuredClone(d);
+  const cases: Array<[string, (g: GameData) => void]> = [
+    ["missing version", (g) => void (g.dataVersion = "")],
+    ["hero key mismatch", (g) => void (g.heroes["H01"]!.id = "X")],
+    ["bad baseStars", (g) => void (g.heroes["H01"]!.baseStars = 6)],
+    ["floor gap", (g) => void g.floors.splice(1, 1)],
+    ["unknown enemy in a floor", (g) => void (g.floors[0]!.encounter.waves[0]!.enemies[0]!.templateId = "E99")],
+    ["duplicate encounter id", (g) => void (g.floors[1]!.encounter.id = "F1")],
+    ["dungeon missing a difficulty", (g) => void g.dungeons[0]!.difficulties.pop()],
+    ["zero dispatch time", (g) => void (g.dungeons[0]!.difficulties[0]!.dispatchSeconds = 0)],
+    ["hero id reused as enemy id", (g) => void (g.enemies["H01"] = { ...g.enemies["E01"]!, id: "H01" })],
+  ];
+  it.each(cases)("rejects %s", (_n, breakIt) => {
+    const g = clone();
+    breakIt(g);
+    expect(() => validateGameData(g)).toThrow(GameDataError);
+  });
+});

@@ -1,0 +1,166 @@
+/**
+ * PLACEHOLDER CONTENT. Not game design.
+ *
+ * Names are role labels on purpose: heroes, story, enemies and balance are
+ * owned by the creative and systems leads. This file exists so the engine,
+ * server and client can be built and tested before real content lands.
+ * Replace the whole file when approved content arrives and bump DATA_VERSION.
+ */
+import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
+import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
+
+export const DATA_VERSION = "0.0.1-placeholder";
+
+const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
+  hp,
+  atk,
+  def,
+  matk,
+  mdef,
+  attackIntervalTicks: interval,
+  range,
+  critPerMille: crit,
+});
+
+const skillFirst: BehaviorRule[] = [{ when: [{ type: "skillReady" }], do: { type: "useSkill" } }];
+
+const heroList: HeroDef[] = [
+  {
+    id: "H01", name: "Tank (placeholder)", role: "tank", baseStars: 3, damageType: "physical",
+    stats: s(420, 14, 30, 0, 20, 14, 1),
+    skill: { id: "H01-S", name: "Shield bash", effect: "damage", damageType: "physical", powerPct: 160, cooldownTicks: 60, target: "nearest" },
+    rules: skillFirst,
+  },
+  {
+    id: "H02", name: "Warrior (placeholder)", role: "warrior", baseStars: 2, damageType: "physical",
+    stats: s(300, 26, 16, 0, 10, 11, 1, 80),
+    skill: { id: "H02-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 70, cooldownTicks: 70, target: "nearest" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 2 }], do: { type: "useSkill" } }],
+  },
+  {
+    id: "H03", name: "Assassin (placeholder)", role: "assassin", baseStars: 4, damageType: "physical",
+    stats: s(220, 34, 8, 0, 8, 9, 1, 200),
+    skill: { id: "H03-S", name: "Backstab", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 60, target: "backRowFirst" },
+    rules: [...skillFirst, { when: [], do: { type: "basicAttack" }, target: "backRowFirst" }],
+  },
+  {
+    id: "H04", name: "Archer (placeholder)", role: "archer", baseStars: 1, damageType: "physical",
+    stats: s(200, 24, 6, 0, 6, 10, 3, 120),
+    skill: { id: "H04-S", name: "Aimed shot", effect: "damage", damageType: "physical", powerPct: 200, cooldownTicks: 50, target: "lowestHp" },
+    rules: skillFirst,
+  },
+  {
+    id: "H05", name: "Mage (placeholder)", role: "mage", baseStars: 2, damageType: "magic",
+    stats: s(180, 6, 5, 30, 18, 13, 3),
+    skill: { id: "H05-S", name: "Fire burst", effect: "aoeDamage", damageType: "magic", powerPct: 90, cooldownTicks: 60, target: "nearest" },
+    rules: skillFirst,
+  },
+  {
+    id: "H06", name: "Healer (placeholder)", role: "healer", baseStars: 1, damageType: "magic",
+    stats: s(190, 6, 6, 26, 16, 12, 3),
+    skill: { id: "H06-S", name: "Mend", effect: "heal", damageType: "magic", powerPct: 150, cooldownTicks: 40, target: "lowestHpAlly" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 80 }], do: { type: "useSkill" } }],
+  },
+  {
+    id: "H07", name: "Tank B (placeholder)", role: "tank", baseStars: 5, damageType: "physical",
+    stats: s(520, 16, 36, 0, 28, 14, 1),
+    skill: { id: "H07-S", name: "Rally", effect: "heal", damageType: "magic", powerPct: 100, cooldownTicks: 90, target: "self" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "selfHpBelowPct", pct: 50 }], do: { type: "useSkill" } }],
+  },
+  {
+    id: "H08", name: "Archer B (placeholder)", role: "archer", baseStars: 3, damageType: "physical",
+    stats: s(210, 22, 6, 0, 8, 8, 3, 150),
+    skill: { id: "H08-S", name: "Volley", effect: "aoeDamage", damageType: "physical", powerPct: 60, cooldownTicks: 70, target: "nearest" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 3 }], do: { type: "useSkill" } }],
+  },
+];
+
+const enemyList: UnitTemplate[] = [
+  { id: "E01", name: "Grunt (placeholder)", role: "warrior", damageType: "physical", stats: s(140, 12, 6, 0, 4, 12, 1), rules: [] },
+  { id: "E02", name: "Brute (placeholder)", role: "tank", damageType: "physical", stats: s(300, 16, 18, 0, 8, 16, 1), rules: [] },
+  { id: "E03", name: "Slinger (placeholder)", role: "archer", damageType: "physical", stats: s(110, 14, 4, 0, 4, 12, 3, 60), rules: [] },
+  {
+    id: "E04", name: "Hexer (placeholder)", role: "mage", damageType: "magic", stats: s(120, 4, 4, 18, 12, 14, 3),
+    skill: { id: "E04-S", name: "Hex", effect: "damage", damageType: "magic", powerPct: 150, cooldownTicks: 60, target: "lowestHp" },
+    rules: skillFirst,
+  },
+  {
+    id: "E05", name: "Stalker (placeholder)", role: "assassin", damageType: "physical", stats: s(130, 20, 6, 0, 6, 10, 1, 150),
+    rules: [{ when: [], do: { type: "basicAttack" }, target: "backRowFirst" }],
+  },
+  {
+    id: "E06", name: "Mender (placeholder)", role: "healer", damageType: "magic", stats: s(120, 4, 5, 16, 10, 14, 3),
+    skill: { id: "E06-S", name: "Patch", effect: "heal", damageType: "magic", powerPct: 140, cooldownTicks: 50, target: "lowestHpAlly" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 70 }], do: { type: "useSkill" } }],
+  },
+];
+
+const byId = <T extends { id: string }>(list: T[]): Record<string, T> => Object.fromEntries(list.map((x) => [x.id, x]));
+
+const e = (templateId: string, slot: number, level: number) => ({ templateId, slot, level });
+
+const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: number): FloorDef => ({
+  floor,
+  encounter: { id: `F${floor}`, mode: "normal", timeLimitTicks: 1800, waves: [{ enemies }] },
+  firstClearReward: { gold },
+});
+
+const floors: FloorDef[] = [
+  normalFloor(1, [e("E01", 0, 1), e("E01", 1, 1)], 100),
+  normalFloor(2, [e("E01", 0, 2), e("E01", 1, 2), e("E03", 3, 1)], 120),
+  normalFloor(3, [e("E02", 1, 5), e("E01", 0, 5), e("E03", 4, 5)], 140),
+  normalFloor(4, [e("E02", 1, 9), e("E05", 0, 9), e("E04", 3, 9), e("E03", 5, 9)], 160),
+  {
+    floor: 5,
+    encounter: {
+      id: "F5",
+      mode: "survival",
+      timeLimitTicks: 1200,
+      waves: [
+        { enemies: [e("E01", 0, 8), e("E01", 1, 8), e("E03", 3, 8)] },
+        { atTick: 300, enemies: [e("E02", 1, 10), e("E05", 0, 10), e("E04", 4, 10)] },
+        { atTick: 700, enemies: [e("E02", 0, 12), e("E02", 2, 12), e("E06", 3, 12), e("E03", 5, 12)] },
+      ],
+    } satisfies Encounter,
+    firstClearReward: { gold: 300 },
+  },
+];
+
+const dungeons: DungeonDef[] = [
+  {
+    id: "D01",
+    name: "Resource dungeon (placeholder)",
+    difficulties: [
+      {
+        id: "easy", dispatchSeconds: 300, reward: { gold: 60, ore: 10 },
+        encounter: { id: "D01-easy", mode: "normal", timeLimitTicks: 1800, waves: [{ enemies: [e("E01", 0, 1), e("E03", 3, 1)] }] },
+      },
+      {
+        id: "normal", dispatchSeconds: 900, reward: { gold: 150, ore: 30 },
+        encounter: { id: "D01-normal", mode: "normal", timeLimitTicks: 1800, waves: [{ enemies: [e("E02", 1, 6), e("E01", 0, 6), e("E04", 3, 6)] }] },
+      },
+      {
+        id: "hard", dispatchSeconds: 1800, reward: { gold: 320, ore: 70 },
+        encounter: {
+          id: "D01-hard", mode: "normal", timeLimitTicks: 1800,
+          waves: [{ enemies: [e("E02", 1, 14), e("E05", 0, 14), e("E04", 3, 14), e("E06", 4, 14), e("E03", 5, 14)] }],
+        },
+      },
+    ],
+  },
+];
+
+export const placeholderData: GameData = {
+  dataVersion: DATA_VERSION,
+  placeholder: true,
+  heroes: byId(heroList),
+  enemies: byId(enemyList),
+  floors,
+  dungeons,
+  starterSquad: [
+    { templateId: "H01", slot: 0, level: 1, stars: 3 },
+    { templateId: "H02", slot: 1, level: 1, stars: 2 },
+    { templateId: "H04", slot: 2, level: 1, stars: 1 },
+    { templateId: "H06", slot: 3, level: 1, stars: 1 },
+  ],
+};

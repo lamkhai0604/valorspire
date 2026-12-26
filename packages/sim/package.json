@@ -1,0 +1,8 @@
+{
+  "name": "@valorspire/sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic auto-battle simulator for Valorspire. Pure TypeScript, no I/O, runs on server and client.",
+  "exports": { ".": "./src/index.ts" }
+}
