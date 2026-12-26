@@ -1,17 +1,18 @@
-import type { HeroGain } from "../battle/progress.ts";
-import { HERO_FOR_TEMPLATE, type UnitInfo } from "../battle/setup.ts";
+import type { HeroGain } from "../battle/save.ts";
+import type { UnitInfo } from "../battle/setup.ts";
 import type { Timeline } from "../battle/timeline.ts";
 import { HEROES } from "../world/heroes.ts";
-import { el, portrait } from "./hud.ts";
+import { el, portrait } from "./dom.ts";
+import { gainList } from "./gains.ts";
 import { STRINGS } from "./strings.ts";
 
 export type Speed = 1 | 2;
 
+/** A replay can be sped up and skipped. A live battle can only be watched. */
+export type BattleHudMode = { kind: "replay"; speed: Speed; setSpeed(speed: Speed): void; skip(): void; again(): void } | { kind: "live"; label: string };
+
 export interface BattleHudActions {
-  setSpeed(speed: Speed): void;
-  skip(): void;
   leave(): void;
-  again(): void;
 }
 
 /** HTML layer over the battle: floor name, party health, speed controls and the result. */
@@ -21,11 +22,13 @@ export class BattleHud {
   private readonly speeds = new Map<Speed, HTMLButtonElement>();
   private readonly controls = el("div", "battle-controls");
   private readonly actions: BattleHudActions;
+  private readonly mode: BattleHudMode;
   private readonly artUrl: (file: string) => string;
 
-  constructor(root: HTMLElement, floor: number, units: readonly UnitInfo[], artUrl: (file: string) => string, speed: Speed, actions: BattleHudActions) {
+  constructor(root: HTMLElement, floor: number, units: readonly UnitInfo[], artUrl: (file: string) => string, mode: BattleHudMode, actions: BattleHudActions) {
     this.root = root;
     this.actions = actions;
+    this.mode = mode;
     this.artUrl = artUrl;
     const header = el("header", "masthead");
     header.append(el("h1", "masthead-title", STRINGS.floor(floor)), el("p", "masthead-place", STRINGS.floorNames[floor] ?? ""));
@@ -52,20 +55,29 @@ export class BattleHud {
       this.party.set(unit.uid, { card, fill, text, maxHp: unit.maxHp });
     }
 
+    if (mode.kind === "replay") {
+      this.controls.append(this.speedButtons(mode), this.button("control", STRINGS.skip, () => mode.skip()));
+      this.showSpeed(mode.speed);
+    } else {
+      this.controls.append(el("span", "live-label", mode.label));
+    }
+    this.controls.append(this.button("control", STRINGS.leave, () => actions.leave()));
+    root.replaceChildren(header, party, this.controls);
+  }
+
+  private speedButtons(mode: Extract<BattleHudMode, { kind: "replay" }>): HTMLElement {
     const speeds = el("div", "speed");
     speeds.setAttribute("role", "group");
     speeds.setAttribute("aria-label", STRINGS.speed);
     for (const value of [1, 2] as const) {
       const button = this.button("control", `${value}×`, () => {
-        actions.setSpeed(value);
+        mode.setSpeed(value);
         this.showSpeed(value);
       });
       this.speeds.set(value, button);
       speeds.append(button);
     }
-    this.controls.append(speeds, this.button("control", STRINGS.skip, () => actions.skip()), this.button("control", STRINGS.leave, () => actions.leave()));
-    this.showSpeed(speed);
-    root.replaceChildren(header, party, this.controls);
+    return speeds;
   }
 
   private button(className: string, text: string, press: () => void): HTMLButtonElement {
@@ -97,34 +109,11 @@ export class BattleHud {
     box.setAttribute("aria-label", title);
     const buttons = el("div", "panel-buttons");
     const base = this.button("panel-main", STRINGS.toBase, () => this.actions.leave());
-    buttons.append(base, this.button("panel-close", STRINGS.again, () => this.actions.again()));
-    box.append(el("h2", "result-title", title), el("p", "panel-text", message), this.gainList(gains), el("p", "panel-note", STRINGS.prototypeBattle), buttons);
+    buttons.append(base);
+    const { mode } = this;
+    if (mode.kind === "replay") buttons.append(this.button("panel-close", STRINGS.again, () => mode.again()));
+    box.append(el("h2", "result-title", title), el("p", "panel-text", message), gainList(gains, this.artUrl), el("p", "panel-note", STRINGS.prototypeBattle), buttons);
     this.root.append(box);
     base.focus({ preventScroll: true });
-  }
-
-  private gainList(gains: readonly HeroGain[]): HTMLElement {
-    const list = el("ul", "gains");
-    for (const { templateId, gained, before, after, needed } of gains) {
-      const art = HEROES.find((h) => h.id === HERO_FOR_TEMPLATE[templateId])!;
-      const levelled = after.level > before.level;
-      const row = el("li", levelled ? "gain is-up" : "gain");
-      const face = el("img", "gain-face");
-      face.src = this.artUrl(art.portrait);
-      face.alt = "";
-      const bar = el("span", "gain-bar");
-      const fill = el("span", "gain-fill");
-      fill.style.width = `${(after.xp / needed) * 100}%`;
-      bar.append(fill);
-      const line = el("span", "gain-line");
-      line.append(el("span", "gain-name", art.name.split(" ")[0]!), el("span", "gain-xp", STRINGS.gainedXp(gained)));
-      const detail = el("span", "gain-line gain-detail");
-      detail.append(el("span", "gain-level", levelled ? STRINGS.levelUp(before.level, after.level) : STRINGS.level(after.level)), el("span", "", `${after.xp} / ${needed}`));
-      const body = el("span", "gain-body");
-      body.append(line, bar, detail);
-      row.append(face, body);
-      list.append(row);
-    }
-    return list;
   }
 }
