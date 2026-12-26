@@ -1,4 +1,4 @@
-import type { AutoStop } from "@valorspire/game-data";
+import { nextStar, type AutoStop } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import { autoGains, secondsLeft, type Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
@@ -6,7 +6,7 @@ import { BUILDINGS, type Building } from "../world/base-map.ts";
 import type { Camera } from "../world/camera.ts";
 import { HEROES, type HeroId } from "../world/heroes.ts";
 import { el, picture, press, setText } from "./dom.ts";
-import { STARS, firstName, gainList, heroArt, xpBar, xpText } from "./gains.ts";
+import { firstName, gainList, heroArt, xpBar, xpText } from "./gains.ts";
 import { HOME_COUNTERS } from "./home-config.ts";
 import { icon } from "./icons.ts";
 import { BUILDING_TEXT, HERO_CLASS_TEXT, STRINGS } from "./strings.ts";
@@ -193,17 +193,28 @@ export class Hud {
   private openHeroes(): void {
     const list = el("ul", "roster");
     for (const [templateId, id] of Object.entries(HERO_FOR_TEMPLATE)) {
-      const { level, xp } = this.save.hero(templateId);
+      const { level, xp, stars, souls } = this.save.hero(templateId);
+      const next = nextStar(stars);
       const row = el("li", "roster-hero");
       const body = el("span", "gain-body");
       const line = el("span", "gain-line");
       line.append(el("span", "gain-name", firstName(templateId)), el("span", "gain-xp", STRINGS.level(level)));
       const detail = el("span", "gain-line gain-detail");
-      detail.append(el("span", "", `${HERO_CLASS_TEXT[id]} · ${"★".repeat(STARS)}`), el("span", "", xpText(xp, level)));
-      body.append(line, xpBar(xp, level), detail);
+      detail.append(el("span", "", `${HERO_CLASS_TEXT[id]} · ${"★".repeat(stars)}`), el("span", "", xpText(xp, level, stars)));
+      body.append(line, xpBar(xp, level), detail, el("span", "roster-souls", next ? STRINGS.souls(souls, next.souls, next.stars) : STRINGS.maxStars));
       const find = press("roster-find", STRINGS.find, () => this.actions.chooseHero(id));
       find.setAttribute("aria-label", STRINGS.findHero(firstName(templateId)));
-      row.append(picture("gain-face", this.artUrl(HEROES.find((h) => h.id === id)!.portrait)), body, find);
+      const buttons = el("span", "roster-buttons");
+      if (next && this.save.canAscend(templateId)) {
+        const ascend = press("roster-ascend", STRINGS.ascend, () => {
+          this.save.ascend(templateId);
+          this.openHeroes();
+        });
+        ascend.setAttribute("aria-label", STRINGS.ascendHero(firstName(templateId), next.stars));
+        buttons.append(ascend);
+      }
+      buttons.append(find);
+      row.append(picture("gain-face", this.artUrl(HEROES.find((h) => h.id === id)!.portrait)), body, buttons);
       list.append(row);
     }
     const state = el("p", "panel-note", this.save.autoActive ? STRINGS.squadAway : STRINGS.squadReady);
@@ -216,7 +227,7 @@ export class Hud {
     const wins = run.state.battles.filter((b) => b.outcome === "win").length;
     const body = [
       el("p", "panel-text", STRINGS.stopReason[run.state.stop satisfies AutoStop]),
-      el("p", "panel-note", STRINGS.autoTotals(run.state.battles.length, run.plan.requested, wins, run.state.battles.length - wins, STRINGS.duration(run.state.elapsedTicks / TICKS_PER_SECOND))),
+      el("p", "panel-note", STRINGS.autoTotals(run.state.battles.length, run.plan.requested, wins, run.state.battles.length - wins, STRINGS.duration(run.state.endTick! / TICKS_PER_SECOND))),
       gainList(autoGains(run), this.artUrl),
       press("panel-main", STRINGS.done, () => {
         this.save.dismissAuto();

@@ -27,7 +27,8 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 - Tap a hero, or **Find** in the Heroes panel: choose that hero. The others stroll on their own and make room when needed.
 - Drag to pan, wheel or pinch to zoom. The view follows the chosen hero until it is moved by hand.
 
-- **Adventure** or the Tower Gate: enter floor 1, or repeat it 1, 5, 10 or 20 times once cleared. The strip at the top left follows the batch, with Watch, Stop and a summary.
+- **Adventure** or the Tower Gate: enter floor 1. Once cleared, fight it again or repeat it 5, 10 or 20 times; every repeat takes its real time. The strip at the top left follows the batch, with Watch, Stop and a summary.
+- The Heroes panel shows levels, stars and Hero Souls, and raises a hero when it has enough. Floor 1 gives one Kaelen Soul.
 - The round buttons at the top right center the view and hide the interface. A tap or Escape brings it back.
 
 The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until floor 5. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.

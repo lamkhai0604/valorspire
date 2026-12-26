@@ -1,6 +1,8 @@
 import { currentAutoBattle } from "@valorspire/game-data";
+import { TICKS_PER_SECOND } from "@valorspire/sim";
 import { secondsIntoBattle, type Save } from "../battle/save.ts";
 import { stageBattle, type Battle } from "../battle/setup.ts";
+import { ENTRANCE_SECONDS } from "../battle/stage.ts";
 import { Timeline } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt } from "../scene/battle-scene.ts";
 import { BattleHud } from "../ui/battle-hud.ts";
@@ -46,8 +48,12 @@ export class AutoWatchScreen implements Screen {
     if (!run || run.state.stop !== null) return this.leave();
     if (run.state.battles.length !== this.index) this.openBattle();
     const t = secondsIntoBattle(run, now);
-    this.view!.scene.update(seconds, { phase: "fight", t });
-    this.view!.hud.update(this.view!.timeline, t);
+    const { scene, hud, timeline } = this.view!;
+    // The squad walks in while it gathers, then waits for the battle to start.
+    const walked = (t + run.plan.regroupTicks / TICKS_PER_SECOND) / ENTRANCE_SECONDS;
+    scene.update(seconds, t < 0 && walked < 1 ? { phase: "entrance", k: Math.max(0, walked) } : { phase: "fight", t: Math.max(0, t) });
+    hud.update(timeline, Math.max(0, t));
+    hud.setLive(t < 0 ? `${STRINGS.regrouping} · ${Math.ceil(-t)}` : STRINGS.liveBattle(this.index + 1, run.plan.requested));
   }
 
   resize(width: number, height: number): void {
