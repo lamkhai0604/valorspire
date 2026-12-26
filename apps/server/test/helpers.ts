@@ -20,7 +20,7 @@ export interface TestApp {
 
 export async function makeApp(opts: { authRateLimit?: number; mutableData?: boolean } = {}): Promise<TestApp> {
   const db = createDb(TEST_DATABASE_URL!);
-  await db.$executeRawUnsafe(`TRUNCATE "FloorClear", "Battle", "Hero", "Session", "Player", "Account" CASCADE`);
+  await db.$executeRawUnsafe(`TRUNCATE "AutoBatch", "FloorClear", "Battle", "Hero", "Session", "Player", "Account" CASCADE`);
   const clock = new FakeClock();
   const seeds: number[] = [];
   const data = opts.mutableData ? structuredClone(placeholderData) : placeholderData;
@@ -74,7 +74,7 @@ export interface MeView {
   resources: { gold: number; ore: number };
   tower: { highestFloor: number; nextFloor: number; floors: number };
   gachaUnlocked: boolean;
-  heroes: Array<{ id: string; templateId: string; squadSlot: number | null; status: string; secondsRemaining: number; level: number; xp: number; xpToNext: number | null; origin: string }>;
+  heroes: Array<{ id: string; templateId: string; squadSlot: number | null; status: string; secondsRemaining: number; level: number; xp: number; xpToNext: number; origin: string }>;
   dispatches: Array<{ battleId: string; secondsRemaining: number }>;
 }
 
@@ -84,7 +84,7 @@ export interface BattleView {
   readyAt: string;
   secondsRemaining: number;
   result: null | { outcome: string; reason: string; hash: string; injuredHeroIds: string[]; log: unknown[]; header: { seed: number } };
-  reward: null | { gold: number; ore: number; firstClear: boolean; gachaUnlocked: boolean; xp: number; levelUps: Array<{ heroId: string; from: number; to: number }> };
+  reward: null | { gold: number; ore: number; firstClear: boolean; gachaUnlocked: boolean; heroes: Array<{ heroId: string; xp: number; from: number; to: number }> };
 }
 
 export const body = <T = { battle: BattleView; replayed?: boolean; alreadyClaimed?: boolean }>(res: LightMyRequestResponse): T => res.json() as T;

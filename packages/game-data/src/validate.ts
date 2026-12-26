@@ -55,6 +55,7 @@ export function validateGameData(data: GameData): void {
 
   data.floors.forEach((f, i) => {
     if (f.floor !== i + 1) fail(`floors must be numbered 1..n in order (found ${f.floor} at position ${i + 1})`);
+    if (!Number.isInteger(f.xpReferenceLevel) || f.xpReferenceLevel < 1) fail(`floor ${f.floor} needs a positive xpReferenceLevel`);
     check(f.encounter, f.helper);
   });
   for (const d of data.dungeons) {

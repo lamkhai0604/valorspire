@@ -3,7 +3,9 @@ import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
 import { REQUIRED_SQUAD_SIZE } from "../rules.ts";
+import { autoView, settleAuto } from "./auto.ts";
 import { heroStatus, secondsUntil } from "./heroes.ts";
+import { lockPlayer } from "./squad.ts";
 
 export interface PlayerServiceDeps {
   db: Db;
@@ -21,8 +23,13 @@ export class PlayerService {
   async state(accountId: string) {
     const { db, clock, data } = this.deps;
     const now = clock.now();
-    const [player, heroes, pending] = await Promise.all([
-      db.player.findUniqueOrThrow({ where: { accountId } }),
+    const player = await db.$transaction(async (tx) => {
+      const locked = await lockPlayer(tx, accountId);
+      await settleAuto(tx, locked, now);
+      return locked;
+    });
+    const [auto, heroes, pending] = await Promise.all([
+      db.autoBatch.findFirst({ where: { accountId, seenAt: null }, orderBy: { startedAt: "desc" } }),
       db.hero.findMany({ where: { accountId }, orderBy: [{ squadSlot: "asc" }, { createdAt: "asc" }] }),
       db.battle.findMany({
         where: { accountId, mode: "DISPATCH", claimedAt: null },
@@ -48,7 +55,8 @@ export class PlayerService {
           origin: h.origin,
           level: h.level,
           xp: h.xp,
-          xpToNext: h.level < levelCap(h.stars) ? xpToNext(h.level) : null,
+          /** Size of the bar. At the level cap it is the size of the reserve. */
+          xpToNext: xpToNext(h.level),
           levelCap: levelCap(h.stars),
           stars: h.stars,
           rarity: def?.rarity ?? null,
@@ -60,6 +68,8 @@ export class PlayerService {
           secondsRemaining: secondsUntil(s.until, now),
         };
       }),
+      /** The running Auto Repeat, or the last one until its summary is acknowledged. */
+      auto: auto && autoView(auto, now),
       dispatches: pending.map((b) => ({
         battleId: b.id,
         dungeonId: b.dungeonId,
@@ -72,11 +82,13 @@ export class PlayerService {
 
   /** Replaces the squad. Availability is checked when a battle starts, not here. */
   async setSquad(accountId: string, slots: Array<{ slot: number; heroId: string }>) {
-    const { db } = this.deps;
+    const { db, clock } = this.deps;
     if (slots.length < 1 || slots.length > REQUIRED_SQUAD_SIZE) throw new AppError("SQUAD_INVALID", `A squad has 1-${REQUIRED_SQUAD_SIZE} heroes.`);
     if (new Set(slots.map((s) => s.slot)).size !== slots.length) throw new AppError("SQUAD_INVALID", "Each slot can hold one hero.");
     if (new Set(slots.map((s) => s.heroId)).size !== slots.length) throw new AppError("SQUAD_INVALID", "A hero can only take one slot.");
     await db.$transaction(async (tx) => {
+      const active = await settleAuto(tx, await lockPlayer(tx, accountId), clock.now());
+      if (active && !active.endedAt) throw new AppError("AUTO_ACTIVE", "Stop the Auto Repeat before changing the squad.", { autoId: active.id });
       const owned = await tx.hero.count({ where: { accountId, id: { in: slots.map((s) => s.heroId) } } });
       if (owned !== slots.length) throw new AppError("SQUAD_INVALID", "Every hero in the squad must belong to this account.");
       await tx.hero.updateMany({ where: { accountId }, data: { squadSlot: null } });

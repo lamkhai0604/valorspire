@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import {
+  advanceAuto,
+  autoTicks,
+  currentAutoBattle,
+  estimateAutoSeconds,
+  floorXp,
+  newAutoState,
+  placeholderData as d,
+  replayAutoBattle,
+  requestAutoStop,
+  sampleBattleTicks,
+  type AutoHero,
+  type AutoPlan,
+  type AutoState,
+} from "@valorspire/game-data";
+
+const LONG = 1_000_000;
+const squad = (level: number, xp = 0): AutoHero[] => d.starterSquad.map((m) => ({ id: m.templateId, slot: m.slot, stars: m.stars, level, xp }));
+const plan = (floor: number, requested: number, seed = 1): AutoPlan => {
+  const f = d.floors[floor - 1]!;
+  const battle = { dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, encounter: f.encounter, ...(f.helper ? { helper: f.helper } : {}) };
+  return { floor, requested, seed, battle, floorXp: floorXp(floor), referenceLevel: f.xpReferenceLevel, typicalTicks: 45 };
+};
+const run = (p: AutoPlan, heroes: AutoHero[]) => advanceAuto(p, newAutoState(heroes), LONG);
+
+describe("auto repeat", () => {
+  it("fights exactly the requested number and adds up battle lengths", () => {
+    const state = run(plan(1, 20), squad(1));
+    expect(state.stop).toBe("completed");
+    expect(state.battles).toHaveLength(20);
+    expect(state.elapsedTicks).toBe(state.battles.reduce((sum, b) => sum + b.ticks, 0));
+  });
+
+  it("a battle counts on its last tick and not one tick earlier", () => {
+    const p = plan(1, 5);
+    const [a, b] = run(p, squad(1)).battles;
+    const second = a!.ticks + b!.ticks;
+    const done = (tick: number) => advanceAuto(p, newAutoState(squad(1)), tick).battles.length;
+    expect([done(a!.ticks - 1), done(a!.ticks), done(second - 1), done(second)]).toEqual([0, 1, 1, 2]);
+    expect([autoTicks(0, 81_600), autoTicks(0, 81_699), autoTicks(0, 81_700)]).toEqual([816, 816, 817]);
+  });
+
+  it("gives the same result however often it is checked", () => {
+    const p = plan(4, 10, 77);
+    const away = run(p, squad(3, 190));
+    let watched: AutoState = newAutoState(squad(3, 190));
+    for (let tick = 0; watched.stop === null; tick += 7) watched = JSON.parse(JSON.stringify(advanceAuto(p, watched, tick))) as AutoState;
+    expect(watched).toEqual(away);
+  });
+
+  it("a level gained after battle 5 counts from battle 6 on", () => {
+    // 56 XP a battle on floor 2, and level 3 needs 300: 20 + 5 × 56 = 300.
+    const p = plan(2, 8);
+    const state = run(p, squad(2, 20));
+    expect(state.battles.map((b) => b.heroes[0]!.to)).toEqual([2, 2, 2, 2, 3, 3, 3, 3]);
+    expect(state.battles[5]!.heroes[0]).toMatchObject({ from: 3, xp: 50 }); // One level over the reference: 10% less.
+    const fifthEnd = state.battles.slice(0, 5).reduce((sum, b) => sum + b.ticks, 0);
+    const maxHp = (tick: number) => currentAutoBattle(p, advanceAuto(p, newAutoState(squad(2, 20)), tick)).allies[0]!.maxHp;
+    expect(maxHp(fifthEnd)).toBeGreaterThan(maxHp(fifthEnd - 1));
+  });
+
+  it("stops at a defeat in battle 13 of 20, pays all 13 and starts no more", () => {
+    // A tight time limit makes a slow fight a defeat without anyone falling first.
+    const heroes = squad(8);
+    const limit = Math.max(...sampleBattleTicks(plan(4, 20), heroes, 60)) - 1;
+    const tight = (seed: number): AutoPlan => {
+      const p = plan(4, 20, seed);
+      return { ...p, battle: { ...p.battle, encounter: { ...p.battle.encounter, timeLimitTicks: limit } } };
+    };
+    const seed = Array.from({ length: 3000 }, (_, i) => i).find((s) => {
+      const state = run(tight(s), heroes);
+      return state.stop === "defeat" && state.battles.length === 13;
+    });
+    expect(seed).toBeDefined();
+    const state = run(tight(seed!), heroes);
+    expect(state.battles.slice(0, 12).every((b) => b.outcome === "win" && b.fallen.length === 0)).toBe(true);
+    expect(state.battles[12]!.outcome).toBe("timeout");
+    expect(state.battles.map((b) => b.heroes[0]!.xp)).toEqual([...Array(12).fill(53), 20]);
+    // Before battle 13 ends, the estimate matches a batch that will not fail.
+    const almost = advanceAuto(tight(seed!), newAutoState(heroes), state.elapsedTicks - 1);
+    expect(almost).toMatchObject({ stop: null });
+    expect(estimateAutoSeconds(tight(seed!), almost, state.elapsedTicks - 1)).toBeGreaterThan(60);
+  });
+
+  it("pays the smaller share for a defeat in the first battle", () => {
+    const state = run(plan(5, 20), squad(1));
+    expect(state.stop).toBe("defeat");
+    expect(state.battles).toHaveLength(1);
+    expect(state.battles[0]!.heroes.map((h) => h.xp)).toEqual([39, 39, 39, 39]);
+  });
+
+  it("stops after a win in which someone fell", () => {
+    const state = run(plan(4, 20), squad(1));
+    expect(state.stop).toBe("casualty");
+    expect(state.battles.at(-1)!.outcome).toBe("win");
+    expect(state.battles.at(-1)!.fallen).toContain("H01");
+  });
+
+  it("stops once every hero's reserve is full, not before", () => {
+    const heroes = squad(20, 3000).map((h, i) => (i === 0 ? { ...h, xp: 2990 } : h));
+    const state = run(plan(5, 20), heroes);
+    expect(state.stop).toBe("reservesFull");
+    expect(state.battles.map((b) => b.heroes[0]!.xp)).toEqual([5, 5]);
+    expect(state.battles.map((b) => b.heroes[1]!.xp)).toEqual([0, 0]);
+  });
+
+  it("a manual stop still finishes the battle under way, whenever it is settled", () => {
+    const p = plan(1, 20);
+    const first = run(p, squad(1)).battles[0]!.ticks;
+    const asked = requestAutoStop(p, newAutoState(squad(1)), first + 5);
+    expect(asked).toMatchObject({ stop: null, stopAtTick: first + 5 });
+    const ended = advanceAuto(p, asked, LONG);
+    expect(ended.stop).toBe("manual");
+    expect(ended.battles).toHaveLength(2);
+    expect(requestAutoStop(p, ended, LONG)).toEqual(ended);
+  });
+
+  it("replays a finished battle exactly", () => {
+    const p = plan(1, 10);
+    const state = run(p, squad(1));
+    for (const i of [0, 4, 9]) expect(replayAutoBattle(p, squad(1), i, state.battles).ticks).toBe(state.battles[i]!.ticks);
+  });
+
+  it("the estimate comes from the past only", () => {
+    const p = plan(1, 10);
+    const other = { ...p, seed: 999 };
+    expect(estimateAutoSeconds(p, newAutoState(squad(1)), 20)).toBe(estimateAutoSeconds(other, newAutoState(squad(1)), 20));
+    expect(estimateAutoSeconds(p, newAutoState(squad(1)), 0)).toBe(45);
+    expect(estimateAutoSeconds(p, run(p, squad(1)), LONG)).toBe(0);
+    const samples = sampleBattleTicks(p, squad(1));
+    expect(samples).toEqual([...samples].sort((a, b) => a - b));
+  });
+});

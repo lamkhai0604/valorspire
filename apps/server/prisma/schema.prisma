@@ -19,6 +19,7 @@ model Account {
   heroes       Hero[]
   battles      Battle[]
   floorClears  FloorClear[]
+  autoBatches  AutoBatch[]
 }
 
 model Session {
@@ -61,7 +62,7 @@ model Hero {
   templateId   String
   origin       HeroOrigin
   level        Int        @default(1)
-  /// Experience towards the next level.
+  /// Experience towards the next level, or the reserve at the level cap.
   xp           Int        @default(0)
   /// 1-6, raised by ascension. Rarity, class and talent belong to the template, not to this row.
   stars        Int        @default(1)
@@ -70,6 +71,8 @@ model Hero {
   injuredUntil DateTime?
   /// Locked by a dispatch until this time.
   busyUntil    DateTime?
+  /// Set while an Auto Repeat uses this hero.
+  autoBatchId  String?    @db.Uuid
   createdAt    DateTime   @default(now())
 
   /// One playable copy per hero; later copies become Hero Souls (hero progression v0.2).
@@ -139,4 +142,23 @@ model FloorClear {
   clearedAt DateTime
 
   @@id([accountId, floor])
+}
+
+/// One Auto Repeat of a cleared tower floor. At most one per account has no `endedAt` (partial unique index in the migration).
+model AutoBatch {
+  id             String    @id @default(uuid()) @db.Uuid
+  accountId      String    @db.Uuid
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  /// PRIVATE. Floor, count, seed, every template and the squad at the start. The seed reveals the future.
+  plan           Json
+  /// Finished battles, current levels and any stop. It never holds a future result.
+  state          Json
+  startedAt      DateTime
+  endedAt        DateTime?
+  /// When the player closed the summary.
+  seenAt         DateTime?
+
+  @@unique([accountId, idempotencyKey])
+  @@index([accountId, startedAt])
 }

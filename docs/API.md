@@ -22,7 +22,7 @@ Send `Authorization: Bearer <token>` on every other route. Sessions last `SESSIO
 
 | Method and path | Result |
 | --- | --- |
-| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (null at the level cap), `stars`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
+| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (at the level cap, the size of the reserve), `stars`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
 | `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }] }`. Replaces the squad. Availability is checked when a battle starts. |
 
 ## Battles
@@ -44,7 +44,7 @@ A battle view:
   "status": "claimed", "startedAt": "…", "readyAt": "…", "claimedAt": "…", "secondsRemaining": 0,
   "result": { "outcome": "win", "reason": "allEnemiesDown", "ticks": 42, "wavesCleared": 1,
               "injuredHeroIds": [], "header": { "engineVersion": "0.2.0", "seed": 123 }, "hash": "…", "log": [ ] },
-  "reward": { "gold": 100, "ore": 0, "firstClear": true, "gachaUnlocked": false, "xp": 100, "levelUps": [] }
+  "reward": { "gold": 100, "ore": 0, "firstClear": true, "gachaUnlocked": false, "heroes": [{ "heroId": "…", "xp": 100, "from": 1, "to": 1 }] }
 }
 ```
 
@@ -52,11 +52,28 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 
 - A battle needs a full squad of four ready heroes. With no reserves (D2), an injured hero means waiting for the infirmary.
 - Fallen heroes are injured for `T0 × (1 + 0.1 × level) × max(20%, 1 − 0.08 × (infirmary level − 1))`, T0 = 120 s, rounded up, minimum 30 s. For a dispatch the injury starts when the squad comes back.
-- Tower battles give each squad hero, fallen ones included, `60 + 40 × floor` experience on a first clear, 30% of that on a repeat and 25% on a loss. The next level needs `150 × level`. Experience past the level cap is not kept. Dungeons give none yet.
+- Tower battles give each squad hero, fallen ones included, `60 + 40 × floor` experience on a first clear, 40% of that on a repeat and 15% on a loss. On repeats and losses a hero above the floor's reference level earns 10% less per extra level, never below 5% (trial values). The next level needs `150 × level`. At the level cap one level's worth is kept in reserve. Dungeons give none yet.
 - The first clear of floor 5 sets `gachaUnlocked` (D2).
 - On floor 5, if the squad falls but the helper finishes the battle and meets the goal, the battle is won (owner decision, 2026-12-25 Pacific). Fallen squad members still go to the infirmary; the helper never does.
 - All battle writes for one account run under a row lock on the player, so concurrent requests cannot double-pay or reuse a busy squad.
 - Each battle stores its complete resolved input (seed, data version, every template used, squad, helper, encounter definition), the engine's full log header and the reward fixed at start. Re-running, viewing and claiming a battle never read live game data, so a content update cannot change a stored battle or an outstanding dispatch payout.
+
+## Auto Repeat
+
+Repeats a cleared tower floor 1, 5, 10 or 20 times. Battles take their real length in combat ticks and go on while the player is away.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /tower/:floor/auto` | none | Time range per battle and each hero's experience efficiency. |
+| `POST /tower/:floor/auto` | `{ battles: 1 \| 5 \| 10 \| 20 }` | `201 { auto }`. Needs an `Idempotency-Key`. One batch at a time per account. |
+| `POST /auto/stop` | none | The battle under way still counts; then the batch ends. |
+| `POST /auto/:id/acknowledge` | none | `204`. Removes a finished batch from `/me`. |
+| `GET /auto/:id/battles/:index` | none | A finished battle in full, or the one under way up to now with `outcome: null`. |
+
+- `/me` returns `auto`: the running batch, or the last one until acknowledged.
+- A batch ends when it is complete, after a defeat, after a win in which a hero fell, when every reserve is full, or on a manual stop.
+- Results are worked out only when due, inside the account's lock, before any other operation. The stored seed is private. Estimates use finished battles or unrelated sample fights, so they say nothing about the future.
+- Squad heroes are `busy` and the squad cannot change while a batch runs. Recovery counts from the end of the battle.
 
 ## Recruitment
 
