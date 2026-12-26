@@ -54,7 +54,7 @@ export class BaseScene {
   private readonly heroLayer = new Container({ sortableChildren: true });
   private readonly glows = new Map<string, Graphics>();
   private readonly heroes: HeroView[];
-  private readonly marker = new Graphics().ellipse(0, 0, 20, 9).stroke({ width: 3, color: GOLD });
+  private readonly marker = new Graphics().ellipse(0, 0, 16, 7).stroke({ width: 2.5, color: GOLD });
   private markerLife = 0;
   private readonly petals: Array<{ view: Graphics; x: number; y: number; speed: number; phase: number }> = [];
   private time = 0;
@@ -81,7 +81,7 @@ export class BaseScene {
 
     if (!calm) {
       for (let i = 0; i < PETALS; i++) {
-        const view = new Graphics().ellipse(0, 0, 4.2, 2.4).fill({ color: 0xffc4da, alpha: 0.9 });
+        const view = new Graphics().ellipse(0, 0, 3.4, 2).fill({ color: 0xffc4da, alpha: 0.9 });
         this.petals.push({ view, x: Math.random() * MAP_SIZE.width, y: Math.random() * MAP_SIZE.height, speed: 14 + Math.random() * 16, phase: Math.random() * 7 });
         this.stage.addChild(view);
       }
@@ -92,8 +92,8 @@ export class BaseScene {
   private makeHero(state: HeroState): HeroView {
     const root = new Container();
     const shadow = new Graphics();
-    for (const [grow, alpha] of [[1, 0.14], [0.8, 0.14], [0.6, 0.16]] as const) shadow.ellipse(0, 0, 33 * grow, 13 * grow).fill({ color: 0x14203a, alpha });
-    const ring = new Graphics().ellipse(0, 0, 36, 15).stroke({ width: 2.5, color: GOLD, alpha: 0.95 });
+    for (const [grow, alpha] of [[1, 0.14], [0.8, 0.14], [0.6, 0.16]] as const) shadow.ellipse(0, 0, 24 * grow, 9.5 * grow).fill({ color: 0x14203a, alpha });
+    const ring = new Graphics().ellipse(0, 0, 27, 11).stroke({ width: 2, color: GOLD, alpha: 0.95 });
     const body = new Sprite();
     body.scale.set(state.art.scale);
     root.addChild(shadow, ring, body);
@@ -128,9 +128,9 @@ export class BaseScene {
       root.zIndex = walker.position.y;
       ring.visible = art.id === world.selected;
       // Stand-in motion until walk frames exist: a hop and sway per step, and slow breathing at rest.
-      const step = walker.travelled / 15;
+      const step = walker.travelled / 11;
       const moving = walker.walking && !this.calm;
-      body.y = moving ? -Math.abs(Math.sin(step)) * 5 : 0;
+      body.y = moving ? -Math.abs(Math.sin(step)) * 3.6 : 0;
       body.rotation = moving ? Math.sin(step) * 0.035 : 0;
       const breath = this.calm || moving ? 0 : Math.sin(this.time * 2 + art.name.length) * 0.008;
       body.scale.set(art.scale, art.scale * (1 + breath));

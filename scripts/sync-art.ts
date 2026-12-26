@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FILES: Record<string, string> = {
-  "base-day.png": "Map/MAP-01-v2.png",
+  "base-day.png": "Map/MAP-01-Expanded-Clean-Interim.png",
   "kaelen-idle8.png": "Hero/Kaelen/H01-G-atlas.png",
   "kaelen-portrait.webp": "Hero/Kaelen/H01-C_Kaelen-Veyr_Portrait_v1.webp",
   "elyra-idle8.webp": "Hero/Elyra/H02-G_Idle8.webp",

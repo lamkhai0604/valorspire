@@ -45,17 +45,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2c4a3a; fon
 .panel-close { min-height: 44px; padding: 6px 22px; border: 0; border-radius: 4px; background: var(--navy); color: var(--stone); font-weight: 700 !important; }
 .panel-close:hover { background: #26355e; }
 
-.hint { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 16px; border-radius: 4px; background: rgb(18 26 51 / 0.82); color: var(--stone); white-space: nowrap; }
+.hint { position: absolute; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 82px); left: var(--edge); margin: 0; padding: 6px 16px; border-radius: 4px; background: rgb(18 26 51 / 0.82); color: var(--stone); white-space: nowrap; }
 
 .notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; background: var(--navy); color: var(--stone); text-align: center; }
 .notice-title { margin: 0; font: 700 36px/1.1 var(--display); color: var(--gold-soft); }
 .notice-text { margin: 0; max-width: 46ch; }
 
 @media (max-width: 720px) {
-  .masthead { padding: 6px 14px 7px; }
+
+  .masthead { padding: 4px 14px 5px; }
   .masthead-title { font-size: 21px; }
+  .masthead-place { display: none; }
   .sign { font-size: 15px; padding: 2px 9px 4px; min-height: 30px; }
-  .hint { top: auto; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 124px); width: calc(100vw - 32px); white-space: normal; text-align: center; }
+  .hint { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 124px); width: calc(100vw - 32px); white-space: normal; text-align: center; }
   .party { right: var(--edge); }
   .party-hero { flex: 1; flex-direction: column; gap: 2px; padding: 5px; text-align: center; }
   .party-name { font-size: 15px; }

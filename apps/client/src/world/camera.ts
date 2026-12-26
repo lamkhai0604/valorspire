@@ -5,7 +5,7 @@ export interface Size {
   height: number;
 }
 
-export const MAX_ZOOM = 2.5;
+export const MAX_ZOOM = 3;
 
 /**
  * Camera over the map. At zoom 1 the map covers the whole view with no empty

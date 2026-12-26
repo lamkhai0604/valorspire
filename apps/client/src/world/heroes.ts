@@ -1,5 +1,4 @@
 import type { Facing } from "./facing.ts";
-import type { NodeId } from "./base-map.ts";
 import type { Point } from "./geometry.ts";
 
 export type HeroId = "kaelen" | "elyra" | "mira" | "corin";
@@ -10,15 +9,18 @@ export interface HeroArt {
   /** File names under public/art, copied by `npm run art:sync`. */
   sheet: string;
   portrait: string;
-  /** Map pixels per sheet pixel. Chosen so every hero's body is about 116 map px tall (H01-F approved scale). */
+  /** Map pixels per sheet pixel. Chosen so every body is HERO_HEIGHT tall. */
   scale: number;
   /** Ground contact between the boots in each 512 px cell. */
   pivots: Record<Facing, Point>;
-  start: NodeId;
+  /** Starting spot, from the approved four-hero composition. Moved onto the nearest path. */
+  start: Point;
   startFacing: Facing;
 }
 
 export const CELL = 512;
+/** Hair to boots in map pixels, measured from the approved expanded plaza. */
+export const HERO_HEIGHT = 85;
 
 const p = (x: number, y: number): Point => ({ x, y });
 const KAELEN = p(256, 440);
@@ -34,19 +36,19 @@ export const HEROES: readonly HeroArt[] = [
     name: "Kaelen Veyr",
     sheet: "kaelen-idle8.png",
     portrait: "kaelen-portrait.webp",
-    scale: 0.2944,
+    scale: 0.2157,
     pivots: { N: KAELEN, NE: KAELEN, E: KAELEN, SE: KAELEN, S: KAELEN, SW: KAELEN, W: KAELEN, NW: KAELEN },
-    start: "plaza",
-    startFacing: "S",
+    start: p(540, 540),
+    startFacing: "SE",
   },
   {
     id: "elyra",
     name: "Elyra Sylven",
     sheet: "elyra-idle8.webp",
     portrait: "elyra-portrait.webp",
-    scale: 0.2725,
+    scale: 0.1997,
     pivots: { N: p(260, 470), NE: p(260, 459), E: p(265, 468), SE: p(263, 457), S: p(258, 470), SW: p(253, 463), W: p(243, 473), NW: p(257, 466) },
-    start: "tower_foot",
+    start: p(645, 392),
     startFacing: "SE",
   },
   {
@@ -54,9 +56,9 @@ export const HEROES: readonly HeroArt[] = [
     name: "Mira Venn",
     sheet: "mira-idle8.webp",
     portrait: "mira-portrait.webp",
-    scale: 0.275,
+    scale: 0.2015,
     pivots: { N: p(253, 472), NE: p(252, 464), E: p(262, 470), SE: p(260, 466), S: p(258, 474), SW: p(256, 468), W: p(250, 474), NW: p(255, 466) },
-    start: "infirmary_foot",
+    start: p(1035, 473),
     startFacing: "SE",
   },
   {
@@ -64,9 +66,9 @@ export const HEROES: readonly HeroArt[] = [
     name: "Corin Vale",
     sheet: "corin-idle8.webp",
     portrait: "corin-portrait.webp",
-    scale: 0.2725,
+    scale: 0.1997,
     pivots: { N: p(260, 470), NE: p(260, 459), E: p(265, 470), SE: p(263, 457), S: p(258, 470), SW: p(253, 463), W: p(243, 474), NW: p(257, 467) },
-    start: "inn_front",
+    start: p(898, 636),
     startFacing: "SE",
   },
 ];

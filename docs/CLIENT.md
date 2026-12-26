@@ -37,12 +37,13 @@ Building signs and the party bar are HTML buttons, so they work with a keyboard.
 | `src/scene` | PixiJS drawing and pointer input. |
 | `src/ui` | HTML layer and all player-facing text (`strings.ts`, Vietnamese). |
 
-Coordinates are pixels of MAP-01 v2 (1672 x 941). Heroes are drawn so their bodies are about 116 map pixels tall, the approved scale reference.
+Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 map pixels tall, measured from the approved four-hero composition, and start where that picture places them.
 
 ## Provisional
 
 - Building outlines and paths were traced by hand from the flat map.
-- The path to the east expansion is closed. It runs behind the Great Hall, which needs its own layer before a hero can walk there.
+- The approved expanded map has the four heroes painted into it. The client uses an interim copy with them painted out; a clean export should replace it.
+- The paths behind the infirmary and the Great Hall stop short. Those buildings need their own layers before a hero can walk behind them.
 - There are no walk frames yet. A small hop and sway stand in for them.
 - Foot pivots for Elyra, Mira and Corin were measured by hand.
 - Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.

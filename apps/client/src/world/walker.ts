@@ -2,7 +2,7 @@ import { distance, lerp, type Point } from "./geometry.ts";
 import { facingFor, type Facing } from "./facing.ts";
 
 /** Screen pixels per second for a sideways walk. */
-export const WALK_SPEED = 95;
+export const WALK_SPEED = 80;
 /** The camera looks down at 40-45 degrees, so the same step covers fewer pixels up and down the screen. */
 export const VERTICAL_FORESHORTENING = 0.7;
 

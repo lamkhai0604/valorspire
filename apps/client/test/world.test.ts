@@ -40,12 +40,12 @@ describe("base layout", () => {
 
 describe("paths", () => {
   it("snaps a click on the grass to the nearest path", () => {
-    const { point } = snapToPath(graph, { x: 1040, y: 900 });
+    const { point } = snapToPath(graph, { x: 1000, y: 900 });
     expect(point).toEqual(NODES.south_stairs);
   });
 
   it("walks straight along one edge without a detour through its ends", () => {
-    const at = (t: number): Point => ({ x: 795 + 50 * t, y: 540 - 205 * t });
+    const at = (t: number): Point => ({ x: 810 + 22 * t, y: 490 - 172 * t });
     const path = findPath(graph, at(0.25), at(0.75));
     expect(path).toHaveLength(1);
     expect(distance(path[0]!, at(0.75))).toBeLessThan(0.01);
@@ -111,7 +111,7 @@ describe("base world", () => {
     const kaelen = world.heroes[0]!.walker.position;
     const onHero = world.pick({ x: kaelen.x, y: kaelen.y - 50 });
     expect(onHero.type === "hero" && onHero.hero.art.id).toBe("kaelen");
-    const onHall = world.pick({ x: 1140, y: 395 });
+    const onHall = world.pick({ x: 1270, y: 380 });
     expect(onHall.type === "building" && onHall.building.id).toBe("great_hall");
     expect(world.pick({ x: 1000, y: 640 }).type).toBe("ground");
   });

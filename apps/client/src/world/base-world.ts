@@ -2,15 +2,15 @@ import { BUILDINGS, EDGES, NODES, type Building, type NodeId } from "./base-map.
 import type { Facing } from "./facing.ts";
 import { insidePolygon, type Point } from "./geometry.ts";
 import { HEROES, type HeroArt, type HeroId } from "./heroes.ts";
-import { findPath, trimPath, type WalkGraph } from "./walk-graph.ts";
+import { findPath, snapToPath, trimPath, type WalkGraph } from "./walk-graph.ts";
 import { Walker } from "./walker.ts";
 
 const GRAPH: WalkGraph = { nodes: NODES, edges: EDGES };
 /** Room a standing hero needs. Taller than wide, because a hero right below another one would cover it. */
-export const PERSONAL_SPACE = { across: 70, down: 105 } as const;
+export const PERSONAL_SPACE = { across: 55, down: 78 } as const;
 const tooClose = (a: Point, b: Point): boolean => Math.hypot((a.x - b.x) / PERSONAL_SPACE.across, (a.y - b.y) / PERSONAL_SPACE.down) < 1;
 /** A hero's clickable body around the feet, in map pixels. */
-const HERO_BODY = { halfWidth: 32, height: 112, below: 8 };
+const HERO_BODY = { halfWidth: 25, height: 84, below: 7 };
 
 export interface HeroState {
   art: HeroArt;
@@ -34,7 +34,7 @@ export class BaseWorld {
   constructor(opts: { random?: () => number; strolling?: boolean } = {}) {
     this.random = opts.random ?? Math.random;
     this.strolling = opts.strolling ?? true;
-    this.heroes = HEROES.map((art, i) => ({ art, walker: new Walker(NODES[art.start], art.startFacing), restLeft: 3 + i * 2 }));
+    this.heroes = HEROES.map((art, i) => ({ art, walker: new Walker(snapToPath(GRAPH, art.start).point, art.startFacing), restLeft: 3 + i * 2 }));
   }
 
   get selectedHero(): HeroState {

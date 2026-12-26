@@ -1,7 +1,6 @@
 /**
- * MAP-01 v2 layout in map pixels (1672 x 941), from the art integration review
- * (ai-workspace: Art/Concepts/Map/MAP-01-v2-interaction.json).
- * PROVISIONAL: traced by hand from a flat image.
+ * MAP-01 expanded layout in map pixels (1672 x 941), approved by the owner on
+ * 2026-12-25. PROVISIONAL: traced by hand from a flat image.
  */
 import type { Facing } from "./facing.ts";
 import type { Point } from "./geometry.ts";
@@ -28,64 +27,79 @@ export const BUILDINGS: readonly Building[] = [
   {
     id: "great_hall",
     outline: poly(
-      [995, 335], [1037, 275], [1065, 262], [1105, 235], [1138, 200], [1235, 182], [1305, 285], [1335, 278], [1360, 285], [1415, 355],
-      [1420, 440], [1320, 500], [1290, 520], [1175, 555], [1015, 515], [1015, 490], [1060, 460], [1030, 440], [1000, 440],
+      [1142, 310], [1172, 270], [1197, 245], [1229, 228], [1254, 202], [1342, 182], [1400, 265], [1435, 265], [1478, 290], [1505, 325], [1510, 415], [1400, 470], [1300, 492], [1145, 455], [1150, 430],
     ),
-    sign: { x: 1190, y: 190 },
+    sign: { x: 1262, y: 196 },
     stand: "hall_foot",
     face: "NE",
   },
   {
     id: "inn",
     outline: poly(
-      [160, 455], [215, 415], [230, 375], [250, 378], [290, 400], [350, 380], [400, 440], [465, 490], [475, 560], [435, 575], [395, 600],
-      [340, 595], [200, 595], [180, 545], [180, 480],
+      [118, 435], [165, 405], [170, 375], [190, 372], [192, 395], [275, 370], [322, 420], [372, 460], [388, 510], [340, 550], [300, 560], [240, 552], [140, 545], [132, 465],
     ),
-    sign: { x: 300, y: 372 },
+    sign: { x: 235, y: 366 },
     stand: "inn_front",
     face: "NW",
   },
   {
     id: "infirmary",
-    outline: poly([392, 270], [425, 250], [445, 215], [500, 205], [570, 230], [600, 265], [602, 345], [520, 385], [490, 385], [400, 350]),
-    sign: { x: 505, y: 202 },
+    outline: poly(
+      [340, 245], [370, 222], [385, 195], [420, 175], [500, 195], [530, 232], [530, 300], [470, 330], [430, 335], [340, 305],
+    ),
+    sign: { x: 440, y: 172 },
     stand: "infirmary_foot",
     face: "NW",
   },
   {
     id: "training_hall",
-    outline: poly([515, 680], [695, 597], [740, 600], [835, 680], [872, 710], [870, 755], [715, 815], [565, 755]),
-    sign: { x: 640, y: 640 },
+    outline: poly(
+      [430, 675], [650, 583], [690, 595], [820, 688], [820, 720], [735, 755], [645, 808], [490, 750], [440, 725],
+    ),
+    sign: { x: 545, y: 606 },
     stand: "training_side",
-    face: "SW",
+    face: "W",
   },
   {
     id: "tower_gate",
-    outline: poly([765, 150], [848, 112], [930, 150], [930, 235], [912, 312], [757, 312], [757, 245]),
-    sign: { x: 848, y: 112 },
+    outline: poly(
+      [762, 130], [845, 92], [925, 130], [918, 290], [748, 290], [748, 215],
+    ),
+    sign: { x: 845, y: 92 },
     stand: "tower_foot",
     face: "N",
   },
 ];
 
 /**
- * Walk network. The path to the east expansion is left out on purpose: it runs
- * behind the Great Hall, which the flat map cannot draw in front of a hero.
+ * Walk network. Two paths stop short on purpose: the one behind the infirmary
+ * and the one behind the Great Hall. The flat map cannot draw a building in
+ * front of a hero.
  */
 export const NODES = {
-  plaza: { x: 795, y: 540 },
-  tower_foot: { x: 845, y: 335 },
-  hall_foot: { x: 1060, y: 548 },
-  inn_front: { x: 500, y: 580 },
-  infirmary_foot: { x: 612, y: 380 },
-  training_side: { x: 805, y: 618 },
-  bridge: { x: 265, y: 700 },
-  bridge_in: { x: 345, y: 645 },
-  south_path: { x: 945, y: 705 },
-  south_stairs: { x: 1040, y: 825 },
-  west_mid: { x: 455, y: 428 },
-  west_bend: { x: 335, y: 335 },
-  west_arch: { x: 325, y: 280 },
+  plaza: { x: 810, y: 490 },
+  tower_foot: { x: 832, y: 318 },
+  hall_foot: { x: 1180, y: 488 },
+  hall_corner: { x: 1290, y: 512 },
+  bell: { x: 1420, y: 545 },
+  inn_front: { x: 425, y: 550 },
+  bridge_in: { x: 268, y: 640 },
+  bridge: { x: 185, y: 700 },
+  infirmary_foot: { x: 555, y: 328 },
+  training_side: { x: 870, y: 652 },
+  south_path: { x: 935, y: 740 },
+  south_stairs: { x: 965, y: 822 },
+  west_fork: { x: 560, y: 420 },
+  west_low: { x: 430, y: 378 },
+  west_mid: { x: 310, y: 325 },
+  west_bend: { x: 257, y: 278 },
+  west_arch: { x: 268, y: 242 },
+  north_fork: { x: 735, y: 335 },
+  north_mid: { x: 660, y: 276 },
+  north_walk: { x: 565, y: 229 },
+  east_fork: { x: 935, y: 335 },
+  east_mid: { x: 1010, y: 283 },
+  east_walk: { x: 1120, y: 244 },
 } as const satisfies Record<string, Point>;
 
 export type NodeId = keyof typeof NODES;
@@ -93,6 +107,8 @@ export type NodeId = keyof typeof NODES;
 export const EDGES: ReadonlyArray<readonly [NodeId, NodeId]> = [
   ["plaza", "tower_foot"],
   ["plaza", "hall_foot"],
+  ["hall_foot", "hall_corner"],
+  ["hall_corner", "bell"],
   ["plaza", "inn_front"],
   ["inn_front", "bridge_in"],
   ["bridge_in", "bridge"],
@@ -100,7 +116,16 @@ export const EDGES: ReadonlyArray<readonly [NodeId, NodeId]> = [
   ["plaza", "training_side"],
   ["training_side", "south_path"],
   ["south_path", "south_stairs"],
-  ["plaza", "west_mid"],
+  ["plaza", "west_fork"],
+  ["west_fork", "west_low"],
+  ["west_low", "west_mid"],
   ["west_mid", "west_bend"],
   ["west_bend", "west_arch"],
+  ["plaza", "north_fork"],
+  ["north_fork", "north_mid"],
+  ["north_mid", "north_walk"],
+  ["tower_foot", "east_fork"],
+  ["plaza", "east_fork"],
+  ["east_fork", "east_mid"],
+  ["east_mid", "east_walk"],
 ];
