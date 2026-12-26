@@ -129,7 +129,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return reply.status(r.replayed ? 200 : 201).send(r);
   });
 
-  app.post("/auto/stop", authed, async (req) => autos.stop(req.accountId));
+  app.post("/auto/:id/stop", authed, async (req) => autos.stop(req.accountId, AutoParams.parse(req.params).id));
 
   app.post("/auto/:id/acknowledge", authed, async (req, reply) => {
     await autos.acknowledge(req.accountId, AutoParams.parse(req.params).id);

@@ -65,6 +65,21 @@ describe("prototype save", () => {
     expect(save.auto).toBeNull();
   });
 
+  it("does not start a batch that could give nobody XP, but does for a single point", () => {
+    const at = (kaelen: number, rest: number) =>
+      new Save(null, { cleared: [1], heroes: { H01: { level: 20, xp: kaelen }, H02: { level: 20, xp: rest }, H03: { level: 20, xp: rest }, H04: { level: 20, xp: rest } } });
+    const full = at(3000, 3000);
+    full.startAuto(1, 5, 1, 0);
+    expect(full.reservesFull).toBe(true);
+    expect(full.auto).toBeNull();
+    const point = at(2999, 3000);
+    point.startAuto(1, 5, 1, 0);
+    point.tickAuto(HOUR);
+    expect(point.auto?.state).toMatchObject({ stop: "reservesFull" });
+    expect(autoGains(point.auto!).map((g) => g.gained)).toEqual([1, 0, 0, 0]);
+    expect(at(3000, 0).reservesFull).toBe(false);
+  });
+
   it("starts over when stored data is broken, old or refused", () => {
     const store = memory();
     for (const bad of ["{", JSON.stringify({ version: "old", gold: 999 })]) {

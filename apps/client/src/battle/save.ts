@@ -1,4 +1,5 @@
 import {
+  AUTO_RULES,
   advanceAuto,
   autoTicks,
   estimateAutoSeconds,
@@ -7,6 +8,7 @@ import {
   newAutoState,
   placeholderData,
   requestAutoStop,
+  reserveFull,
   sampleBattleTicks,
   towerXp,
   type AutoHero,
@@ -14,7 +16,7 @@ import {
   type AutoState,
   type HeroXp,
 } from "@valorspire/game-data";
-import { ENGINE_VERSION, TICKS_PER_SECOND, type BattleResult } from "@valorspire/sim";
+import { TICKS_PER_SECOND, type BattleResult } from "@valorspire/sim";
 
 export interface HeroGain {
   templateId: string;
@@ -45,7 +47,7 @@ interface SaveData {
 }
 
 const KEY = "valorspire.prototype";
-const VERSION = `${placeholderData.dataVersion}/${ENGINE_VERSION}`;
+const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
 const SQUAD = placeholderData.starterSquad;
 
 const fresh = (): SaveData => ({
@@ -65,9 +67,9 @@ export class Save {
   private data: SaveData;
   private readonly store: Store | null;
 
-  constructor(store: Store | null) {
+  constructor(store: Store | null, start: Partial<Pick<SaveData, "heroes" | "cleared">> = {}) {
     this.store = store;
-    this.data = this.read() ?? fresh();
+    this.data = this.read() ?? { ...fresh(), ...start };
   }
 
   private read(): SaveData | null {
@@ -101,6 +103,11 @@ export class Save {
 
   get autoActive(): boolean {
     return this.data.auto !== null && this.data.auto.state.stop === null;
+  }
+
+  /** Nobody could gain anything, so a batch would only waste time. The server refuses it too. */
+  get reservesFull(): boolean {
+    return SQUAD.every((m) => reserveFull(this.hero(m.templateId), m.stars));
   }
 
   isCleared(floor: number): boolean {
@@ -142,11 +149,11 @@ export class Save {
     const battle = { dataVersion, heroes, enemies, encounter: floor.encounter, ...(floor.helper ? { helper: floor.helper } : {}) };
     const squad = SQUAD.map((m): AutoHero => ({ id: m.templateId, slot: m.slot, stars: m.stars, ...this.hero(m.templateId) }));
     const samples = sampleBattleTicks({ battle }, squad);
-    return { squad, samples, plan: { floor: floorNumber, requested, seed, battle, floorXp: floorXp(floorNumber), referenceLevel: floor.xpReferenceLevel, typicalTicks: samples[samples.length >> 1]! } };
+    return { squad, samples, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floorXp(floorNumber), referenceLevel: floor.xpReferenceLevel, typicalTicks: samples[samples.length >> 1]! } };
   }
 
   startAuto(floor: number, requested: number, seed: number, now: number): void {
-    if (this.autoActive || !this.isCleared(floor)) return;
+    if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
     this.data.auto = { plan, squad, state: newAutoState(squad), startedAt: now };
     this.write();

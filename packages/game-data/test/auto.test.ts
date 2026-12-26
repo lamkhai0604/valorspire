@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AUTO_RULES,
   advanceAuto,
   autoTicks,
   currentAutoBattle,
@@ -20,7 +21,7 @@ const squad = (level: number, xp = 0): AutoHero[] => d.starterSquad.map((m) => (
 const plan = (floor: number, requested: number, seed = 1): AutoPlan => {
   const f = d.floors[floor - 1]!;
   const battle = { dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, encounter: f.encounter, ...(f.helper ? { helper: f.helper } : {}) };
-  return { floor, requested, seed, battle, floorXp: floorXp(floor), referenceLevel: f.xpReferenceLevel, typicalTicks: 45 };
+  return { rules: AUTO_RULES, floor, requested, seed, battle, floorXp: floorXp(floor), referenceLevel: f.xpReferenceLevel, typicalTicks: 45 };
 };
 const run = (p: AutoPlan, heroes: AutoHero[]) => advanceAuto(p, newAutoState(heroes), LONG);
 
@@ -114,6 +115,25 @@ describe("auto repeat", () => {
     expect(ended.stop).toBe("manual");
     expect(ended.battles).toHaveLength(2);
     expect(requestAutoStop(p, ended, LONG)).toEqual(ended);
+  });
+
+  it.each([[-1, 1], [0, 1], [1, 2]])("a stop %i ticks from the end of battle 1 counts %i battles, polled before or not", (offset, expected) => {
+    const p = plan(1, 20);
+    const end = run(p, squad(1)).battles[0]!.ticks;
+    for (const polled of [false, true]) {
+      const before = polled ? advanceAuto(p, newAutoState(squad(1)), end + offset) : newAutoState(squad(1));
+      const ended = advanceAuto(p, requestAutoStop(p, before, end + offset), LONG);
+      expect(ended).toMatchObject({ stop: "manual" });
+      expect(ended.battles).toHaveLength(expected);
+    }
+  });
+
+  it("ends a batch from older rules without paying for more", () => {
+    const p = plan(1, 5);
+    const two = run(p, squad(1)).battles.slice(0, 2).reduce((sum, b) => sum + b.ticks, 0);
+    const state = advanceAuto(p, newAutoState(squad(1)), two);
+    const ended = advanceAuto({ ...p, rules: "0.1.0/1" }, state, LONG);
+    expect(ended).toEqual({ ...state, stop: "updated" });
   });
 
   it("replays a finished battle exactly", () => {

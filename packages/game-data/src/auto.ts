@@ -5,8 +5,14 @@
  * battle N depends only on the plan and N, never on when or how often it is
  * asked for, so watching, being away and reconnecting all give the same result.
  */
-import { TICKS_PER_SECOND, cyrb53, runBattle, type BattleInput, type BattleResult, type Outcome } from "@valorspire/sim";
+import { ENGINE_VERSION, TICKS_PER_SECOND, cyrb53, runBattle, type BattleInput, type BattleResult, type Outcome } from "@valorspire/sim";
 import { gainXp, reserveFull, towerXp, type HeroXp } from "./xp.ts";
+
+/**
+ * The code a running batch depends on. Raise the last part when experience or
+ * stop rules change, so an old batch is never continued under new rules.
+ */
+export const AUTO_RULES = `${ENGINE_VERSION}/2`;
 
 export const AUTO_BATCH_SIZES = [1, 5, 10, 20] as const;
 
@@ -19,6 +25,8 @@ export interface AutoHero extends HeroXp {
 
 /** Everything fixed when the batch starts. It never reads live game data again. */
 export interface AutoPlan {
+  /** AUTO_RULES when the batch started. */
+  rules: string;
   floor: number;
   requested: number;
   seed: number;
@@ -29,7 +37,7 @@ export interface AutoPlan {
   typicalTicks: number;
 }
 
-export type AutoStop = "completed" | "defeat" | "casualty" | "reservesFull" | "manual";
+export type AutoStop = "completed" | "defeat" | "casualty" | "reservesFull" | "manual" | "updated";
 
 export interface AutoBattle {
   outcome: Outcome;
@@ -96,8 +104,13 @@ function finishBattle(plan: AutoPlan, state: AutoState, result: BattleResult): A
   return { ...state, heroes, battles, elapsedTicks, stop };
 }
 
-/** Settles every battle that has ended by `nowTick`, in order. */
+/**
+ * Settles every battle that has ended by `nowTick`, in order. A batch started
+ * under other rules ends after its last paid battle, because its next one can
+ * no longer be worked out as promised.
+ */
 export function advanceAuto(plan: AutoPlan, state: AutoState, nowTick: number): AutoState {
+  if (state.stop === null && plan.rules !== AUTO_RULES) return { ...state, stop: "updated" };
   let next = state;
   while (next.stop === null) {
     // A battle takes at least one tick, so this skips needless work on frequent polls.
@@ -109,9 +122,11 @@ export function advanceAuto(plan: AutoPlan, state: AutoState, nowTick: number): 
   return next;
 }
 
+/** A stop on the exact tick a battle ends starts no other. A battle already under way still counts. */
 export function requestAutoStop(plan: AutoPlan, state: AutoState, nowTick: number): AutoState {
   const settled = advanceAuto(plan, state, nowTick);
   if (settled.stop !== null || settled.stopAtTick !== null) return settled;
+  if (settled.elapsedTicks >= nowTick) return { ...settled, stopAtTick: nowTick, stop: "manual" };
   return { ...settled, stopAtTick: nowTick };
 }
 
