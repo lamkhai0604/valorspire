@@ -1,4 +1,4 @@
-import type { GameData } from "@valorspire/game-data";
+import { canAscend, type GameData } from "@valorspire/game-data";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
@@ -46,6 +46,10 @@ export class PlayerService {
           origin: h.origin,
           level: h.level,
           stars: h.stars,
+          originStars: h.originStars,
+          heroClass: h.heroClass,
+          talentId: h.talentId,
+          canAscend: canAscend(h.stars, h.level),
           squadSlot: h.squadSlot,
           status: s.status,
           secondsRemaining: secondsUntil(s.until, now),

@@ -22,7 +22,7 @@ Send `Authorization: Bearer <token>` on every other route. Sessions last `SESSIO
 
 | Method and path | Result |
 | --- | --- |
-| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`) and `secondsRemaining`, and pending dispatches. |
+| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, current `stars`, fixed `originStars`, `heroClass` (null until chosen for summoned heroes), `talentId` and `canAscend` (level gate only), and pending dispatches. |
 | `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }] }`. Replaces the squad. Availability is checked when a battle starts. |
 
 ## Battles
@@ -53,6 +53,7 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 - A battle needs a full squad of four ready heroes. With no reserves (D2), an injured hero means waiting for the infirmary.
 - Fallen heroes are injured for `T0 × (1 + 0.1 × level) × max(20%, 1 − 0.08 × (infirmary level − 1))`, T0 = 120 s, rounded up, minimum 30 s. For a dispatch the injury starts when the squad comes back.
 - The first clear of floor 5 sets `gachaUnlocked` (D2).
+- On floor 5, if the squad falls but the helper finishes the battle and meets the goal, the battle is won (owner decision, 2026-12-25 Pacific). Fallen squad members still go to the infirmary; the helper never does.
 - All battle writes for one account run under a row lock on the player, so concurrent requests cannot double-pay or reuse a busy squad.
 
 ## Recruitment

@@ -21,6 +21,14 @@ describe.skipIf(!TEST_DATABASE_URL)("accounts and sessions", () => {
       [2, "H04", "ready", "STARTER"],
       [3, "H06", "ready", "STARTER"],
     ]);
+    // Hero design v0.1: original stars fixed, classes for the starter four, no ascension at level 1.
+    const full = (await client(t.app, token).call("GET", "/me")).json().heroes as Array<Record<string, unknown>>;
+    expect(full.map((h) => [h["heroClass"], h["stars"], h["originStars"], h["canAscend"]])).toEqual([
+      ["tanker", 3, 3, false],
+      ["warrior", 2, 2, false],
+      ["archer", 1, 1, false],
+      ["healer", 1, 1, false],
+    ]);
   });
 
   it("emails are unique regardless of case", async () => {
