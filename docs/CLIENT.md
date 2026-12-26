@@ -44,7 +44,7 @@ Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 
 - Building outlines and paths were traced by hand from the flat map.
 - The approved expanded map has the four heroes painted into it. The client uses an interim copy with them painted out; a clean export should replace it.
 - The paths behind the infirmary and the Great Hall stop short. Those buildings need their own layers before a hero can walk behind them.
-- The walk cycles are interim. A script in `ai-workspace` (`Art/Tools/build_walk_sheets.py`) cuts the legs out of the approved idle sheets and swings them. Drawn frames can replace them in the same layout: 8 rows (facings) by 8 frames, 256 px cells.
+- The walk cycles are interim. A script in `ai-workspace` (`Art/Tools/build_walk_sheets.py`) cuts the legs out of the approved idle sheets and swings them. Drawn frames can replace them in the same layout: 8 rows (facings) by 16 frames, 256 px cells.
 - Foot pivots for Elyra, Mira and Corin were measured by hand.
 - Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.
 - Hero names are not linked to the combat placeholders in `packages/game-data`.

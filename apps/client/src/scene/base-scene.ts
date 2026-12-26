@@ -2,12 +2,14 @@ import { Application, BlurFilter, Container, Graphics, ImageSource, Rectangle, S
 import { BUILDINGS, MAP_SIZE, type Building } from "../world/base-map.ts";
 import type { BaseWorld, HeroState } from "../world/base-world.ts";
 import type { Camera } from "../world/camera.ts";
-import { FACINGS, type Facing } from "../world/facing.ts";
+import { FACINGS, turnTowards, type Facing } from "../world/facing.ts";
 import type { Point } from "../world/geometry.ts";
 import { CELL, HEROES, WALK_CELL, WALK_FRAMES, walkFrame, type HeroId } from "../world/heroes.ts";
 
 const PETALS = 16;
 const GOLD = 0xffd982;
+/** Seconds a hero shows each facing while turning, so a turn sweeps round instead of jumping. */
+const TURN_STEP = 0.06;
 
 export interface BaseArt {
   map: Texture;
@@ -54,6 +56,9 @@ interface HeroView {
   state: HeroState;
   root: Container;
   body: Sprite;
+  /** Facing on screen, which follows the walker's facing notch by notch. */
+  shown: Facing;
+  turnWait: number;
   ring: Graphics;
 }
 
@@ -107,7 +112,7 @@ export class BaseScene {
     body.scale.set(state.art.scale);
     root.addChild(shadow, ring, body);
     this.heroLayer.addChild(root);
-    return { state, root, body, ring };
+    return { state, root, body, ring, shown: state.walker.facing, turnWait: 0 };
   }
 
   /** Shows where the chosen hero is heading. */
@@ -128,11 +133,17 @@ export class BaseScene {
     this.marker.alpha = this.markerLife;
     this.marker.scale.set(1.5 - this.markerLife * 0.5);
 
-    for (const { state, root, body, ring } of this.heroes) {
+    for (const view of this.heroes) {
+      const { state, root, body, ring } = view;
       const { walker, art } = state;
-      const pivot = art.pivots[walker.facing];
+      view.turnWait -= seconds;
+      if (view.shown !== walker.facing && view.turnWait <= 0) {
+        view.shown = this.calm ? walker.facing : turnTowards(view.shown, walker.facing);
+        view.turnWait = TURN_STEP;
+      }
+      const pivot = art.pivots[view.shown];
       const moving = walker.walking;
-      body.texture = moving ? this.art.walks[art.id][walker.facing][walkFrame(walker.travelled)]! : this.art.sheets[art.id][walker.facing];
+      body.texture = moving ? this.art.walks[art.id][view.shown][walkFrame(walker.travelled)]! : this.art.sheets[art.id][view.shown];
       body.anchor.set(pivot.x / CELL, pivot.y / CELL);
       root.position.set(walker.position.x, walker.position.y);
       root.zIndex = walker.position.y;
