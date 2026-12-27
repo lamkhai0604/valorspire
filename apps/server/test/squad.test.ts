@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { replayStoredBattle } from "../src/services/battles.ts";
 import { TEST_DATABASE_URL, body, client, makeApp, register, type TestApp } from "./helpers.ts";
 
 describe.skipIf(!TEST_DATABASE_URL)("squad", () => {
@@ -35,6 +36,20 @@ describe.skipIf(!TEST_DATABASE_URL)("squad", () => {
       expect((await c.call("PUT", "/squad", { slots })).statusCode).toBe(400);
     }
     expect((await c.me()).heroes.map((h) => h.squadSlot)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("keeps a formation, fights in it, and leaves it alone when none is sent", async () => {
+    const me = async () => (await c.call("GET", "/me")).json() as { formation: string };
+    expect((await me()).formation).toBe("2-2");
+    const slots = (await c.me()).heroes.map((h) => ({ slot: h.squadSlot!, heroId: h.id }));
+    expect((await c.call("PUT", "/squad", { slots, formation: "1-3" })).json().formation).toBe("1-3");
+    expect((await c.call("PUT", "/squad", { slots, formation: "4-0" })).statusCode).toBe(400);
+    expect((await c.call("PUT", "/squad", { slots })).json().formation).toBe("1-3");
+    const { battle } = body(await c.tower(1));
+    const row = await t.db.battle.findUniqueOrThrow({ where: { id: battle.id } });
+    expect(row.input).toMatchObject({ formation: "1-3" });
+    expect(row.header).toMatchObject({ formation: "1-3" });
+    expect(replayStoredBattle(row).hash).toBe(row.hash);
   });
 
   it("a battle needs a full squad", async () => {

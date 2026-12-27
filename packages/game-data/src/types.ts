@@ -1,17 +1,29 @@
-import type { Encounter, HelperSpec, SquadMember, UnitTemplate } from "@valorspire/sim";
+import type { Encounter, HelperSpec, Rarity, SquadMember, UnitTemplate } from "@valorspire/sim";
 
 export interface HeroDef extends UnitTemplate {
-  /** Base rarity when pulled. Final rates and pool are an open design decision. */
-  baseStars: number;
+  /** Fixed for every copy of this hero (hero progression v0.2 §1). Every hero starts at 1 star. */
+  rarity: Rarity;
+}
+
+export interface FirstClearReward {
+  gold: number;
+  /** Hero Souls by hero id. */
+  souls: Record<string, number>;
+  /** A story hero who joins the player for good, at 1 star. */
+  joins?: { templateId: string; level: number };
 }
 
 export interface FloorDef {
   floor: number;
   encounter: Encounter;
-  /** Owner decision D2: floor 5 adds one helping hero outside the four slots. Which hero, and when it joins, is PROVISIONAL. */
+  /** Story guest who fights beside the squad until the floor is first cleared (owner decision, 2026-12-26: Rhea on floor 5). When she arrives is PROVISIONAL. */
   helper?: HelperSpec;
-  /** PROVISIONAL reward for the first clear only. */
-  firstClearReward: { gold: number };
+  /** Experience for each squad hero on a first clear; repeats and losses give a share of it. */
+  xp: number;
+  /** TRIAL: heroes above this level earn less experience on repeats and losses. */
+  xpReferenceLevel: number;
+  /** Paid once per account, on top of the experience. */
+  firstClearReward: FirstClearReward;
 }
 
 export interface DungeonDifficulty {
@@ -37,8 +49,8 @@ export interface GameData {
   floors: FloorDef[];
   dungeons: DungeonDef[];
   /**
-   * The four heroes a new account owns (owner decision D2: tank, warrior,
-   * archer, healer; no recruitment before floor 5 is cleared).
+   * The four heroes a new account owns (hero registry, 2026-12-26: tank,
+   * archer, healer, mage; owner decision D2: no recruitment before floor 5 is cleared).
    */
   starterSquad: SquadMember[];
 }

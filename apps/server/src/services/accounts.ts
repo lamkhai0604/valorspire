@@ -1,5 +1,4 @@
-import type { GameData, HeroClass } from "@valorspire/game-data";
-import type { Role } from "@valorspire/sim";
+import type { GameData } from "@valorspire/game-data";
 import { dummyPasswordHash, hashPassword, verifyPassword } from "../auth/password.ts";
 import { hashToken, newSessionToken } from "../auth/tokens.ts";
 import type { Clock } from "../clock.ts";
@@ -18,16 +17,6 @@ export interface AccountServiceDeps {
   data: GameData;
   sessionDays: number;
 }
-
-/** Starter heroes come with a class matching their placeholder role. */
-const ROLE_TO_CLASS: Record<Role, HeroClass> = {
-  tank: "tanker",
-  warrior: "warrior",
-  assassin: "assassin",
-  archer: "archer",
-  mage: "mage",
-  healer: "healer",
-};
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -66,8 +55,6 @@ export class AccountService {
             origin: "STARTER" as const,
             level: m.level,
             stars: m.stars,
-            originStars: m.stars,
-            heroClass: ROLE_TO_CLASS[data.heroes[m.templateId]!.role],
             squadSlot: m.slot,
           })),
         });

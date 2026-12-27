@@ -12,7 +12,7 @@ export interface InputHandlers {
 }
 
 /** Tap to act, drag to pan, wheel or pinch to zoom. */
-export function attachInput(target: HTMLElement, camera: Camera, handlers: InputHandlers): void {
+export function attachInput(target: HTMLElement, camera: Camera, handlers: InputHandlers, signal: AbortSignal): void {
   const pointers = new Map<number, Point>();
   let pressedAt: Point | null = null;
   let dragging = false;
@@ -32,7 +32,7 @@ export function attachInput(target: HTMLElement, camera: Camera, handlers: Input
     } else {
       dragging = true;
     }
-  });
+  }, { signal });
 
   target.addEventListener("pointermove", (e) => {
     const now = local(e);
@@ -57,7 +57,7 @@ export function attachInput(target: HTMLElement, camera: Camera, handlers: Input
     }
     // Before a drag starts, keep the press point so the first pan covers the full movement.
     if (dragging || pointers.size === 2) pointers.set(e.pointerId, now);
-  });
+  }, { signal });
 
   const release = (e: PointerEvent, cancelled: boolean) => {
     if (!pointers.delete(e.pointerId)) return;
@@ -65,9 +65,9 @@ export function attachInput(target: HTMLElement, camera: Camera, handlers: Input
     if (!cancelled && !dragging && pressedAt) handlers.tap(camera.toMap(pressedAt));
     pressedAt = null;
   };
-  target.addEventListener("pointerup", (e) => release(e, false));
-  target.addEventListener("pointercancel", (e) => release(e, true));
-  target.addEventListener("pointerleave", () => handlers.hover(null));
+  target.addEventListener("pointerup", (e) => release(e, false), { signal });
+  target.addEventListener("pointercancel", (e) => release(e, true), { signal });
+  target.addEventListener("pointerleave", () => handlers.hover(null), { signal });
 
   target.addEventListener(
     "wheel",
@@ -76,6 +76,6 @@ export function attachInput(target: HTMLElement, camera: Camera, handlers: Input
       camera.zoomBy(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.04 : 0.0015)), local(e));
       handlers.moved();
     },
-    { passive: false },
+    { passive: false, signal },
   );
 }

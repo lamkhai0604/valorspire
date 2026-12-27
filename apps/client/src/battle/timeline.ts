@@ -1,0 +1,262 @@
+import type { BattleResult, KitSlot, StatusId } from "@valorspire/sim";
+import type { HeroId } from "../world/heroes.ts";
+import type { UnitInfo } from "./setup.ts";
+
+/** What a unit does: one of a hero's four actions, or a monster's strike. */
+export type Move = KitSlot | "strike";
+
+/** All times are seconds of battle time (log ticks / ticks per second). One cue is one action, however many it reaches. */
+export interface Cue {
+  unit: string;
+  hero: HeroId | null;
+  move: Move;
+  /** Skill id from the battle data, for hero actions. */
+  skill: string | null;
+  /** The first target; `targets` has all of them, in log order. */
+  target: string;
+  targets: string[];
+  start: number;
+  /** When an arrow or spell leaves. Equal to `impact` for a blow at close range. */
+  release: number;
+  /** The exact moment of the log event. */
+  impact: number;
+  end: number;
+}
+
+export interface Hit {
+  target: string;
+  at: number;
+  /** guard is damage a guardian took for someone else; block is what a shield took. */
+  kind: "damage" | "heal" | "shield" | "block" | "guard";
+  value: number;
+  crit: boolean;
+}
+
+export interface StatusSpan {
+  status: StatusId;
+  src: string;
+  from: number;
+  until: number;
+}
+
+export interface ShieldState {
+  value: number;
+  /** Skill that gave the largest part. */
+  skill: string;
+  until: number;
+}
+
+interface Timing {
+  windUp: number;
+  flight: number;
+  recover: number;
+}
+
+/** How long each move takes before the release, in flight, and after the impact. Always shorter than the unit's action interval. */
+const STRIKE: Timing = { windUp: 0.27, flight: 0, recover: 0.25 };
+const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
+  kaelen: {
+    attack: { windUp: 0.42, flight: 0, recover: 0.42 },
+    a: { windUp: 0.46, flight: 0, recover: 0.42 },
+    b: { windUp: 0.42, flight: 0, recover: 0.6 },
+    ultimate: { windUp: 0.62, flight: 0, recover: 0.7 },
+  },
+  elyra: {
+    attack: { windUp: 0.17, flight: 0.18, recover: 0.2 },
+    a: { windUp: 0.5, flight: 0.13, recover: 0.24 },
+    b: { windUp: 0.27, flight: 0.2, recover: 0.24 },
+    ultimate: { windUp: 0.4, flight: 0.35, recover: 0.3 },
+  },
+  mira: {
+    attack: { windUp: 0.18, flight: 0.35, recover: 0.25 },
+    a: { windUp: 0.32, flight: 0, recover: 0.34 },
+    b: { windUp: 0.35, flight: 0, recover: 0.34 },
+    ultimate: { windUp: 0.45, flight: 0.4, recover: 0.5 },
+  },
+  corin: {
+    attack: { windUp: 0.18, flight: 0.35, recover: 0.25 },
+    a: { windUp: 0.45, flight: 0.32, recover: 0.35 },
+    b: { windUp: 0.3, flight: 0.45, recover: 0.35 },
+    ultimate: { windUp: 0.4, flight: 0.5, recover: 0.5 },
+  },
+};
+
+/** The last entry at or before `t`. */
+function latest<T extends { at: number }>(list: readonly T[] | undefined, t: number): T | undefined {
+  let found: T | undefined;
+  for (const x of list ?? []) {
+    if (x.at > t) break;
+    found = x;
+  }
+  return found;
+}
+
+/**
+ * Turns a battle log into things to show. Wind-ups begin before the log event
+ * so that the blow lands on its exact tick. Nothing here changes the outcome.
+ */
+export class Timeline {
+  readonly cues: Cue[] = [];
+  readonly hits: Hit[] = [];
+  readonly deaths = new Map<string, number>();
+  /** Damage passed to a guardian, and passive shields: they have no wind-up of their own. */
+  readonly transfers: Array<{ at: number; from: string; to: string }> = [];
+  readonly rescues: Array<{ at: number; from: string; to: string }> = [];
+  readonly duration: number;
+  private readonly units: Map<string, UnitInfo>;
+  private readonly hp = new Map<string, Array<{ at: number; hp: number }>>();
+  private readonly hurt = new Map<string, number[]>();
+  private readonly energy = new Map<string, Array<{ at: number; energy: number }>>();
+  private readonly statuses = new Map<string, StatusSpan[]>();
+  private readonly shields = new Map<string, Array<{ at: number; shields: Array<{ skill: string; value: number; until: number }> }>>();
+
+  constructor(result: BattleResult, units: readonly UnitInfo[]) {
+    this.units = new Map(units.map((u) => [u.uid, u]));
+    const seconds = (tick: number) => tick / result.header.ticksPerSecond;
+    const push = <T>(map: Map<string, T[]>, uid: string, value: T) => {
+      const list = map.get(uid);
+      if (list) list.push(value);
+      else map.set(uid, [value]);
+    };
+    const setShields = (uid: string, at: number, change: (now: Array<{ skill: string; value: number; until: number }>) => Array<{ skill: string; value: number; until: number }>) => {
+      const now = (this.shields.get(uid)?.at(-1)?.shields ?? []).filter((s) => s.value > 0 && s.until > at).map((s) => ({ ...s }));
+      push(this.shields, uid, { at, shields: change(now).filter((s) => s.value > 0) });
+    };
+    const absorb = (uid: string, at: number, absorbed: number | undefined) => {
+      if (!absorbed) return;
+      this.hits.push({ target: uid, at, kind: "block", value: absorbed, crit: false });
+      setShields(uid, at, (now) => {
+        let left = absorbed;
+        for (const s of now.sort((a, b) => a.until - b.until)) {
+          const taken = Math.min(s.value, left);
+          s.value -= taken;
+          left -= taken;
+        }
+        return now;
+      });
+    };
+    let open: Cue | null = null;
+    const reach = (uid: string) => {
+      if (open && !open.targets.includes(uid)) open.targets.push(uid);
+    };
+
+    for (const e of result.log) {
+      const at = seconds(e.t);
+      switch (e.type) {
+        case "cast":
+          open = this.addCue(e.src, e.slot, e.skill, at);
+          push(this.energy, e.src, { at, energy: e.energy });
+          break;
+        case "attack":
+        case "skill":
+          // Monsters have no cast event, so their blow is the action.
+          if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", null, at);
+          reach(e.dst);
+          absorb(e.dst, at, e.absorbed);
+          if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "damage", value: e.value, crit: e.crit });
+          push(this.hp, e.dst, { at, hp: e.hp });
+          push(this.hurt, e.dst, at);
+          break;
+        case "transfer":
+          absorb(e.dst, at, e.absorbed);
+          if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "guard", value: e.value, crit: false });
+          push(this.hp, e.dst, { at, hp: e.hp });
+          this.transfers.push({ at, from: e.from, to: e.dst });
+          break;
+        case "heal":
+          reach(e.dst);
+          if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "heal", value: e.value, crit: false });
+          push(this.hp, e.dst, { at, hp: e.hp });
+          break;
+        case "shield":
+          // A passive shield answers someone else's action.
+          if (open?.unit === e.src && open.skill === e.skill) reach(e.dst);
+          else this.rescues.push({ at, from: e.src, to: e.dst });
+          this.hits.push({ target: e.dst, at, kind: "shield", value: e.value, crit: false });
+          setShields(e.dst, at, (now) => [...now.filter((s) => s.skill !== e.skill), { skill: e.skill, value: e.total, until: seconds(e.until) }]);
+          break;
+        case "status":
+          reach(e.dst);
+          this.endStatus(e.dst, e.status, at);
+          push(this.statuses, e.dst, { status: e.status, src: e.src, from: at, until: seconds(e.until) });
+          break;
+        case "remove":
+          if (e.status === "shield") setShields(e.dst, at, (now) => now.sort((a, b) => a.until - b.until).slice(0, -1));
+          else this.endStatus(e.dst, e.status, at);
+          break;
+        case "death":
+          this.deaths.set(e.unit, at);
+          // Taunts and guarding stop with the one who gave them.
+          for (const spans of this.statuses.values()) for (const s of spans) if (s.src === e.unit && (s.status === "taunt" || s.status === "guard")) s.until = Math.min(s.until, at);
+          break;
+      }
+    }
+    this.hits.sort((a, b) => a.at - b.at);
+    for (const cue of this.cues) cue.target = cue.targets[0] ?? cue.unit;
+    this.duration = seconds(result.ticks);
+  }
+
+  private endStatus(uid: string, status: StatusId, at: number): void {
+    for (const s of this.statuses.get(uid) ?? []) if (s.status === status) s.until = Math.min(s.until, at);
+  }
+
+  private addCue(uid: string, move: Move, skill: string | null, impact: number): Cue {
+    const unit = this.units.get(uid);
+    if (!unit) throw new Error(`log names an unknown unit ${uid}`);
+    const hero = unit.look.type === "hero" ? unit.look.hero : null;
+    const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : STRIKE;
+    const release = impact - flight;
+    const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover };
+    this.cues.push(cue);
+    return cue;
+  }
+
+  /** What a unit is doing at `t`. A unit that dies stops, even in the middle of a wind-up. */
+  cueAt(uid: string, t: number): Cue | null {
+    if (t >= (this.deaths.get(uid) ?? Infinity)) return null;
+    return this.cues.find((c) => c.unit === uid && t >= c.start && t < c.end) ?? null;
+  }
+
+  hpAt(uid: string, t: number): number {
+    return latest(this.hp.get(uid), t)?.hp ?? this.units.get(uid)?.maxHp ?? 0;
+  }
+
+  energyAt(uid: string, t: number): number {
+    return latest(this.energy.get(uid), t)?.energy ?? 0;
+  }
+
+  shieldAt(uid: string, t: number): ShieldState | null {
+    if (t >= (this.deaths.get(uid) ?? Infinity)) return null;
+    const live = (latest(this.shields.get(uid), t)?.shields ?? []).filter((s) => s.until > t);
+    if (live.length === 0) return null;
+    const main = live.reduce((a, b) => (b.value > a.value ? b : a));
+    return { value: live.reduce((sum, s) => sum + s.value, 0), skill: main.skill, until: main.until };
+  }
+
+  statusAt(uid: string, status: StatusId, t: number): StatusSpan | null {
+    if (t >= (this.deaths.get(uid) ?? Infinity)) return null;
+    return this.statuses.get(uid)?.find((s) => s.status === status && s.from <= t && t < s.until) ?? null;
+  }
+
+  /** Seconds since this unit was last hurt, or Infinity. */
+  sinceHurt(uid: string, t: number): number {
+    let last = -Infinity;
+    for (const at of this.hurt.get(uid) ?? []) {
+      if (at > t) break;
+      last = at;
+    }
+    return t - last;
+  }
+}
+
+/** The ultimate being announced at `t`, and how far its banner is (0..1). When two overlap, the first keeps the first half of its time. */
+export function bannerAt(timeline: Timeline, t: number): { cue: Cue; k: number } | null {
+  let found: { cue: Cue; k: number } | null = null;
+  for (const cue of timeline.cues) {
+    if (cue.move !== "ultimate" || t >= (timeline.deaths.get(cue.unit) ?? Infinity)) continue;
+    const from = cue.start - 0.1;
+    const k = (t - from) / (cue.impact + 0.12 - from);
+    if (k >= 0 && k < 1 && (!found || found.k >= 0.5)) found = { cue, k };
+  }
+  return found;
+}

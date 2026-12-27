@@ -1,7 +1,10 @@
+import type { Role } from "@valorspire/sim";
+
 /**
- * Hero progression contracts from the hero design sketch v0.1 (ai-workspace
- * valorspire/Art/Concepts/Hero/HERO-DESIGN-v0.1.md). Direction approved by
- * Khai; numbers marked PROVISIONAL or ILLUSTRATIVE wait for S3.
+ * Hero progression contracts from hero progression v0.2 (ai-workspace
+ * valorspire/Plan/HERO-PROGRESSION-v0.2.md) and the owner decisions of
+ * 2026-12-26. Card stats and talents still come from the v0.1 sketch.
+ * Numbers marked PROVISIONAL or ILLUSTRATIVE wait for balance work.
  */
 
 /** The six stats shown on a summon card. */
@@ -19,45 +22,18 @@ export interface CardStats {
 
 export const CARD_STAT_KEYS = ["hp", "atk", "def", "mag", "spd", "luk"] as const satisfies readonly (keyof CardStats)[];
 
-/** Seven combat classes. A summoned hero starts with no class; the player chooses. */
-export const HERO_CLASSES = ["tanker", "warrior", "mage", "assassin", "healer", "support", "archer"] as const;
-export type HeroClass = (typeof HERO_CLASSES)[number];
+/** Seven combat classes. Each hero has one, and it never changes (owner decision, 2026-12-26). */
+export type HeroClass = "tanker" | "warrior" | "mage" | "assassin" | "healer" | "support" | "archer";
 
-/** Primary and secondary stat each class leans on (a hint for the player, never a lock). */
-export const CLASS_STATS: Readonly<Record<HeroClass, { primary: keyof CardStats; secondary: keyof CardStats }>> = {
-  tanker: { primary: "def", secondary: "hp" },
-  warrior: { primary: "atk", secondary: "hp" },
-  mage: { primary: "mag", secondary: "spd" },
-  assassin: { primary: "spd", secondary: "atk" },
-  healer: { primary: "mag", secondary: "hp" },
-  support: { primary: "spd", secondary: "mag" },
-  archer: { primary: "atk", secondary: "spd" },
+/** The simulator's role for each class. Support has no role yet, and support heroes are deferred. */
+export const ROLE_TO_CLASS: Readonly<Record<Role, HeroClass>> = {
+  tank: "tanker",
+  warrior: "warrior",
+  assassin: "assassin",
+  archer: "archer",
+  mage: "mage",
+  healer: "healer",
 };
-
-export interface ClassSuggestion {
-  heroClass: HeroClass;
-  /** The two stats behind the suggestion, so the client can say why in one line. */
-  primary: keyof CardStats;
-  secondary: keyof CardStats;
-  score: number;
-}
-
-/**
- * Hero design v0.1 §8: suggest the two best-fitting classes from the six
- * stats and the talent. Advisory only: no class is locked and following or
- * ignoring the suggestion has no reward or penalty.
- * PROVISIONAL weights (primary × 2 + secondary) and tie-break (class order);
- * the design says both are still to be discussed.
- */
-export function suggestClasses(card: CardStats, talent?: TalentDef): ClassSuggestion[] {
-  const c = talent ? applyTalent(card, talent) : card;
-  return HERO_CLASSES.map((heroClass) => {
-    const { primary, secondary } = CLASS_STATS[heroClass];
-    return { heroClass, primary, secondary, score: 2 * c[primary] + c[secondary] };
-  })
-    .sort((a, b) => b.score - a.score || HERO_CLASSES.indexOf(a.heroClass) - HERO_CLASSES.indexOf(b.heroClass))
-    .slice(0, 2);
-}
 
 /** Exactly one innate talent per hero, kept when stars rise. Example set from the sketch; effects ILLUSTRATIVE. */
 export interface TalentDef {
@@ -84,23 +60,40 @@ export function applyTalent(card: CardStats, talent: TalentDef): CardStats {
   return { ...card, [stat]: Math.floor((card[stat] * (100 + pct)) / 100) };
 }
 
-/**
- * Star ascension (Khai's proposal, 2026-12-25 Pacific): minimum hero level to
- * go from the previous star to this one. A hero summoned at 5★ (SSR) skips all four.
- */
-export const ASCENSION_MIN_LEVEL: Readonly<Record<2 | 3 | 4 | 5, number>> = { 2: 20, 3: 35, 4: 50, 5: 60 };
-export const MAX_CURRENT_STARS = 5;
-
-/** Level gate only; material costs are not decided. With enough level and materials, ascension always succeeds. */
-export function canAscend(currentStars: number, level: number): boolean {
-  if (!Number.isInteger(currentStars) || currentStars < 1 || currentStars >= MAX_CURRENT_STARS) return false;
-  const next = (currentStars + 1) as 2 | 3 | 4 | 5;
-  return level >= ASCENSION_MIN_LEVEL[next];
+/** What one star asks for and gives (hero progression v0.2 §3). */
+export interface StarStep {
+  stars: number;
+  /** Hero Souls spent to reach this star from the one before. One duplicate gives one Soul. */
+  souls: number;
+  levelCap: number;
+  /** Total training points a hero may hold at this star. */
+  trainingBudget: number;
 }
 
-/**
- * Option B (Khai, 2026-12-25 Pacific): at equal current stars, a higher
- * original star gives a slightly higher potential ceiling. ILLUSTRATIVE test
- * values for S3; not applied to combat yet and not to all six stats.
- */
-export const POTENTIAL_CEILING_PCT_BY_ORIGIN_STARS: readonly number[] = [100, 102, 105, 108, 112];
+/** Souls for 2 and 3 stars come from the owner. Everything else is PROVISIONAL. */
+export const STAR_STEPS: readonly StarStep[] = [
+  { stars: 1, souls: 0, levelCap: 20, trainingBudget: 50 },
+  { stars: 2, souls: 1, levelCap: 30, trainingBudget: 80 },
+  { stars: 3, souls: 3, levelCap: 40, trainingBudget: 110 },
+  { stars: 4, souls: 5, levelCap: 60, trainingBudget: 140 },
+  { stars: 5, souls: 8, levelCap: 80, trainingBudget: 170 },
+  { stars: 6, souls: 12, levelCap: 100, trainingBudget: 200 },
+];
+
+function starStep(stars: number): StarStep {
+  const step = STAR_STEPS[stars - 1];
+  if (!step) throw new RangeError(`stars must be 1-${STAR_STEPS.length}`);
+  return step;
+}
+
+export const levelCap = (stars: number): number => starStep(stars).levelCap;
+export const trainingBudget = (stars: number): number => starStep(stars).trainingBudget;
+
+/** The next star and its price, or null at the top. */
+export function nextStar(stars: number): StarStep | null {
+  starStep(stars);
+  return STAR_STEPS[stars] ?? null;
+}
+
+/** Copies needed in total to reach a star, counting the first one that gives the hero. */
+export const totalCopies = (stars: number): number => 1 + STAR_STEPS.slice(0, starStep(stars).stars).reduce((sum, s) => sum + s.souls, 0);

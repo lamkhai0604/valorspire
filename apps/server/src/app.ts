@@ -1,5 +1,6 @@
 import rateLimit from "@fastify/rate-limit";
-import type { GameData } from "@valorspire/game-data";
+import { AUTO_BATCH_SIZES, STAR_STEPS, type GameData } from "@valorspire/game-data";
+import { FORMATION_IDS } from "@valorspire/sim";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
 import type { Clock } from "./clock.ts";
@@ -7,6 +8,7 @@ import type { Db } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { IDEMPOTENCY_KEY } from "./rules.ts";
 import { AccountService } from "./services/accounts.ts";
+import { AutoService } from "./services/auto.ts";
 import { BattleService, type SeedSource } from "./services/battles.ts";
 import { PlayerService } from "./services/player.ts";
 
@@ -35,8 +37,14 @@ const Uuid = z.string().uuid();
 const FloorParam = z.object({ floor: z.coerce.number().int().min(1).max(1000) });
 const DungeonParams = z.object({ dungeonId: z.string().min(1).max(32), difficulty: z.enum(["easy", "normal", "hard"]) });
 const DungeonBody = z.object({ mode: z.enum(["live", "dispatch"]) });
+const AutoBody = z.object({ battles: z.number().refine((n) => (AUTO_BATCH_SIZES as readonly number[]).includes(n), `battles must be one of ${AUTO_BATCH_SIZES.join(", ")}`) });
+const AscendBody = z.object({ stars: z.number().int().min(2).max(STAR_STEPS.length) });
+const IdParams = z.object({ id: Uuid });
+const AutoBattleParams = z.object({ id: Uuid, index: z.coerce.number().int().min(0).max(Math.max(...AUTO_BATCH_SIZES) - 1) });
 const SquadBody = z.object({
   slots: z.array(z.object({ slot: z.number().int().min(0).max(3), heroId: Uuid })).min(1).max(4),
+  /** Left out keeps the current one. */
+  formation: z.enum(FORMATION_IDS).optional(),
 });
 
 function bearer(req: FastifyRequest): string {
@@ -58,6 +66,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const accounts = new AccountService(deps);
   const players = new PlayerService(deps);
   const battles = new BattleService(deps);
+  const autos = new AutoService(deps);
 
   await app.register(rateLimit, { global: false });
 
@@ -104,15 +113,38 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get("/me", authed, async (req) => players.state(req.accountId));
 
+  app.post("/heroes/:id/ascend", authed, async (req) => players.ascend(req.accountId, IdParams.parse(req.params).id, AscendBody.parse(req.body ?? {}).stars));
+
   app.put("/squad", authed, async (req) => {
     const body = SquadBody.parse(req.body);
-    return players.setSquad(req.accountId, body.slots);
+    return players.setSquad(req.accountId, body.slots, body.formation);
   });
 
   app.post("/tower/:floor/battles", authed, async (req, reply) => {
     const { floor } = FloorParam.parse(req.params);
     const r = await battles.startTower(req.accountId, floor, idempotencyKey(req));
     return reply.status(r.replayed ? 200 : 201).send(r);
+  });
+
+  app.get("/tower/:floor/auto", authed, async (req) => autos.preview(req.accountId, FloorParam.parse(req.params).floor));
+
+  app.post("/tower/:floor/auto", authed, async (req, reply) => {
+    const { floor } = FloorParam.parse(req.params);
+    const { battles: requested } = AutoBody.parse(req.body ?? {});
+    const r = await autos.start(req.accountId, floor, requested, idempotencyKey(req));
+    return reply.status(r.replayed ? 200 : 201).send(r);
+  });
+
+  app.post("/auto/:id/stop", authed, async (req) => autos.stop(req.accountId, IdParams.parse(req.params).id));
+
+  app.post("/auto/:id/acknowledge", authed, async (req, reply) => {
+    await autos.acknowledge(req.accountId, IdParams.parse(req.params).id);
+    return reply.status(204).send();
+  });
+
+  app.get("/auto/:id/battles/:index", authed, async (req) => {
+    const { id, index } = AutoBattleParams.parse(req.params);
+    return autos.watch(req.accountId, id, index);
   });
 
   app.post("/dungeons/:dungeonId/:difficulty/battles", authed, async (req, reply) => {

@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.4.0)
+# Battle simulator contract (engine 0.9.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -30,23 +30,54 @@ A unit killed earlier in the same tick does not act. Because the end check (4) r
 
 ## Formation
 
-- Heroes: slots 0-1 front row, 2-3 back row.
-- Enemies: slots 0-2 front row, 3-5 back row.
-- Melee units (range 1) can only hit the front row while any front-row unit is alive.
-- Ranged units (range 2-3) can hit any row.
-- `backRowFirst` targets the back row when it has anyone alive, ignoring the melee rule. This is the assassin's role.
+- Heroes stand in ranks, counted from the enemy. `formation` in the input decides the rank of slots 0-3 (`formation.ts`):
+
+  | Formation | Slots by rank, front to rear |
+  | --- | --- |
+  | `3-1` | 0 1 2, then 3 |
+  | `1-2-1` | 0, then 1 2, then 3 |
+  | `1-3` | 0, then 1 2 3 |
+  | `2-2` (default) | 0 1, then 2 3 |
+
+- The helper stands in the rearmost rank. Nobody moves up when a rank falls.
+- Enemies: slots 0-2 front rank, 3-5 rear rank.
+- Melee units (range 1) can only hit the nearest rank that has a living unit. `backRowFirst` picks the farthest one, also for melee units. This is the assassin's role.
+- Ranged units (range 2-3) can hit any rank.
+- `flank` takes the last slot of the nearest rank. Trail Wolves pounce this way, so floor 2 is the first floor where the formation matters.
+- Known limit: "nearest" always takes the lowest slot it can reach. Without rear hunters or flankers, every formation plays out the same.
 
 ## Helper ally (owner decisions D1/D2)
 
-Floor 5 adds one helping hero beside the four-hero squad. It does not use a squad slot. It joins at `joinAtTick`, stands in the back row (slot 4) and can be targeted like any ally. Its id and join tick are recorded in the log header.
+Floor 5 adds one helping hero beside the four-hero squad. It does not use a squad slot. It joins at `joinAtTick`, stands in the rearmost rank (slot 4) and can be targeted like any ally. Its id and join tick are recorded in the log header.
 
 Owner decision (2026-12-25 Pacific): if every squad member falls but the helper finishes the battle and meets the floor's goal (clears the waves, or lasts until the time limit in survival), it is a win. This is the default. A squad wiped out before the helper joins is a loss, because no ally is standing at that moment. `requireSquadSurvivor: true` keeps the stricter rule (squad down is a loss) available if a floor ever needs it.
 
 The helper never appears in `fallenHeroIds`, so it is never sent to the infirmary.
 
+## Hero kits
+
+A template with a `kit` (`packages/sim/src/kit.ts`) uses it instead of `skill` and `rules`. The four starters have kits, in `packages/game-data/src/kits.ts`. The guest Rhea (H05) and all enemies still use the behaviour rules below.
+
+A kit has a basic attack, skills A and B, an ultimate, a passive and a talent. On its turn a hero uses the first of these that has a valid target and whose condition holds: ultimate at 100 energy, A, B, basic attack. Two rules are special:
+
+- Mira keeps her ultimate when one ally in danger is the only reason for it and Mend alone would bring that ally above 70% health.
+- A stunned unit loses its action. The action does not come back later.
+
+**Energy.** Each action gives a fixed amount once, however many targets it reaches. The limit is 100 and the ultimate spends all of it. Being hit gives none, and energy starts at 0 in every battle.
+
+**Shields.** Damage goes to shields first, the one that ends soonest before the others. The same skill keeps the larger value and starts its time again; different skills add up.
+
+**Effects.** `stun`, `taunt`, `mark`, `weakenAtk` and `weakenMdef` are harmful and can be cleansed. `guard` is helpful. An effect of the same kind replaces the old one. `until` is the first tick on which it no longer counts. A taunt redirects attacks on one target, from any rank, while the taunter lives; it does not change attacks that hit everyone.
+
+**Guard.** The guardian takes a share of what the target still suffers after shields. That damage can meet the guardian's own shields, but it is never passed on again.
+
+**Dispel** removes the shield with the most time left, the only helpful effect that can be removed so far. **Cleanse** removes the harmful effect with the most time left.
+
+**The Last Line** (Kaelen's passive) is checked after every hit on the squad. It costs no action, and a stun does not stop it.
+
 ## Behaviour rules
 
-Each unit has an ordered list of rules. When it acts, the first rule whose conditions all hold and whose action finds a valid target runs. If no rule runs, the unit makes a basic attack on the nearest reachable enemy.
+Each unit without a kit has an ordered list of rules. When it acts, the first rule whose conditions all hold and whose action finds a valid target runs. If no rule runs, the unit makes a basic attack on the nearest reachable enemy.
 
 Conditions: `always`, `skillReady`, `selfHpBelowPct`, `allyHpBelowPct`, `enemyCountAtLeast`.
 Actions: `basicAttack`, `useSkill`.
@@ -56,9 +87,16 @@ Ties break by the lowest slot.
 
 ## Numbers (provisional)
 
-- Stat scaling: `floor(base × starMultiplier × (100 + (level − 1) × 8) / 10000)`, star multipliers 100 / 115 / 130 / 150 / 175 %. Interval, range and crit chance are not scaled.
+- Stat scaling follows hero progression v0.2: `floor(base × (rarity + stars + (level − 1) × 8) / 100)`.
+  - Rarity is 100 / 115 / 130 for common / rare / epic. Enemies count as common.
+  - Stars add 0 / 10 / 20 / 30 / 40 / 50 for 1 to 6 stars.
+  - The gain of 8 per level is **provisional**; the design has not set it.
+  - `permanentStat` also accepts flat training and gear bonuses. Battles do not use them yet.
+- Interval, range and crit chance are not scaled.
 - Damage: `floor(floor(attack × power% / 100) × 100 / (100 + defence))`, minimum 1. Physical uses atk/def, magic uses matk/mdef.
-- Crit: rolled on every hit so the random sequence does not depend on crit stats; a crit deals 150%.
+- Spread: each hit then deals 90% to 110% of that, in whole percent steps with equal chance, rounded to nearest.
+- Crit: a crit deals 150% after the spread. Spread and crit are both rolled on every hit, in that order, so the random sequence does not depend on stats.
+- Healing has no spread and no crit.
 - Heal: `floor(matk × power% / 100)`, capped at missing HP. The log records the overheal.
 
 ## Modes
@@ -77,16 +115,21 @@ Log events, in resolution order (array order within a tick is the order things h
 | --- | --- |
 | `spawn` | tick, wave index, unit ids |
 | `join` | tick, helper unit id, template id |
-| `attack` | tick, source, target, damage, crit, target HP afterwards |
-| `skill` | tick, source, skill id, target, damage, crit, target HP afterwards (one event per target for area skills) |
+| `cast` | tick, source, skill id, slot (`attack`, `a`, `b`, `ultimate`), energy afterwards. Heroes with kits only; comes before everything the action does |
+| `attack` | tick, source, target, damage, crit, target HP afterwards, `absorbed` by shields if any |
+| `skill` | tick, source, skill id, target, damage, crit, target HP afterwards, `absorbed` if any (one event per target for area skills) |
 | `heal` | tick, source, skill id, target, amount, overheal, target HP afterwards |
+| `transfer` | tick, unit hit, guardian, damage the guardian takes, guardian HP afterwards, `absorbed` if any |
+| `shield` | tick, source, skill id, target, amount given, amount this skill now holds, end tick |
+| `status` | tick, source, skill id, target, effect, end tick |
+| `remove` | tick, source, target, effect removed (or `shield`) |
 | `death` | tick, unit id; always directly after the hit that caused it |
 | `end` | tick, outcome, reason |
 
 ## Input validation
 
-`runBattle` rejects bad input with `BattleInputError` before simulating: seed outside 32 bits, squad size outside 1-4, duplicate or out-of-range slots, level outside 1-100, stars outside 1-5, unknown templates, empty or out-of-order waves, a normal encounter with more than one wave, a time limit outside 1-36000 ticks, and rules that use a skill the unit does not have, and a helper with an unknown template or a join tick outside the time limit.
+`runBattle` rejects bad input with `BattleInputError` before simulating: seed outside 32 bits, squad size outside 1-4, duplicate or out-of-range slots, level outside 1-100, stars outside 1-6, an unknown rarity, unknown templates, empty or out-of-order waves, a normal encounter with more than one wave, a time limit outside 1-36000 ticks, and rules that use a skill the unit does not have, and a helper with an unknown template or a join tick outside the time limit.
 
 ## Performance
 
-`npm run bench` on the floor 5 placeholder: about 0.18 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate thousands of battles per second.
+`npm run bench` on the floor 5 placeholder: about 0.4 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate about two thousand of battles per second.

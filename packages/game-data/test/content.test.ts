@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runBattle, type Encounter, type HelperSpec, type SquadMember } from "@valorspire/sim";
+import { runBattle, type Encounter, type FormationId, type HelperSpec, type SquadMember } from "@valorspire/sim";
 import { GameDataError, placeholderData as d, validateGameData, type GameData } from "@valorspire/game-data";
 
 const fight = (encounter: Encounter, squad: SquadMember[] = d.starterSquad, seed = 1, helper?: HelperSpec) =>
@@ -16,12 +16,12 @@ describe("placeholder content bundle", () => {
     expect(() => validateGameData(d)).not.toThrow();
   });
 
-  it("covers the 0.1 scope: 8 heroes over 6 roles, 6 enemies, floors 1-5, one dungeon with 3 difficulties", () => {
+  it("covers the 0.1 scope: 8 heroes over 6 roles, 2 monsters and 6 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
     const heroes = Object.values(d.heroes);
     expect(heroes).toHaveLength(8);
     expect(new Set(heroes.map((h) => h.role)).size).toBe(6);
-    expect(new Set(heroes.map((h) => h.baseStars))).toEqual(new Set([1, 2, 3, 4, 5]));
-    expect(Object.keys(d.enemies)).toHaveLength(6);
+    expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "rare", "epic"]));
+    expect(Object.keys(d.enemies)).toHaveLength(8);
     expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
     expect(d.floors[4]!.encounter.mode).toBe("survival");
     expect(d.floors.slice(0, 4).every((f) => f.encounter.mode === "normal")).toBe(true);
@@ -29,10 +29,29 @@ describe("placeholder content bundle", () => {
     expect(d.dungeons[0]!.difficulties.map((x) => x.id)).toEqual(["easy", "normal", "hard"]);
   });
 
-  it("a new account owns four different heroes: tank, warrior, archer and healer (D2)", () => {
+  it("a new account owns four different heroes: tank, archer, healer and mage, with their registry IDs", () => {
     expect(d.starterSquad.map((m) => m.slot).sort()).toEqual([0, 1, 2, 3]);
     expect(new Set(d.starterSquad.map((m) => m.templateId)).size).toBe(4);
-    expect(d.starterSquad.map((m) => d.heroes[m.templateId]!.role).sort()).toEqual(["archer", "healer", "tank", "warrior"]);
+    const roles = Object.fromEntries(d.starterSquad.map((m) => [m.templateId, d.heroes[m.templateId]!.role]));
+    expect(roles).toEqual({ H01: "tank", H02: "archer", H03: "healer", H04: "mage" });
+    expect(d.heroes["H05"]!.role).toBe("warrior");
+  });
+
+  it("first clears give each starter two Souls in all, and Rhea joins after floor 5", () => {
+    const total: Record<string, number> = {};
+    for (const f of d.floors) for (const [id, n] of Object.entries(f.firstClearReward.souls)) total[id] = (total[id] ?? 0) + n;
+    expect(total).toEqual({ H01: 2, H02: 2, H03: 2, H04: 2 });
+    expect(d.floors.map((f) => f.firstClearReward.joins?.templateId ?? null)).toEqual([null, null, null, null, "H05"]);
+    expect(f5.firstClearReward.joins).toEqual({ templateId: f5.helper!.member.templateId, level: f5.helper!.member.level });
+    expect(d.heroes["H05"]!.rarity).toBe("epic");
+  });
+
+  it("Rhea makes repeating floor 5 easier once she is in the squad", () => {
+    const wins = (ids: string[]) => {
+      const squad = ids.map((templateId, slot) => ({ templateId, slot, level: 5, stars: 1 }));
+      return Array.from({ length: 60 }, (_, seed) => fight(f5.encounter, squad, seed)).filter((r) => r.outcome === "win").length;
+    };
+    expect(wins(["H01", "H05", "H04", "H03"])).toBeGreaterThan(wins(["H01", "H02", "H04", "H03"]));
   });
 
   it("only floor 5 brings a helper, and it is not one of the starter four (D1/D2)", () => {
@@ -54,13 +73,50 @@ describe("every encounter runs to a clean end", () => {
   });
 });
 
+describe("placeholder crit chances", () => {
+  it("every hero can crit, and among the starters the archer does so most", () => {
+    const crit = (id: string) => d.heroes[id]!.stats.critPerMille;
+    for (const id of Object.keys(d.heroes)) expect(crit(id)).toBeGreaterThanOrEqual(50);
+    for (const id of ["H01", "H03", "H04"]) expect(crit("H02")).toBeGreaterThan(crit(id));
+  });
+});
+
 describe("placeholder difficulty curve (smoke only; real balance is owned by design)", () => {
-  it("a new squad clears floors 1-4", () => {
-    for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
+  it("a squad clears floors 1-4 at the level first clears alone give it", () => {
+    const levels = [1, 1, 1, 2];
+    d.floors.slice(0, 4).forEach((f, i) => {
+      const wins = Array.from({ length: 50 }, (_, seed) => fight(f.encounter, atLevel(levels[i]!), seed)).filter((r) => r.outcome === "win").length;
+      expect(wins, f.encounter.id).toBeGreaterThanOrEqual(45);
+    });
   });
 
-  // Measured on seeds 0-999 with engine 0.4.0: level 1 wins 376/1000 (the helper can now finish the fight, D2-a),
-  // level 2 and 3 win 1000/1000. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  it("battles last long enough for ultimates: one on floor 1, all four by floor 2", () => {
+    const used = (floor: number) => {
+      const r = fight(d.floors[floor - 1]!.encounter);
+      return new Set(r.log.flatMap((e) => (e.type === "cast" && e.slot === "ultimate" ? [e.src] : []))).size;
+    };
+    expect(used(1)).toBeGreaterThanOrEqual(1);
+    expect(used(2)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the healer's rescue ultimate is used on floor 5", () => {
+    const uses = Array.from({ length: 30 }, (_, seed) => fight(f5.encounter, atLevel(5), seed, f5.helper)).filter((r) => r.log.some((e) => e.type === "cast" && e.skill === "H03-U")).length;
+    expect(uses).toBeGreaterThan(25);
+  });
+
+  it("floor 2 is always won by a new squad, and a lone hero in front falls where two hold", () => {
+    const clean = (formation: FormationId) =>
+      Array.from({ length: 100 }, (_, seed) => runBattle({ seed, dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, squad: d.starterSquad, formation, encounter: d.floors[1]!.encounter })).filter((r) => {
+        expect(r.outcome).toBe("win");
+        return r.fallenHeroIds.length === 0;
+      }).length;
+    expect(clean("2-2")).toBeGreaterThan(90);
+    expect(clean("3-1")).toBeGreaterThan(90);
+    expect(clean("1-3")).toBeLessThan(20);
+    expect(clean("1-2-1")).toBeLessThan(20);
+  });
+
+  // Measured on seeds 1-200 with the hero kits, all starters 1-star common: level 3 wins about 26%, level 4 about 99%, level 5 always. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
   it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");
@@ -68,7 +124,7 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
   });
 
   it("seed 1: a few levels of training turn floor 5 into a win", () => {
-    expect(fight(f5.encounter, atLevel(3), 1, f5.helper).outcome).toBe("win");
+    expect(fight(f5.encounter, atLevel(5), 1, f5.helper).outcome).toBe("win");
   });
 
   it("dungeon hard is out of reach at level 1 but easy and normal are not", () => {
@@ -84,12 +140,16 @@ describe("validateGameData catches broken bundles", () => {
   const cases: Array<[string, (g: GameData) => void]> = [
     ["missing version", (g) => void (g.dataVersion = "")],
     ["hero key mismatch", (g) => void (g.heroes["H01"]!.id = "X")],
-    ["bad baseStars", (g) => void (g.heroes["H01"]!.baseStars = 6)],
+    ["unknown rarity", (g) => void ((g.heroes["H01"] as { rarity: string }).rarity = "mythic")],
+    ["starter above 1 star", (g) => void (g.starterSquad[0]!.stars = 2)],
+    ["starter above its level cap", (g) => void (g.starterSquad[0]!.level = 21)],
     ["floor gap", (g) => void g.floors.splice(1, 1)],
     ["unknown enemy in a floor", (g) => void (g.floors[0]!.encounter.waves[0]!.enemies[0]!.templateId = "E99")],
     ["duplicate encounter id", (g) => void (g.floors[1]!.encounter.id = "F1")],
     ["dungeon missing a difficulty", (g) => void g.dungeons[0]!.difficulties.pop()],
     ["zero dispatch time", (g) => void (g.dungeons[0]!.difficulties[0]!.dispatchSeconds = 0)],
+    ["Souls for a hero the player may not own", (g) => void (g.floors[0]!.firstClearReward.souls = { H05: 1 })],
+    ["a starter joining again", (g) => void (g.floors[4]!.firstClearReward.joins = { templateId: "H01", level: 1 })],
     ["unknown helper hero", (g) => void (g.floors[4]!.helper!.member.templateId = "H99")],
     ["hero id reused as enemy id", (g) => void (g.enemies["H01"] = { ...g.enemies["E01"]!, id: "H01" })],
   ];

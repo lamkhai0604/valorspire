@@ -40,6 +40,7 @@ describe("determinism", () => {
       seed: 9,
       encounterId: "test-normal",
       mode: "normal",
+      formation: "2-2",
       ticksPerSecond: 10,
       helperId: null,
       helperJoinAtTick: null,
@@ -51,8 +52,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.4.0",
-        "hash": "040c1e6db5409d",
+        "engine": "0.9.0",
+        "hash": "0055a2e98a7bfb",
         "outcome": "win",
         "ticks": 50,
       }
@@ -216,6 +217,35 @@ describe("outcomes", () => {
     const strong = runBattle(input([member("brawler", 0, 10, 5)], foe));
     expect(weak.outcome).not.toBe("win");
     expect(strong.outcome).toBe("win");
+  });
+});
+
+describe("damage spread and crits", () => {
+  const swings = (critPerMille: number) => {
+    const hits: Array<{ value: number; crit: boolean }> = [];
+    for (let seed = 0; seed < 40; seed++) {
+      const i = input([member("brawler", 0)], { ...normal([["wall", 0]]), timeLimitTicks: 1000 }, seed);
+      i.heroes = { ...i.heroes, brawler: { ...T.brawler, stats: { ...T.brawler.stats, atk: 200, critPerMille } } };
+      for (const e of runBattle(i).log) if (e.type === "attack" && e.src === "A0") hits.push(e);
+    }
+    return hits;
+  };
+
+  it("keeps every hit within 10% of the formula, reaches both ends and averages out", () => {
+    const values = swings(0).map((h) => h.value);
+    expect(Math.min(...values)).toBe(180);
+    expect(Math.max(...values)).toBe(220);
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    expect(Math.abs(mean - 200)).toBeLessThan(1);
+  });
+
+  it("crits deal 150% on top of the spread, about as often as the stat says", () => {
+    const hits = swings(50);
+    const crits = hits.filter((h) => h.crit);
+    for (const c of crits) expect(c.value).toBeGreaterThanOrEqual(270);
+    for (const c of crits) expect(c.value).toBeLessThanOrEqual(330);
+    expect(crits.length / hits.length).toBeGreaterThan(0.035);
+    expect(crits.length / hits.length).toBeLessThan(0.065);
   });
 });
 
@@ -418,7 +448,8 @@ describe("input validation", () => {
     ["duplicate slot", (i) => void (i.squad[1]!.slot = 0)],
     ["slot out of range", (i) => void (i.squad[0]!.slot = 4)],
     ["level 0", (i) => void (i.squad[0]!.level = 0)],
-    ["six stars", (i) => void (i.squad[0]!.stars = 6)],
+    ["seven stars", (i) => void (i.squad[0]!.stars = 7)],
+    ["unknown rarity", (i) => void (i.heroes = { ...i.heroes, brawler: { ...i.heroes["brawler"]!, rarity: "mythic" as "epic" } })],
     ["unknown hero", (i) => void (i.squad[0]!.templateId = "nobody")],
     ["unknown enemy", (i) => void (i.encounter.waves[0]!.enemies[0]!.templateId = "nobody")],
     ["no waves", (i) => void (i.encounter.waves = [])],

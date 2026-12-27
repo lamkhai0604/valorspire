@@ -14,13 +14,27 @@ import { fileURLToPath } from "node:url";
 const FILES: Record<string, string> = {
   "base-day.png": "Map/MAP-01-Expanded-Clean-Interim.png",
   "kaelen-idle8.png": "Hero/Kaelen/H01-G-atlas.png",
+  "kaelen-walk16.webp": "Hero/Kaelen/H01-Walk16-Interim.webp",
+  "kaelen-parts.webp": "Hero/Kaelen/Motion-v0.1/H01-Parts.webp",
+  "kaelen-master.webp": "Hero/Kaelen/H01-B_Kaelen-Veyr_Master_v1.webp",
   "kaelen-portrait.webp": "Hero/Kaelen/H01-C_Kaelen-Veyr_Portrait_v1.webp",
   "elyra-idle8.webp": "Hero/Elyra/H02-G_Idle8.webp",
+  "elyra-walk16.webp": "Hero/Elyra/H02-Walk16-Interim.webp",
+  "elyra-master.webp": "Hero/Elyra/H02-B_Master.webp",
   "elyra-portrait.webp": "Hero/Elyra/H02-C_Portrait.webp",
   "mira-idle8.webp": "Hero/Mira/H03-G_Idle8.webp",
+  "mira-walk16.webp": "Hero/Mira/H03-Walk16-Interim.webp",
+  "mira-master.webp": "Hero/Mira/H03-B_Master.webp",
   "mira-portrait.webp": "Hero/Mira/H03-C_Portrait.webp",
   "corin-idle8.webp": "Hero/Corin/H04-G_Idle8.webp",
+  "corin-walk16.webp": "Hero/Corin/H04-Walk16-Interim.webp",
+  "corin-master.webp": "Hero/Corin/H04-B_Master.webp",
   "corin-portrait.webp": "Hero/Corin/H04-C_Portrait.webp",
+  "elyra-battle.webp": "Hero/Elyra/H02-Battle-SE_Test.webp",
+  "slime.webp": "Monster/M01-Starshard-Slime/M01.webp",
+  "wolf.webp": "Monster/M02-Trail-Wolf/M02.webp",
+  "floor-1.png": "Map/Tower/F01-Starfall-Meadow.png",
+  "floor-2.png": "Map/Tower/F02-Wolf-Run.png",
 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));

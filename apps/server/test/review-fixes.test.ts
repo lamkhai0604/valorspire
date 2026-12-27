@@ -4,6 +4,7 @@
  */
 import type { BattleInput } from "@valorspire/sim";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { infirmarySeconds } from "../src/rules.ts";
 import { replayStoredBattle } from "../src/services/battles.ts";
 import { TEST_DATABASE_URL, body, client, makeApp, newKey, register, type TestApp } from "./helpers.ts";
 
@@ -18,7 +19,8 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
 
   it("SRV-01: floor 5 re-runs from the stored record alone after live data changes", async () => {
     for (let f = 1; f <= 4; f++) await c.tower(f);
-    await t.db.hero.updateMany({ data: { level: 3 } });
+    t.clock.advance(infirmarySeconds(3, 1)); // Rest anyone who fell on floor 4.
+    await t.db.hero.updateMany({ data: { level: 6 } });
     t.seeds.push(31337);
     const { battle } = body(await c.tower(5));
     expect(battle.result?.outcome).toBe("win");
@@ -34,9 +36,9 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const row = await t.db.battle.findUniqueOrThrow({ where: { id: battle.id } });
     const stored = row.input as unknown as BattleInput;
     expect(stored.encounter.timeLimitTicks).toBe(1200);
-    expect(stored.helper?.member.templateId).toBe("H03");
+    expect(stored.helper?.member.templateId).toBe("H05");
     expect(Object.keys(stored.enemies).sort()).toEqual(["E01", "E02", "E03", "E04", "E05", "E06"]);
-    expect(Object.keys(stored.heroes)).toContain("H03");
+    expect(Object.keys(stored.heroes)).toContain("H05");
     expect(Object.keys(stored.heroes)).toHaveLength(5);
 
     const replay = replayStoredBattle(row);
@@ -50,7 +52,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const { battle } = body(await c.dungeon("normal", "dispatch"));
     t.data.dungeons[0]!.difficulties[1]!.reward = { gold: 9999, ore: 9999 };
     t.clock.advance(900);
-    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false });
+    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] });
     expect((await c.me()).resources).toEqual({ gold: 150, ore: 30 });
   });
 
@@ -67,15 +69,16 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
 
   it("SRV-03: the full header is the same on live start, retry and GET", async () => {
     for (let f = 1; f <= 4; f++) await c.tower(f);
+    t.clock.advance(infirmarySeconds(3, 1)); // Rest anyone who fell on floor 4.
     const key = newKey();
     const live = body(await c.tower(5, key)).battle;
     const retry = body(await c.tower(5, key)).battle;
     const got = (await c.battle(live.id)).json();
     const header = live.result!.header as unknown as Record<string, unknown>;
     expect(Object.keys(header).sort()).toEqual(
-      ["dataVersion", "encounterId", "engineVersion", "helperId", "helperJoinAtTick", "mode", "requireSquadSurvivor", "seed", "ticksPerSecond"],
+      ["dataVersion", "encounterId", "engineVersion", "formation", "helperId", "helperJoinAtTick", "mode", "requireSquadSurvivor", "seed", "ticksPerSecond"],
     );
-    expect(header["helperId"]).toBe("H03");
+    expect(header["helperId"]).toBe("H05");
     expect(retry.result!.header).toEqual(header);
     expect(got.result.header).toEqual(header);
   });

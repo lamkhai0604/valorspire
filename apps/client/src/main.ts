@@ -1,24 +1,38 @@
-import "@fontsource/alegreya-sc/vietnamese-700.css";
 import "@fontsource/alegreya-sc/latin-700.css";
-import "@fontsource/alegreya-sans/vietnamese-500.css";
 import "@fontsource/alegreya-sans/latin-500.css";
-import "@fontsource/alegreya-sans/vietnamese-700.css";
 import "@fontsource/alegreya-sans/latin-700.css";
 import "./style.css";
 // Lets PixiJS run on pages that forbid eval, such as a file preview.
 import "pixi.js/unsafe-eval";
 import { Application } from "pixi.js";
-import { BaseScene, loadBaseArt, type BaseArt } from "./scene/base-scene.ts";
-import { attachInput } from "./scene/input.ts";
-import { Hud, showNotice } from "./ui/hud.ts";
+import { Save, type Store } from "./battle/save.ts";
+import { loadBaseArt, type BaseArt } from "./scene/base-scene.ts";
+import { loadBattleArt, type BattleArt } from "./scene/battle-scene.ts";
+import { AutoWatchScreen } from "./screens/auto-watch-screen.ts";
+import { BaseScreen } from "./screens/base-screen.ts";
+import { BattleScreen } from "./screens/battle-screen.ts";
+import { FormationScreen } from "./screens/formation-screen.ts";
+import { HeroesScreen } from "./screens/heroes-screen.ts";
+import type { Screen, Stage } from "./screens/screen.ts";
+import type { Speed } from "./ui/battle-hud.ts";
+import { showNotice } from "./ui/hud.ts";
+import type { ResultActions } from "./ui/result-panel.ts";
 import { STRINGS } from "./ui/strings.ts";
-import { MAP_SIZE, NODES, type Building } from "./world/base-map.ts";
+import type { HeroId } from "./world/heroes.ts";
 import { BaseWorld } from "./world/base-world.ts";
-import { Camera } from "./world/camera.ts";
 
 /** The single-file build puts the images here as data URLs; normally they are fetched from the art folder. */
 const embeddedArt = (globalThis as { VALORSPIRE_ART?: Record<string, string> }).VALORSPIRE_ART;
 const artUrl = (file: string) => embeddedArt?.[file] ?? `${import.meta.env.BASE_URL}art/${file}`;
+
+/** Some previews refuse browser storage outright. The game then keeps progress only while it is open. */
+function browserStore(): Store | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 async function start(): Promise<void> {
   const stage = document.querySelector<HTMLElement>("#stage")!;
@@ -37,8 +51,10 @@ async function start(): Promise<void> {
   });
 
   let art: BaseArt;
+  let battleArt: BattleArt;
   try {
-    art = await loadBaseArt(artUrl);
+    // Canvas text does not wait for web fonts by itself, so the damage numbers' font is asked for here.
+    [art, battleArt] = await Promise.all([loadBaseArt(artUrl), loadBattleArt(artUrl), document.fonts.load('700 36px "Alegreya Sans"')]);
   } catch {
     app.destroy(true);
     if (embeddedArt) showNotice(hudRoot, STRINGS.startFailed, STRINGS.previewBlockedHelp);
@@ -47,72 +63,40 @@ async function start(): Promise<void> {
   }
 
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const context: Stage = { app, hudRoot, artUrl, art, calm };
   const world = new BaseWorld({ strolling: !calm });
-  const camera = new Camera(MAP_SIZE, { width: app.screen.width, height: app.screen.height }, NODES.plaza);
-  const scene = new BaseScene(app, art, world, calm);
+  const save = new Save(browserStore());
   stage.append(app.canvas);
-  hudRoot.replaceChildren();
 
-  let openBuilding: Building | null = null;
-  let hovered: Building | null = null;
-  /** The view follows the chosen hero from each command until the player moves it by hand. */
-  let following = false;
-
-  const chooseBuilding = (building: Building) => {
-    openBuilding = building;
-    following = true;
-    hud.open(building);
-    world.sendToBuilding(world.selectedHero, building);
+  let screen: Screen | null = null;
+  const show = (place: string, open: () => Screen) => {
+    screen?.destroy();
+    hudRoot.replaceChildren();
+    document.title = `${STRINGS.title} · ${place}`;
+    screen = open();
   };
-  const closePanel = () => {
-    openBuilding = null;
-    hud.close();
+  const showBase = (find: HeroId | null = null) =>
+    show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: () => showAuto(save.auto!.plan.floor), heroes: () => showHeroes(null) }, find));
+  const goHome = () => showBase();
+  const showHeroes = (chosen: string | null) =>
+    show(STRINGS.heroes, () => new HeroesScreen(context, save, chosen, { leave: goHome, formation: (id) => prepare(null, 1, () => showHeroes(id)), find: showBase }));
+  /** Choosing a floor never starts a battle by itself: the player sees the squad first. Without a floor it only edits the squad. */
+  const prepare = (floor: number | null, speed: Speed, back: () => void = goHome) =>
+    show(STRINGS.formation, () => new FormationScreen(context, save, floor, { leave: back, fight: () => fight(floor!, speed) }));
+  const repeat = (floor: number, battles: number) => {
+    save.startAuto(floor, battles, crypto.getRandomValues(new Uint32Array(1))[0]!, Date.now());
+    showAuto(floor);
   };
-  const hud = new Hud(hudRoot, world, artUrl, {
-    chooseBuilding,
-    closePanel,
-    chooseHero: (id) => {
-      world.selected = id;
-      following = true;
-    },
-  });
+  const afterBattle = (floor: number, speed: Speed): ResultActions => ({ leave: goHome, again: () => fight(floor, speed), prepare: (n) => prepare(n, speed), repeat });
+  const showAuto = (floor: number) => show(STRINGS.floor(floor), () => new AutoWatchScreen(context, battleArt, save, afterBattle(floor, 1)));
+  const showBattle = (floor: number, speed: Speed) => show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, (next) => afterBattle(floor, next)));
+  /** A cleared floor is a batch of one, on the same clock as every repeat. */
+  const fight = (floor: number, speed: Speed) => (save.isCleared(floor) ? repeat(floor, 1) : showBattle(floor, speed));
+  showBase();
 
-  attachInput(app.canvas, camera, {
-    tap: (point) => {
-      const hit = world.pick(point);
-      if (hit.type === "hero") {
-        world.selected = hit.hero.art.id;
-      } else if (hit.type === "building") {
-        chooseBuilding(hit.building);
-      } else {
-        closePanel();
-        hud.dismissHint();
-        const hero = world.selectedHero;
-        world.send(hero, hit.point);
-        following = true;
-        if (hero.walker.walking) scene.markDestination(hero.walker.destination);
-      }
-    },
-    moved: () => {
-      following = false;
-    },
-    hover: (point) => {
-      const hit = point ? world.pick(point) : null;
-      hovered = hit?.type === "building" ? hit.building : null;
-      app.canvas.style.cursor = hit && hit.type !== "ground" ? "pointer" : "default";
-    },
-  });
-
-  app.renderer.on("resize", (width: number, height: number) => camera.resize({ width, height }));
-  app.ticker.add((ticker) => {
-    // Cap the step so heroes do not jump after the tab was in the background.
-    const seconds = Math.min(ticker.deltaMS / 1000, 0.1);
-    world.update(seconds);
-    if (following) camera.follow(world.selectedHero.walker.position, seconds);
-    const lit = new Set([openBuilding, hovered].flatMap((b) => (b ? [b.id] : [])));
-    scene.update(seconds, world, camera, lit);
-    hud.update(world, camera, hovered?.id ?? null);
-  });
+  app.renderer.on("resize", (width: number, height: number) => screen?.resize(width, height));
+  // Cap the step so nothing jumps after the tab was in the background.
+  app.ticker.add((ticker) => screen?.update(Math.min(ticker.deltaMS / 1000, 0.1)));
 }
 
 start().catch((error: unknown) => {

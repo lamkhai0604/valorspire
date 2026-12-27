@@ -19,6 +19,7 @@ model Account {
   heroes       Hero[]
   battles      Battle[]
   floorClears  FloorClear[]
+  autoBatches  AutoBatch[]
 }
 
 model Session {
@@ -44,6 +45,8 @@ model Player {
   /// Owner decision D2: recruitment opens after the first floor 5 clear.
   gachaUnlocked  Boolean  @default(false)
   infirmaryLevel Int      @default(1)
+  /// Formation of the main squad, a FormationId of the simulator.
+  formation      String   @default("2-2")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
@@ -61,25 +64,24 @@ model Hero {
   templateId   String
   origin       HeroOrigin
   level        Int        @default(1)
-  /// Current stars, raised by ascension.
-  stars        Int
-  /// Stars when the hero was obtained; fixed (hero design v0.1, option B).
-  originStars  Int
-  /// One of the seven combat classes, or null until the player chooses (summoned heroes start without one).
-  heroClass    String?
-  /// The hero's one innate talent, or null for the starter heroes until talents are assigned.
-  talentId     String?
-  /// Six card stats (hp, atk, def, mag, spd, luk) for summoned heroes; null for starters, which use their template.
-  cardStats    Json?
+  /// Experience towards the next level, or the reserve at the level cap.
+  xp           Int        @default(0)
+  /// 1-6, raised by ascension. Rarity, class and talent belong to the template, not to this row.
+  stars        Int        @default(1)
+  /// Hero Souls of this hero, spent to raise its stars.
+  souls        Int        @default(0)
   /// 0-3 when in the squad, null otherwise. Unique per account.
   squadSlot    Int?
   injuredUntil DateTime?
   /// Locked by a dispatch until this time.
   busyUntil    DateTime?
+  /// Set while an Auto Repeat uses this hero.
+  autoBatchId  String?    @db.Uuid
   createdAt    DateTime   @default(now())
 
+  /// One playable copy per hero; later copies become Hero Souls (hero progression v0.2).
+  @@unique([accountId, templateId])
   @@unique([accountId, squadSlot])
-  @@index([accountId])
 }
 
 enum BattleKind {
@@ -144,4 +146,23 @@ model FloorClear {
   clearedAt DateTime
 
   @@id([accountId, floor])
+}
+
+/// One Auto Repeat of a cleared tower floor. At most one per account has no `endedAt` (partial unique index in the migration).
+model AutoBatch {
+  id             String    @id @default(uuid()) @db.Uuid
+  accountId      String    @db.Uuid
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  /// PRIVATE. Floor, count, seed, every template and the squad at the start. The seed reveals the future.
+  plan           Json
+  /// Finished battles, current levels and any stop. It never holds a future result.
+  state          Json
+  startedAt      DateTime
+  endedAt        DateTime?
+  /// When the player closed the summary.
+  seenAt         DateTime?
+
+  @@unique([accountId, idempotencyKey])
+  @@index([accountId, startedAt])
 }

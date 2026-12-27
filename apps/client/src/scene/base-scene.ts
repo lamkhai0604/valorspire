@@ -1,50 +1,44 @@
-import { Application, BlurFilter, Container, Graphics, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
+import { Application, BlurFilter, Container, Graphics, Sprite, type Texture } from "pixi.js";
 import { BUILDINGS, MAP_SIZE, type Building } from "../world/base-map.ts";
 import type { BaseWorld, HeroState } from "../world/base-world.ts";
 import type { Camera } from "../world/camera.ts";
-import { FACINGS, type Facing } from "../world/facing.ts";
+import { FACINGS, turnTowards, type Facing } from "../world/facing.ts";
 import type { Point } from "../world/geometry.ts";
-import { CELL, HEROES, type HeroId } from "../world/heroes.ts";
+import { CELL, HEROES, WALK_CELL, walkFrame, type HeroId } from "../world/heroes.ts";
+import { cutIdle, cutWalk, loadTexture } from "./textures.ts";
 
 const PETALS = 16;
 const GOLD = 0xffd982;
+/** Seconds a hero shows each facing while turning, so a turn sweeps round instead of jumping. */
+const TURN_STEP = 0.06;
 
 export interface BaseArt {
   map: Texture;
   sheets: Record<HeroId, Record<Facing, Texture>>;
-}
-
-/**
- * Loads through an <img> element. PixiJS's own loader fetches the file, which
- * the single-file build cannot do where a page may not make requests, such as
- * a file preview.
- */
-async function loadTexture(url: string): Promise<Texture> {
-  const image = new Image();
-  await new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error("image did not load"));
-    image.src = url;
-  });
-  // Mipmaps keep the 512 px frames clean when they are drawn at about a quarter of that size.
-  return new Texture({ source: new ImageSource({ resource: image, autoGenerateMipmaps: true }) });
+  walks: Record<HeroId, Record<Facing, Texture[]>>;
 }
 
 export async function loadBaseArt(artUrl: (file: string) => string): Promise<BaseArt> {
   const load = (file: string) => loadTexture(artUrl(file));
-  const [map, ...sheets] = await Promise.all([load("base-day.png"), ...HEROES.map((h) => load(h.sheet))]);
-  if (!map || sheets.some((s) => !s)) throw new Error("art missing");
-  const cut = (sheet: Texture) =>
-    Object.fromEntries(
-      FACINGS.map((f, i) => [f, new Texture({ source: sheet.source, frame: new Rectangle((i % 4) * CELL, Math.floor(i / 4) * CELL, CELL, CELL) })]),
-    ) as Record<Facing, Texture>;
-  return { map, sheets: Object.fromEntries(HEROES.map((h, i) => [h.id, cut(sheets[i]!)])) as BaseArt["sheets"] };
+  const [map, sheets, walkSheets] = await Promise.all([
+    load("base-day.png"),
+    Promise.all(HEROES.map((h) => load(h.sheet))),
+    Promise.all(HEROES.map((h) => load(h.walkSheet))),
+  ]);
+  return {
+    map,
+    sheets: Object.fromEntries(HEROES.map((h, i) => [h.id, cutIdle(sheets[i]!)])) as BaseArt["sheets"],
+    walks: Object.fromEntries(HEROES.map((h, i) => [h.id, cutWalk(walkSheets[i]!)])) as BaseArt["walks"],
+  };
 }
 
 interface HeroView {
   state: HeroState;
   root: Container;
   body: Sprite;
+  /** Facing on screen, which follows the walker's facing notch by notch. */
+  shown: Facing;
+  turnWait: number;
   ring: Graphics;
 }
 
@@ -98,7 +92,7 @@ export class BaseScene {
     body.scale.set(state.art.scale);
     root.addChild(shadow, ring, body);
     this.heroLayer.addChild(root);
-    return { state, root, body, ring };
+    return { state, root, body, ring, shown: state.walker.facing, turnWait: 0 };
   }
 
   /** Shows where the chosen hero is heading. */
@@ -119,21 +113,24 @@ export class BaseScene {
     this.marker.alpha = this.markerLife;
     this.marker.scale.set(1.5 - this.markerLife * 0.5);
 
-    for (const { state, root, body, ring } of this.heroes) {
+    for (const view of this.heroes) {
+      const { state, root, body, ring } = view;
       const { walker, art } = state;
-      const pivot = art.pivots[walker.facing];
-      body.texture = this.art.sheets[art.id][walker.facing];
+      view.turnWait -= seconds;
+      if (view.shown !== walker.facing && view.turnWait <= 0) {
+        view.shown = this.calm ? walker.facing : turnTowards(view.shown, walker.facing);
+        view.turnWait = TURN_STEP;
+      }
+      const pivot = art.pivots[view.shown];
+      const moving = walker.walking;
+      body.texture = moving ? this.art.walks[art.id][view.shown][walkFrame(walker.travelled)]! : this.art.sheets[art.id][view.shown];
       body.anchor.set(pivot.x / CELL, pivot.y / CELL);
       root.position.set(walker.position.x, walker.position.y);
       root.zIndex = walker.position.y;
       ring.visible = art.id === world.selected;
-      // Stand-in motion until walk frames exist: a hop and sway per step, and slow breathing at rest.
-      const step = walker.travelled / 11;
-      const moving = walker.walking && !this.calm;
-      body.y = moving ? -Math.abs(Math.sin(step)) * 3.6 : 0;
-      body.rotation = moving ? Math.sin(step) * 0.035 : 0;
+      const scale = art.scale * (moving ? CELL / WALK_CELL : 1);
       const breath = this.calm || moving ? 0 : Math.sin(this.time * 2 + art.name.length) * 0.008;
-      body.scale.set(art.scale, art.scale * (1 + breath));
+      body.scale.set(scale, scale * (1 + breath));
     }
 
     for (const p of this.petals) {
@@ -144,5 +141,10 @@ export class BaseScene {
       p.view.position.set(p.x, p.y);
       p.view.rotation = this.time * 0.8 + p.phase;
     }
+  }
+
+  destroy(): void {
+    // Textures stay: the battle and the next visit to the base use them again.
+    this.stage.destroy({ children: true });
   }
 }

@@ -19,16 +19,22 @@ describe.skipIf(!TEST_DATABASE_URL)("accounts and sessions", () => {
       [0, "H01", "ready", "STARTER"],
       [1, "H02", "ready", "STARTER"],
       [2, "H04", "ready", "STARTER"],
-      [3, "H06", "ready", "STARTER"],
+      [3, "H03", "ready", "STARTER"],
     ]);
-    // Hero design v0.1: original stars fixed, classes for the starter four, no ascension at level 1.
+    // Hero progression v0.2: fixed class and rarity, everyone starts at 1 star.
     const full = (await client(t.app, token).call("GET", "/me")).json().heroes as Array<Record<string, unknown>>;
-    expect(full.map((h) => [h["heroClass"], h["stars"], h["originStars"], h["canAscend"]])).toEqual([
-      ["tanker", 3, 3, false],
-      ["warrior", 2, 2, false],
-      ["archer", 1, 1, false],
-      ["healer", 1, 1, false],
+    expect(full.map((h) => [h["heroClass"], h["rarity"], h["stars"], h["levelCap"], h["trainingBudget"], h["nextStar"]])).toEqual([
+      ["tanker", "common", 1, 20, 50, { stars: 2, souls: 1 }],
+      ["archer", "common", 1, 20, 50, { stars: 2, souls: 1 }],
+      ["mage", "common", 1, 20, 50, { stars: 2, souls: 1 }],
+      ["healer", "common", 1, 20, 50, { stars: 2, souls: 1 }],
     ]);
+  });
+
+  it("an account can hold only one copy of each hero", async () => {
+    await register(t.app);
+    const hero = await t.db.hero.findFirstOrThrow({ where: { templateId: "H01" } });
+    await expect(t.db.hero.create({ data: { accountId: hero.accountId, templateId: "H01", origin: "GACHA" } })).rejects.toMatchObject({ code: "P2002" });
   });
 
   it("emails are unique regardless of case", async () => {

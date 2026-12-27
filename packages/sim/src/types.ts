@@ -1,9 +1,13 @@
+import type { FormationId } from "./formation.ts";
+import type { HeroKit, KitSlot } from "./kit.ts";
+
 /**
  * Data contracts for the battle simulator.
  * All numbers are integers. Time is measured in ticks (TICKS_PER_SECOND per second).
  */
 
 export type Role = "tank" | "warrior" | "assassin" | "archer" | "mage" | "healer";
+export type Rarity = "common" | "rare" | "epic";
 export type DamageType = "physical" | "magic";
 export type Side = "ally" | "enemy";
 export type Mode = "normal" | "survival";
@@ -20,7 +24,7 @@ export interface Stats {
   mdef: number;
   /** Ticks between actions. Not scaled by level or stars. */
   attackIntervalTicks: number;
-  /** 1 = melee (front-row rule applies), 2-3 = ranged. */
+  /** 1 = melee (only reaches the nearest rank), 2-3 = ranged. */
   range: number;
   /** Critical chance in per-mille (0-1000). Crits deal 150%. */
   critPerMille: number;
@@ -28,9 +32,10 @@ export interface Stats {
 
 /**
  * How a unit picks its target.
- * - nearest: lowest slot among reachable enemies (front row first)
+ * - nearest: lowest slot among reachable enemies
  * - lowestHp / highestAtk: among reachable enemies
- * - backRowFirst: back-row enemies if any alive, ignoring the melee front-row rule
+ * - backRowFirst: the farthest rank with a living enemy, also for melee units
+ * - flank: the last slot of the nearest rank, for ranged units too
  * - lowestHpAlly: living ally with the lowest HP ratio, self included
  * - self
  */
@@ -39,6 +44,7 @@ export type TargetPolicy =
   | "lowestHp"
   | "highestAtk"
   | "backRowFirst"
+  | "flank"
   | "lowestHpAlly"
   | "self";
 
@@ -79,14 +85,18 @@ export interface UnitTemplate {
   id: string;
   name: string;
   role: Role;
+  /** Fixed per hero. Left out means common; enemies have none. */
+  rarity?: Rarity;
   /** Damage type of the basic attack. */
   damageType: DamageType;
   stats: Stats;
   skill?: SkillDef;
   rules: BehaviorRule[];
+  /** Heroes with a full kit. It replaces `skill` and `rules`. */
+  kit?: HeroKit;
 }
 
-/** Hero slots: 0-1 front row, 2-3 back row. */
+/** Hero slots 0-3. The formation says which rank each one stands in. */
 export interface SquadMember {
   templateId: string;
   slot: number;
@@ -122,7 +132,7 @@ export interface Encounter {
 /**
  * A helping hero that fights beside the squad without taking one of its four
  * slots (owner decision D1/D2: one extra hero joins on floor 5).
- * It stands in the back row and is targetable like any ally.
+ * It stands in the rearmost rank and is targetable like any ally.
  */
 export interface HelperSpec {
   member: Omit<SquadMember, "slot">;
@@ -137,6 +147,8 @@ export interface BattleInput {
   heroes: Readonly<Record<string, UnitTemplate>>;
   enemies: Readonly<Record<string, UnitTemplate>>;
   squad: SquadMember[];
+  /** Defaults to 2-2. */
+  formation?: FormationId;
   helper?: HelperSpec;
   encounter: Encounter;
   /**
@@ -150,11 +162,23 @@ export interface BattleInput {
 export type BattleEvent =
   | { t: number; type: "spawn"; wave: number; units: string[] }
   | { t: number; type: "join"; unit: string; templateId: string }
-  | { t: number; type: "attack"; src: string; dst: string; value: number; crit: boolean; hp: number }
-  | { t: number; type: "skill"; src: string; skill: string; dst: string; value: number; crit: boolean; hp: number }
+  /** One action of a hero with a kit, before its hits. `energy` is what the hero has afterwards. */
+  | { t: number; type: "cast"; src: string; skill: string; slot: KitSlot; energy: number }
+  /** `value` is what reached the target's health. `absorbed` is what its shields took, left out when nothing. */
+  | { t: number; type: "attack"; src: string; dst: string; value: number; crit: boolean; hp: number; absorbed?: number }
+  | { t: number; type: "skill"; src: string; skill: string; dst: string; value: number; crit: boolean; hp: number; absorbed?: number }
+  /** Part of a hit on `from`, taken by the guardian `dst`. */
+  | { t: number; type: "transfer"; from: string; dst: string; value: number; hp: number; absorbed?: number }
+  /** `total` is everything `dst` has afterwards from this skill. It ends at tick `until`. */
+  | { t: number; type: "shield"; src: string; skill: string; dst: string; value: number; total: number; until: number }
+  | { t: number; type: "status"; src: string; skill: string; dst: string; status: StatusId; until: number }
+  /** A harmful or helpful effect removed before its time. */
+  | { t: number; type: "remove"; src: string; dst: string; status: StatusId | "shield" }
   | { t: number; type: "heal"; src: string; skill: string; dst: string; value: number; overheal: number; hp: number }
   | { t: number; type: "death"; unit: string }
   | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
+
+export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard";
 
 export type Outcome = "win" | "loss" | "timeout";
 
@@ -170,6 +194,7 @@ export interface BattleHeader {
   seed: number;
   encounterId: string;
   mode: Mode;
+  formation: FormationId;
   ticksPerSecond: number;
   /** Template id of the helper, or null. */
   helperId: string | null;

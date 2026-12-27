@@ -1,4 +1,6 @@
-import { CRIT_MULTIPLIER_PCT, ENGINE_VERSION, HELPER_SLOT, TICKS_PER_SECOND } from "./constants.ts";
+import { CRIT_MULTIPLIER_PCT, DAMAGE_SPREAD_PCT, ENGINE_VERSION, HELPER_SLOT, TICKS_PER_SECOND } from "./constants.ts";
+import { DEFAULT_FORMATION, enemyRank, heroRank, type FormationId } from "./formation.ts";
+import { MAX_ENERGY, type KitAction, type KitCondition, type KitEffect, type KitScale, type KitSlot, type KitTarget } from "./kit.ts";
 import { cyrb53 } from "./hash.ts";
 import { Rng } from "./rng.ts";
 import { scaleStats } from "./scaling.ts";
@@ -14,16 +16,33 @@ import type {
   Outcome,
   Side,
   Stats,
+  StatusId,
   TargetPolicy,
   UnitSummary,
   UnitTemplate,
 } from "./types.ts";
 import { validateBattleInput } from "./validate.ts";
 
+interface Shield {
+  src: Unit;
+  skill: string;
+  value: number;
+  until: number;
+}
+
+/** A timed effect. It holds while the tick is before `until`, so it ends before anyone acts on that tick. */
+interface Timed {
+  src: Unit;
+  pct: number;
+  until: number;
+}
+
 interface Unit {
   uid: string;
   side: Side;
   slot: number;
+  /** 0 = nearest the other side. Fixed for the whole battle; nobody steps up when a hero falls. */
+  rank: number;
   template: UnitTemplate;
   stats: Stats;
   maxHp: number;
@@ -31,16 +50,32 @@ interface Unit {
   alive: boolean;
   actionTimer: number;
   skillCooldown: number;
+  /** The rest is only used in battles with hero kits. */
+  energy: number;
+  cooldownA: number;
+  cooldownB: number;
+  passiveReadyAt: number;
+  /** Next basic attack within this tick is stronger (after a dispel). */
+  empoweredUntil: number;
+  shields: Shield[];
+  statuses: Partial<Record<StatusId, Timed>>;
+  lastTarget: Unit | null;
   /** Enemies only: index of the wave the unit came with. */
   wave: number;
 }
 
-const isFrontRow = (u: Unit): boolean => (u.side === "ally" ? u.slot < 2 : u.slot < 3);
+const inRank = (units: Unit[], rank: number): Unit[] => units.filter((u) => u.rank === rank);
 
 const bySlot = (a: Unit, b: Unit): number => a.slot - b.slot;
 
 /** Ratio in per-mille so comparisons stay integer. */
 const hpPerMille = (u: Unit): number => Math.floor((u.hp * 1000) / u.maxHp);
+/** Exact, for the thresholds of hero kits. */
+const below = (u: Unit, pct: number): boolean => u.hp * 100 < u.maxHp * pct;
+/** Lowest share of health first; the earlier unit wins a tie. */
+const mostHurt = (units: Unit[]): Unit | undefined => units.reduce<Unit | undefined>((best, u) => (!best || u.hp * best.maxHp < best.hp * u.maxHp ? u : best), undefined);
+const percent = (value: number, pct: number): number => Math.floor((value * pct + 50) / 100);
+const HARMFUL = ["stun", "taunt", "mark", "weakenAtk", "weakenMdef"] as const satisfies readonly StatusId[];
 
 class Battle {
   private readonly rng: Rng;
@@ -50,6 +85,7 @@ class Battle {
   private readonly squadSize: number;
   private helper: Unit | null = null;
   private readonly requireSquadSurvivor: boolean;
+  private readonly formation: FormationId;
   private enemies: Unit[] = [];
   private tick = 0;
   private nextWave = 0;
@@ -61,11 +97,12 @@ class Battle {
   constructor(input: BattleInput) {
     this.input = input;
     this.rng = new Rng(input.seed);
+    this.formation = input.formation ?? DEFAULT_FORMATION;
     this.requireSquadSurvivor = input.requireSquadSurvivor ?? false;
     const squad = [...input.squad].sort((a, b) => a.slot - b.slot);
     for (const m of squad) {
       const template = input.heroes[m.templateId]!;
-      this.allies.push(this.makeUnit(`A${m.slot}`, "ally", m.slot, template, scaleStats(template.stats, m.level, m.stars)));
+      this.allies.push(this.makeUnit(`A${m.slot}`, "ally", m.slot, template, scaleStats(template.stats, m.level, m.stars, template.rarity)));
     }
     this.squadSize = this.allies.length;
   }
@@ -78,7 +115,7 @@ class Battle {
   private joinHelper(): void {
     const spec = this.input.helper!;
     const template = this.input.heroes[spec.member.templateId]!;
-    const unit = this.makeUnit("H", "ally", HELPER_SLOT, template, scaleStats(template.stats, spec.member.level, spec.member.stars));
+    const unit = this.makeUnit("H", "ally", HELPER_SLOT, template, scaleStats(template.stats, spec.member.level, spec.member.stars, template.rarity));
     this.helper = unit;
     this.allies.push(unit);
     this.log.push({ t: this.tick, type: "join", unit: unit.uid, templateId: template.id });
@@ -95,6 +132,7 @@ class Battle {
       uid,
       side,
       slot,
+      rank: side === "ally" ? heroRank(this.formation, slot) : enemyRank(slot),
       template,
       stats,
       maxHp: stats.hp,
@@ -102,6 +140,14 @@ class Battle {
       alive: true,
       actionTimer: stats.attackIntervalTicks,
       skillCooldown: template.skill?.cooldownTicks ?? 0,
+      energy: 0,
+      cooldownA: 0,
+      cooldownB: 0,
+      passiveReadyAt: 0,
+      empoweredUntil: 0,
+      shields: [],
+      statuses: {},
+      lastTarget: null,
       wave: -1,
     };
   }
@@ -130,22 +176,19 @@ class Battle {
     return u.side === "ally" ? "enemy" : "ally";
   }
 
-  /** Enemies this unit may hit. Melee units must hit the front row while it stands. */
+  /** Enemies this unit may hit. Melee units only reach the nearest rank that still has someone standing. */
   private reachable(u: Unit, policy: TargetPolicy): Unit[] {
     const foes = this.living(this.opponentsOf(u)).sort(bySlot);
-    if (policy === "backRowFirst") {
-      const back = foes.filter((f) => !isFrontRow(f));
-      return back.length > 0 ? back : foes;
-    }
-    if (u.stats.range <= 1) {
-      const front = foes.filter(isFrontRow);
-      if (front.length > 0) return front;
-    }
+    if (policy === "backRowFirst") return inRank(foes, Math.max(...foes.map((f) => f.rank)));
+    if (u.stats.range <= 1 || policy === "flank") return inRank(foes, Math.min(...foes.map((f) => f.rank)));
     return foes;
   }
 
   private pickTarget(u: Unit, policy: TargetPolicy): Unit | undefined {
     if (policy === "self") return u;
+    // A taunt redirects every single-target attack, whatever rank the taunter stands in.
+    const taunt = policy === "lowestHpAlly" ? undefined : this.status(u, "taunt");
+    if (taunt?.src.alive) return taunt.src;
     if (policy === "lowestHpAlly") {
       const allies = this.living(u.side).sort(bySlot);
       return allies.reduce<Unit | undefined>((best, a) => (!best || hpPerMille(a) < hpPerMille(best) ? a : best), undefined);
@@ -159,6 +202,8 @@ class Battle {
       case "nearest":
       case "backRowFirst":
         return pool[0];
+      case "flank":
+        return pool.at(-1);
     }
   }
 
@@ -188,26 +233,84 @@ class Battle {
   }
 
   private act(u: Unit): void {
+    if (u.template.kit) return this.kitTurn(u);
     for (const rule of u.template.rules) {
       if (this.tryRule(u, rule)) return;
     }
     this.basicAttack(u, "nearest");
   }
 
+  /** The effect if it still holds. */
+  private status(u: Unit, id: StatusId): Timed | undefined {
+    const found = u.statuses[id];
+    return found && this.tick < found.until ? found : undefined;
+  }
+
+  private statOf(u: Unit, stat: "atk" | "def" | "matk" | "mdef"): number {
+    let value = u.stats[stat];
+    const talent = u.template.kit?.talent;
+    if (stat === "def" && talent?.type === "defence") value = percent(value, 100 + talent.pct);
+    const weaken = stat === "atk" ? this.status(u, "weakenAtk") : stat === "mdef" ? this.status(u, "weakenMdef") : undefined;
+    return weaken ? percent(value, 100 - weaken.pct) : value;
+  }
+
   private computeDamage(attacker: Unit, target: Unit, type: DamageType, powerPct: number): { value: number; crit: boolean } {
-    const attack = type === "physical" ? attacker.stats.atk : attacker.stats.matk;
-    const defence = type === "physical" ? target.stats.def : target.stats.mdef;
-    let value = Math.floor((Math.floor((attack * powerPct) / 100) * 100) / (100 + defence));
-    // Always roll so the RNG sequence does not depend on crit stats.
-    const crit = this.rng.chance(attacker.stats.critPerMille);
+    const attack = this.statOf(attacker, type === "physical" ? "atk" : "matk");
+    return this.rollDamage(attacker, target, type, Math.floor((attack * powerPct) / 100), 0);
+  }
+
+  private rollDamage(attacker: Unit, target: Unit, type: DamageType, raw: number, extraCrit: number): { value: number; crit: boolean } {
+    const { passive, talent } = attacker.template.kit ?? {};
+    let defence = this.statOf(target, type === "physical" ? "def" : "mdef");
+    if (type === "magic" && talent?.type === "pierceMagic") defence = percent(defence, 100 - talent.pct);
+    let value = Math.floor((raw * 100) / (100 + defence));
+    // Every hit takes two rolls, spread then crit, so the random sequence does not depend on stats.
+    const roll = 100 - DAMAGE_SPREAD_PCT + this.rng.int(2 * DAMAGE_SPREAD_PCT + 1);
+    value = Math.floor((value * roll + 50) / 100); // Rounded to nearest, so the average does not drift down.
+    const crit = this.rng.chance(Math.min(1000, attacker.stats.critPerMille + extraCrit));
     if (crit) value = Math.floor((value * CRIT_MULTIPLIER_PCT) / 100);
+    const mark = this.status(target, "mark");
+    if (mark) value = percent(value, 100 + mark.pct);
+    if (passive?.type === "finisher" && below(target, passive.belowPct)) value = percent(value, 100 + passive.pct);
     return { value: Math.max(1, value), crit };
   }
 
-  /** Lowers HP. The caller logs the hit, then calls settleDeath so the death follows the hit in the log. */
-  private applyDamage(target: Unit, value: number): number {
-    target.hp = Math.max(0, target.hp - value);
-    return target.hp;
+  /** Shields first, the one that ends soonest before the others. Returns what got through. */
+  private absorb(target: Unit, value: number): { through: number; absorbed: number } {
+    target.shields = target.shields.filter((s) => s.value > 0 && this.tick < s.until).sort((a, b) => a.until - b.until || a.src.slot - b.src.slot);
+    let through = value;
+    for (const shield of target.shields) {
+      const taken = Math.min(shield.value, through);
+      shield.value -= taken;
+      through -= taken;
+    }
+    return { through, absorbed: value - through };
+  }
+
+  /**
+   * Lowers HP through shields and a guardian. The caller's event is logged first,
+   * then the guardian's share, then any deaths, so deaths follow the hit.
+   */
+  private hit(u: Unit, target: Unit, value: number, crit: boolean, skill: string | null): void {
+    const { through, absorbed } = this.absorb(target, value);
+    const guard = this.status(target, "guard");
+    const guardian = guard && guard.src !== target && guard.src.alive ? guard.src : null;
+    const share = guardian ? percent(through, guard!.pct) : 0;
+    const own = through - share;
+    target.hp = Math.max(0, target.hp - own);
+    const extra = absorbed > 0 ? { absorbed } : {};
+    const common = { src: u.uid, dst: target.uid, value: own, crit, hp: target.hp, ...extra };
+    if (skill === null) this.log.push({ t: this.tick, type: "attack", ...common });
+    else this.log.push({ t: this.tick, type: "skill", src: u.uid, skill, dst: target.uid, value: own, crit, hp: target.hp, ...extra });
+    if (guardian && share > 0) {
+      const moved = this.absorb(guardian, share);
+      guardian.hp = Math.max(0, guardian.hp - moved.through);
+      this.log.push({ t: this.tick, type: "transfer", from: target.uid, dst: guardian.uid, value: moved.through, hp: guardian.hp, ...(moved.absorbed > 0 ? { absorbed: moved.absorbed } : {}) });
+    }
+    u.lastTarget = target;
+    this.settleDeath(target);
+    if (guardian) this.settleDeath(guardian);
+    if (target.side === "ally") this.lastLine();
   }
 
   private settleDeath(target: Unit): void {
@@ -221,9 +324,7 @@ class Battle {
     const target = this.pickTarget(u, policy);
     if (!target || target.side === u.side) return false;
     const { value, crit } = this.computeDamage(u, target, u.template.damageType, 100);
-    const hp = this.applyDamage(target, value);
-    this.log.push({ t: this.tick, type: "attack", src: u.uid, dst: target.uid, value, crit, hp });
-    this.settleDeath(target);
+    this.hit(u, target, value, crit, null);
     return true;
   }
 
@@ -244,13 +345,221 @@ class Battle {
       if (targets.length === 0) return false;
       for (const target of targets) {
         const { value, crit } = this.computeDamage(u, target, skill.damageType, skill.powerPct);
-        const hp = this.applyDamage(target, value);
-        this.log.push({ t: this.tick, type: "skill", src: u.uid, skill: skill.id, dst: target.uid, value, crit, hp });
-        this.settleDeath(target);
+        this.hit(u, target, value, crit, skill.id);
       }
     }
     u.skillCooldown = skill.cooldownTicks;
     return true;
+  }
+
+  // Hero kits
+
+  /** Ultimate, then skill A, then B, then the basic attack: the first one that can be used. */
+  private kitTurn(u: Unit): void {
+    const kit = u.template.kit!;
+    const ultimateReady = u.energy >= MAX_ENERGY;
+    if (ultimateReady && !this.healFirst(u) && this.use(u, "ultimate", kit.ultimate)) return;
+    if (u.cooldownA === 0 && this.use(u, "a", kit.a)) {
+      u.cooldownA = kit.a.cooldownTicks;
+      return;
+    }
+    if (u.cooldownB === 0 && this.use(u, "b", kit.b)) {
+      u.cooldownB = kit.b.cooldownTicks;
+      return;
+    }
+    this.use(u, "attack", kit.attack);
+  }
+
+  /**
+   * A rescue ultimate waits when its only reason is one ally in danger and
+   * skill A alone is sure to bring that ally back to safety.
+   */
+  private healFirst(u: Unit): boolean {
+    const kit = u.template.kit!;
+    const when = kit.ultimate.when;
+    if (when?.type !== "rescue" || u.cooldownA > 0) return false;
+    const allies = this.living(u.side);
+    if (allies.filter((a) => below(a, when.twoPct)).length >= 2 || this.harmed(allies) >= 2) return false;
+    const heal = kit.a.effects.find((e) => e.type === "heal");
+    const target = mostHurt(allies);
+    if (!heal || !target) return false;
+    return !below({ ...target, hp: Math.min(target.maxHp, target.hp + this.healAmount(u, heal.matkPct)) }, when.twoPct);
+  }
+
+  private harmed(units: Unit[]): number {
+    return units.filter((a) => HARMFUL.some((id) => this.status(a, id))).length;
+  }
+
+  private kitConditionHolds(u: Unit, c: KitCondition): boolean {
+    const foes = this.living(this.opponentsOf(u));
+    switch (c.type) {
+      case "enemiesAtLeast":
+        return foes.length >= c.count;
+      case "tauntUseful":
+        return foes.length >= 2 || foes.some((f) => f.template.skill?.target === "backRowFirst" || f.template.rules.some((r) => r.target === "backRowFirst"));
+      case "rescue": {
+        const allies = this.living(u.side);
+        return allies.filter((a) => below(a, c.twoPct)).length >= 2 || allies.some((a) => below(a, c.onePct)) || this.harmed(allies) >= 2;
+      }
+    }
+  }
+
+  private kitTargets(u: Unit, { pick, preferMarkedBelowPct, belowPct }: KitTarget): Unit[] {
+    const allies = this.living(u.side).sort(bySlot);
+    const foes = this.living(this.opponentsOf(u)).sort(bySlot);
+    if (pick === "allAllies") return allies;
+    if (pick === "allEnemies") return foes;
+    if (pick === "lowestHpAlly") {
+      const ally = mostHurt(allies);
+      return ally && (belowPct === undefined || below(ally, belowPct)) ? [ally] : [];
+    }
+    if (preferMarkedBelowPct !== undefined) {
+      const marked = foes.find((f) => this.status(f, "mark") && (preferMarkedBelowPct >= 100 || below(f, preferMarkedBelowPct)));
+      if (marked) return [marked];
+    }
+    const most = (value: (f: Unit) => number) => foes.reduce<Unit | undefined>((best, f) => (!best || value(f) > value(best) ? f : best), undefined);
+    let target: Unit | undefined;
+    switch (pick) {
+      case "nearest":
+        target = this.reachable(u, "nearest")[0];
+        break;
+      case "threat": {
+        const pool = this.reachable(u, "nearest");
+        target = pool.find((f) => f.lastTarget?.alive && below(f.lastTarget, 35)) ?? pool[0];
+        break;
+      }
+      case "lowestHp":
+        target = most((f) => -f.hp);
+        break;
+      case "highestAtk":
+        target = most((f) => this.statOf(f, "atk"));
+        break;
+      case "highestMatk":
+        target = most((f) => this.statOf(f, "matk"));
+        break;
+      case "highestMaxHp":
+        target = most((f) => f.maxHp);
+        break;
+    }
+    return target ? [target] : [];
+  }
+
+  private use(u: Unit, slot: KitSlot, action: KitAction): boolean {
+    if (action.when && !this.kitConditionHolds(u, action.when)) return false;
+    const targets = this.kitTargets(u, action.target);
+    if (targets.length === 0) return false;
+    u.energy = slot === "ultimate" ? u.energy - MAX_ENERGY : Math.min(MAX_ENERGY, u.energy + action.energy);
+    this.log.push({ t: this.tick, type: "cast", src: u.uid, skill: action.id, slot, energy: u.energy });
+    // Counted once, so the first kill of an area hit does not change the others.
+    const alone = this.living(this.opponentsOf(u)).length === 1;
+    for (const target of targets) {
+      for (const effect of action.effects) if (target.alive) this.apply(u, target, slot, action, effect, alone);
+    }
+    if (slot === "a") this.secondHeal(u, targets[0]!);
+    return true;
+  }
+
+  private apply(u: Unit, target: Unit, slot: KitSlot, action: KitAction, effect: KitEffect, alone: boolean): void {
+    switch (effect.type) {
+      case "damage": {
+        const { talent, passive } = u.template.kit!;
+        let raw = this.scaled(u, alone && effect.solo ? effect.solo : effect.scale);
+        if (slot === "attack" && passive.type === "afterDispel" && this.tick < u.empoweredUntil) {
+          raw = percent(raw, 100 + passive.pct);
+          u.empoweredUntil = 0;
+        }
+        const { value, crit } = this.rollDamage(u, target, effect.damageType, raw, slot === "attack" && talent.type === "attackCrit" ? talent.perMille : 0);
+        this.hit(u, target, value, crit, slot === "attack" ? null : action.id);
+        return;
+      }
+      case "heal":
+        return this.restore(u, target, action.id, effect.matkPct);
+      case "shield":
+        return this.shield(u, target, action.id, percent(u.maxHp, effect.maxHpPct ?? 0) + percent(this.statOf(u, "matk"), effect.matkPct ?? 0), effect.ticks);
+      case "cleanse":
+        return this.cleanse(u, target);
+      case "dispel":
+        return this.dispel(u, target);
+      case "stun":
+      case "taunt":
+        return this.inflict(u, target, action.id, effect.type, 0, effect.ticks);
+      case "mark":
+      case "guard":
+        return this.inflict(u, target, action.id, effect.type, effect.pct, effect.ticks);
+      case "weaken":
+        return this.inflict(u, target, action.id, effect.stat === "atk" ? "weakenAtk" : "weakenMdef", effect.pct, effect.ticks);
+    }
+  }
+
+  private scaled(u: Unit, scale: KitScale): number {
+    const sum = this.statOf(u, "atk") * (scale.atk ?? 0) + this.statOf(u, "def") * (scale.def ?? 0) + this.statOf(u, "matk") * (scale.matk ?? 0);
+    return Math.floor((sum + 50) / 100);
+  }
+
+  private healAmount(u: Unit, matkPct: number): number {
+    const talent = u.template.kit?.talent;
+    return percent(percent(this.statOf(u, "matk"), matkPct), 100 + (talent?.type === "healing" ? talent.pct : 0));
+  }
+
+  private restore(u: Unit, target: Unit, skill: string, matkPct: number): void {
+    const amount = this.healAmount(u, matkPct);
+    const value = Math.min(amount, target.maxHp - target.hp);
+    target.hp += value;
+    this.log.push({ t: this.tick, type: "heal", src: u.uid, skill, dst: target.uid, value, overheal: amount - value, hp: target.hp });
+  }
+
+  /** The same skill keeps the larger shield and starts its time again. Different skills add up. */
+  private shield(u: Unit, target: Unit, skill: string, value: number, ticks: number): void {
+    const until = this.tick + ticks;
+    const old = target.shields.find((s) => s.src === u && s.skill === skill && this.tick < s.until);
+    const total = Math.max(value, old?.value ?? 0);
+    target.shields = [...target.shields.filter((s) => s !== old), { src: u, skill, value: total, until }];
+    this.log.push({ t: this.tick, type: "shield", src: u.uid, skill, dst: target.uid, value, total, until });
+  }
+
+  private inflict(u: Unit, target: Unit, skill: string, status: StatusId, pct: number, ticks: number): void {
+    const until = this.tick + ticks;
+    target.statuses[status] = { src: u, pct, until };
+    this.log.push({ t: this.tick, type: "status", src: u.uid, skill, dst: target.uid, status, until });
+  }
+
+  /** Removes the harmful effect with the most time left. */
+  private cleanse(u: Unit, target: Unit): void {
+    const found = HARMFUL.filter((id) => this.status(target, id)).sort((a, b) => target.statuses[b]!.until - target.statuses[a]!.until)[0];
+    if (!found) return;
+    delete target.statuses[found];
+    this.log.push({ t: this.tick, type: "remove", src: u.uid, dst: target.uid, status: found });
+  }
+
+  /** Removes the shield with the most time left. Shields are the only removable helpful effect so far. */
+  private dispel(u: Unit, target: Unit): void {
+    const found = target.shields.filter((s) => s.value > 0 && this.tick < s.until).sort((a, b) => b.until - a.until)[0];
+    if (!found) return;
+    target.shields = target.shields.filter((s) => s !== found);
+    this.log.push({ t: this.tick, type: "remove", src: u.uid, dst: target.uid, status: "shield" });
+    const { passive } = u.template.kit!;
+    if (passive.type === "afterDispel") u.empoweredUntil = this.tick + passive.ticks;
+  }
+
+  private secondHeal(u: Unit, first: Unit): void {
+    const { passive } = u.template.kit!;
+    if (passive.type !== "secondHeal" || this.tick < u.passiveReadyAt) return;
+    const other = mostHurt(this.living(u.side).filter((a) => a !== first && a.hp < a.maxHp).sort(bySlot));
+    if (!other) return;
+    u.passiveReadyAt = this.tick + passive.cooldownTicks;
+    this.restore(u, other, passive.id, passive.matkPct);
+  }
+
+  /** Runs after every hit on the squad. It costs no action, and a stun does not stop it. */
+  private lastLine(): void {
+    for (const u of this.allies) {
+      const passive = u.template.kit?.passive;
+      if (!u.alive || passive?.type !== "lastLine" || this.tick < u.passiveReadyAt) continue;
+      const target = mostHurt(this.living("ally").filter((a) => a !== u && below(a, passive.belowPct)).sort(bySlot));
+      if (!target) continue;
+      u.passiveReadyAt = this.tick + passive.cooldownTicks;
+      this.shield(u, target, passive.id, percent(u.maxHp, passive.maxHpPct), passive.ticks);
+    }
   }
 
   /**
@@ -313,9 +622,13 @@ class Battle {
       for (const u of [...this.allies, ...this.enemies]) {
         if (!u.alive) continue;
         if (u.skillCooldown > 0) u.skillCooldown -= 1;
+        if (u.cooldownA > 0) u.cooldownA -= 1;
+        if (u.cooldownB > 0) u.cooldownB -= 1;
         u.actionTimer -= 1;
         if (u.actionTimer > 0) continue;
         u.actionTimer = u.stats.attackIntervalTicks;
+        // A stunned unit loses the action; it does not get it back later.
+        if (this.status(u, "stun")) continue;
         this.act(u);
       }
 
@@ -331,6 +644,7 @@ class Battle {
       seed: this.input.seed,
       encounterId: encounter.id,
       mode: encounter.mode,
+      formation: this.formation,
       ticksPerSecond: TICKS_PER_SECOND,
       helperId: this.input.helper?.member.templateId ?? null,
       helperJoinAtTick: this.input.helper?.joinAtTick ?? null,

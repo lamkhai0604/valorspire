@@ -16,6 +16,8 @@
   "dependencies": {
     "@fontsource/alegreya-sans": "^6.0.0",
     "@fontsource/alegreya-sc": "^6.0.0",
+    "@valorspire/game-data": "0.0.1",
+    "@valorspire/sim": "0.1.0",
     "pixi.js": "^8.24.0"
   }
 }

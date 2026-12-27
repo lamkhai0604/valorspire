@@ -1,0 +1,177 @@
+import { placeholderData } from "@valorspire/game-data";
+import { MAX_ENERGY, TICKS_PER_SECOND, scaleStats, type HeroKit, type KitAction, type KitEffect, type KitPassive, type KitScale, type KitSlot } from "@valorspire/sim";
+import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
+import type { HeroId } from "../world/heroes.ts";
+import type { SkillIcon } from "./icons.ts";
+
+/** Stats as the player reads them, worked out by the same formula the battle uses. */
+export interface ShownStat {
+  name: string;
+  value: number;
+  text: string;
+}
+
+export function shownStats(templateId: string, level: number, stars: number): ShownStat[] {
+  const template = placeholderData.heroes[templateId]!;
+  const s = scaleStats(template.stats, level, stars, template.rarity);
+  const whole = (name: string, value: number): ShownStat => ({ name, value, text: value.toLocaleString("en-US") });
+  const speed = TICKS_PER_SECOND / s.attackIntervalTicks;
+  return [
+    whole("Health", s.hp),
+    whole("Attack", s.atk),
+    whole("Defence", s.def),
+    whole("Magic", s.matk),
+    whole("Magic defence", s.mdef),
+    { name: "Speed", value: speed, text: `${speed.toFixed(2)}/s` },
+    { name: "Crit chance", value: s.critPerMille, text: `${s.critPerMille / 10}%` },
+  ];
+}
+
+export type SkillGroup = "active" | "passive" | "talent";
+
+export interface ShownSkill {
+  name: string;
+  group: SkillGroup;
+  /** Which active skill it is. Empty in the other groups, whose heading says it. */
+  kind: "Basic attack" | "Skill" | "Ultimate" | "";
+  cooldown: string;
+  text: string;
+  icon: SkillIcon;
+}
+
+type EffectOf<T extends KitEffect["type"]> = Extract<KitEffect, { type: T }>;
+/** The one effect of this kind that an action has. A missing one is a mistake in this file, caught by the tests. */
+function part<T extends KitEffect["type"]>(action: KitAction, type: T): EffectOf<T> {
+  const found = action.effects.find((e): e is EffectOf<T> => e.type === type);
+  if (!found) throw new Error(`${action.id} has no ${type}`);
+  return found;
+}
+function passive<T extends KitPassive["type"]>(kit: HeroKit, type: T): Extract<KitPassive, { type: T }> {
+  if (kit.passive.type !== type) throw new Error(`${kit.passive.id} is not ${type}`);
+  return kit.passive as Extract<KitPassive, { type: T }>;
+}
+const seconds = (ticks: number) => `${ticks / TICKS_PER_SECOND} s`;
+const STAT_NAMES = { atk: "attack", def: "defence", matk: "magic" } as const;
+const scaled = (scale: KitScale) => (Object.keys(STAT_NAMES) as Array<keyof typeof STAT_NAMES>).flatMap((k) => (scale[k] ? [`${scale[k]}% of ${STAT_NAMES[k]}`] : [])).join(" plus ");
+const damage = (action: KitAction) => scaled(part(action, "damage").scale);
+
+type Words = Record<KitSlot | "passive" | "talent", [icon: SkillIcon, text: string]>;
+
+/** What each skill does, in words. Every number comes from the data the battle uses. */
+const WORDS: Record<HeroId, (kit: HeroKit) => Words> = {
+  kaelen: (k) => {
+    const line = passive(k, "lastLine");
+    return {
+      attack: ["sword", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["shield", `Hits for ${damage(k.a)} and stuns for ${seconds(part(k.a, "stun").ticks)}. Goes for an enemy that threatens a badly hurt ally first.`],
+      b: ["shout", `Enemies whose attacks strike one target must strike Kaelen for ${seconds(part(k.b, "taunt").ticks)}. Attacks that hit everyone are not changed.`],
+      ultimate: ["oath", `Shields the whole squad for ${part(k.ultimate, "shield").maxHpPct}% of his health and takes ${part(k.ultimate, "guard").pct}% of the damage the others still suffer, for ${seconds(part(k.ultimate, "guard").ticks)}.`],
+      passive: ["guard", `When another ally is hurt and falls below ${line.belowPct}% health, shields them for ${line.maxHpPct}% of his health. Ready again after ${seconds(line.cooldownTicks)}.`],
+      talent: ["talent", `+${talentPct(k)}% defence.`],
+    };
+  },
+  elyra: (k) => {
+    const finish = passive(k, "finisher");
+    return {
+      attack: ["bow", `Hits a marked enemy, or else the one with the least health left, for ${damage(k.attack)}.`],
+      a: ["aim", `Hits the enemy with the least health left for ${damage(k.a)}. Takes a marked enemy instead once it is below ${k.a.target.preferMarkedBelowPct}% health.`],
+      b: ["vine", `Hits the enemy with the highest attack for ${damage(k.b)} and lowers its attack by ${part(k.b, "weaken").pct}% for ${seconds(part(k.b, "weaken").ticks)}.`],
+      ultimate: ["compass", `Marks the enemy with the most maximum health for ${seconds(part(k.ultimate, "mark").ticks)}, so direct hits on it deal ${part(k.ultimate, "mark").pct}% more, then hits it for ${damage(k.ultimate)}.`],
+      passive: ["finish", `Deals ${finish.pct}% more damage to enemies below ${finish.belowPct}% health.`],
+      talent: ["talent", `+${talentPct(k)}% critical chance on basic attacks.`],
+    };
+  },
+  mira: (k) => {
+    const chime = passive(k, "secondHeal");
+    const rescue = k.ultimate.when as Extract<KitAction["when"], { type: "rescue" }>;
+    return {
+      attack: ["bell", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["heart", `Heals the most hurt ally below ${k.a.target.belowPct}% health for ${part(k.a, "heal").matkPct}% of magic.`],
+      b: ["guard", `Shields the most hurt ally below ${k.b.target.belowPct}% health for ${part(k.b, "shield").matkPct}% of magic, for ${seconds(part(k.b, "shield").ticks)}.`],
+      ultimate: ["echo", `Removes up to one harmful effect from each ally and heals the whole squad for ${part(k.ultimate, "heal").matkPct}% of magic. Waits until two allies are below ${rescue.twoPct}% health, one is below ${rescue.onePct}%, or two carry a harmful effect.`],
+      passive: ["heart", `${k.a.name} also heals a second hurt ally for ${chime.matkPct}% of magic, once every ${seconds(chime.cooldownTicks)}.`],
+      talent: ["talent", `+${talentPct(k)}% healing.`],
+    };
+  },
+  corin: (k) => {
+    const note = passive(k, "afterDispel");
+    const { solo } = part(k.ultimate, "damage");
+    return {
+      attack: ["quill", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["burst", `Hits every enemy for ${damage(k.a)}. Used against two or more.`],
+      b: ["seal", `Hits the enemy with the highest magic for ${damage(k.b)} and lowers its magic defence by ${part(k.b, "weaken").pct}% for ${seconds(part(k.b, "weaken").ticks)}.`],
+      ultimate: ["book", `Removes up to one helpful effect from each enemy and hits them all for ${damage(k.ultimate)}, or ${scaled(solo!)} against a single enemy.`],
+      passive: ["quill", `After ${k.ultimate.name} removes a helpful effect, his next basic attack within ${seconds(note.ticks)} deals ${note.pct}% more.`],
+      talent: ["talent", `His magic ignores ${talentPct(k)}% of magic defence.`],
+    };
+  },
+};
+const talentPct = ({ talent }: HeroKit): number => (talent.type === "attackCrit" ? talent.perMille / 10 : talent.pct);
+
+const kitOf = (templateId: string): HeroKit => {
+  const kit = placeholderData.heroes[templateId]?.kit;
+  if (!kit) throw new Error(`${templateId} has no kit`);
+  return kit;
+};
+
+export function shownSkills(templateId: string): ShownSkill[] {
+  const kit = kitOf(templateId);
+  const words = WORDS[HERO_FOR_TEMPLATE[templateId]!](kit);
+  const row = (key: keyof Words, group: SkillGroup, kind: ShownSkill["kind"] = "", cooldown = ""): ShownSkill => ({ name: kit[key].name, group, kind, cooldown, icon: words[key][0], text: words[key][1] });
+  return [
+    row("ultimate", "active", "Ultimate", `${MAX_ENERGY} energy`),
+    row("a", "active", "Skill", seconds(kit.a.cooldownTicks)),
+    row("b", "active", "Skill", seconds(kit.b.cooldownTicks)),
+    row("attack", "active", "Basic attack"),
+    row("passive", "passive"),
+    row("talent", "talent"),
+  ];
+}
+
+/** Name of an ultimate from its skill id, such as H01-U. */
+export const ultimateName = (skill: string): string => kitOf(skill.split("-")[0]!).ultimate.name;
+
+export interface HeroProfile {
+  title: string;
+  story: readonly string[];
+  carries: string;
+  place: string;
+  /** Backdrop behind the art. */
+  tint: string;
+  art: string;
+}
+
+export const HERO_PROFILES: Record<HeroId, HeroProfile> = {
+  kaelen: {
+    title: "The Oathbound Guardian",
+    story: ["Kaelen led people across the bridge until the night it fell. Everyone on his list was saved, but nobody had written down the ferryman.", "He came to the Spire to find him. Before each departure, he counts the party twice."],
+    carries: "Sword and round shield",
+    place: "Front rank. Takes the first hits so the others can work.",
+    tint: "#aeb9cf",
+    art: "kaelen-master.webp",
+  },
+  elyra: {
+    title: "The Star Cartographer",
+    story: ["Her brother disappeared in the Spire seven years ago. The last map he sent home had an empty margin.", "Her compass stood still all that time, until it pointed at the pendant around Kaelen’s neck."],
+    carries: "Bow and quiver",
+    place: "Middle or rear rank. Strikes from range, but falls quickly in front.",
+    tint: "#a9c8b2",
+    art: "elyra-master.webp",
+  },
+  mira: {
+    title: "The Bellkeeper",
+    story: ["Names began to vanish from the infirmary ledger, and then from memory. Mira sews the ones she still knows into her apron.", "Her cracked bell rings once at dusk for every name that is gone."],
+    carries: "Ring staff and cracked bell",
+    place: "Rear rank. Keep her away from the enemy.",
+    tint: "#e0b98a",
+    art: "mira-master.webp",
+  },
+  corin: {
+    title: "The Inkkeeper",
+    story: ["Corin corrected spelling for a copper a line. One evening he struck out a name that appeared twice, and it vanished from both places.", "He has tried a different ink every night since."],
+    carries: "Spellbook and golden nib pin",
+    place: "Rear rank. Strongest against groups.",
+    tint: "#bfb0d6",
+    art: "corin-master.webp",
+  },
+};
