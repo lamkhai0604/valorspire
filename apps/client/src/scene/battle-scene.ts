@@ -20,7 +20,7 @@ const PARTS_PIVOT = { x: 263 / 512, y: 457 / 512 } as const;
 const PARTS_ROWS = { stand: { from: 0, frames: 12 }, shoot: { from: 16, frames: 16 }, walk: { from: 32, frames: 16 } } as const;
 
 /** The three poses on the M01 sheet, with the point that touches the ground (or the middle, for the leap). */
-const SLIME = {
+export const SLIME = {
   stand: { x: 100, y: 300, width: 530, height: 440, pivot: { x: 365, y: 706 } },
   crouch: { x: 730, y: 365, width: 590, height: 375, pivot: { x: 1027, y: 706 } },
   leap: { x: 1400, y: 145, width: 520, height: 485, pivot: { x: 1630, y: 420 } },

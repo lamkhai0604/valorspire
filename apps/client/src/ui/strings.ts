@@ -57,6 +57,23 @@ export const STRINGS = {
   ascend: "Ascend",
   ascendHero: (name: string, stars: number) => `Raise ${name} to ${stars} stars`,
   towerCleared: "Cleared. Repeats take real time and give less XP.",
+  formation: "Formation",
+  editFormation: "Edit Formation",
+  mainSquad: "Main squad",
+  ranks: ["Front", "Middle", "Rear"],
+  shape: "Formation shape",
+  enemies: "Enemies",
+  enemyLine: (level: number, melee: boolean) => `${STRINGS.level(level)} · ${melee ? "melee" : "ranged"}`,
+  reserveHeroes: "Reserve",
+  reserveEmpty: "New heroes will wait here.",
+  fight: "Fight",
+  save: "Save",
+  back: "Back",
+  chooseFirst: "Choose a hero, then choose who to change places with.",
+  chooseSecond: (name: string) => `${name} selected. Choose who to change places with.`,
+  exposed: (names: readonly string[]) => `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} exposed in the front rank.`,
+  sturdyFront: "Only sturdy heroes are in the front rank.",
+  heroPlace: (name: string, place: string, level: number) => `${name}, level ${level}, ${place}`,
   moreFloors: "Floors 2 to 5 are not in this prototype yet.",
   autoRepeat: "Auto Repeat",
   battles: "Number of battles",
@@ -86,6 +103,9 @@ export const STRINGS = {
   } satisfies Record<AutoStop, string>,
   notOpen: "Not available in this prototype yet.",
 } as const;
+
+/** Names for monsters that have art. */
+export const MONSTER_NAMES: Record<string, string> = { E01: "Starshard Slime" };
 
 /** Fixed classes from the hero registry. */
 export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage" };

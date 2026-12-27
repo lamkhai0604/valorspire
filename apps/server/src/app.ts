@@ -1,5 +1,6 @@
 import rateLimit from "@fastify/rate-limit";
 import { AUTO_BATCH_SIZES, STAR_STEPS, type GameData } from "@valorspire/game-data";
+import { FORMATION_IDS } from "@valorspire/sim";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
 import type { Clock } from "./clock.ts";
@@ -42,6 +43,8 @@ const IdParams = z.object({ id: Uuid });
 const AutoBattleParams = z.object({ id: Uuid, index: z.coerce.number().int().min(0).max(Math.max(...AUTO_BATCH_SIZES) - 1) });
 const SquadBody = z.object({
   slots: z.array(z.object({ slot: z.number().int().min(0).max(3), heroId: Uuid })).min(1).max(4),
+  /** Left out keeps the current one. */
+  formation: z.enum(FORMATION_IDS).optional(),
 });
 
 function bearer(req: FastifyRequest): string {
@@ -114,7 +117,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.put("/squad", authed, async (req) => {
     const body = SquadBody.parse(req.body);
-    return players.setSquad(req.accountId, body.slots);
+    return players.setSquad(req.accountId, body.slots, body.formation);
   });
 
   app.post("/tower/:floor/battles", authed, async (req, reply) => {

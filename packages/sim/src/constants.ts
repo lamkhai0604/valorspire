@@ -1,9 +1,9 @@
-export const ENGINE_VERSION = "0.6.0";
+export const ENGINE_VERSION = "0.7.0";
 export const TICKS_PER_SECOND = 10;
 
 export const MAX_SQUAD_SIZE = 4;
 export const HERO_SLOTS = 4;
-/** The helper stands in the back row behind slots 2-3. */
+/** The helper stands in the rearmost rank. */
 export const HELPER_SLOT = 4;
 export const ENEMY_SLOTS = 6;
 export const MAX_LEVEL = 100;

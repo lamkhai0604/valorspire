@@ -8,6 +8,7 @@ import {
   MIN_STARS,
   RARITY_PCT,
 } from "./constants.ts";
+import { FORMATION_IDS, isFormation } from "./formation.ts";
 import type { BattleInput, UnitTemplate } from "./types.ts";
 
 export class BattleInputError extends Error {
@@ -65,6 +66,8 @@ export function validateBattleInput(input: BattleInput): void {
     if (!t) fail(`unknown hero template ${m.templateId}`);
     validateTemplate(t, "hero");
   }
+
+  if (input.formation !== undefined && !isFormation(input.formation)) fail(`formation must be one of ${FORMATION_IDS.join(", ")}`);
 
   if (input.helper !== undefined) {
     const h = input.helper;

@@ -40,6 +40,40 @@ describe("prototype save", () => {
     expect(full.hero("H01")).toEqual({ level: 21, xp: 0, stars: 2, souls: 0 });
   });
 
+  it("keeps the squad and formation, fights in them, and refuses a wrong or late change", () => {
+    const store = memory();
+    const save = new Save(store);
+    expect([save.lineup, save.formation, save.reserve]).toEqual([["H01", "H02", "H04", "H03"], "2-2", []]);
+    expect(save.setLineup(["H03", "H02", "H04", "H01"], "1-3")).toBe(true);
+    expect(save.setLineup(["H01", "H01", "H04", "H03"], "2-2")).toBe(false);
+    expect(save.setLineup(["H05", "H02", "H04", "H03"], "2-2")).toBe(false);
+    expect([new Save(store).lineup, new Save(store).formation]).toEqual([["H03", "H02", "H04", "H01"], "1-3"]);
+    expect(fightFloor(1, 1, save.squad, save.formation).result.header.formation).toBe("1-3");
+    save.settle(1, "win");
+    save.startAuto(1, 5, 1, 0);
+    expect(save.auto!.plan.battle.formation).toBe("1-3");
+    expect(save.setLineup(["H01", "H02", "H04", "H03"], "2-2")).toBe(false);
+  });
+
+  it("only heroes who fight earn experience", () => {
+    const hero = { level: 4, xp: 0, stars: 1, souls: 0 };
+    const save = new Save(null, { heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H05: hero } });
+    expect(save.reserve).toEqual(["H05"]);
+    save.setLineup(["H01", "H05", "H04", "H03"], "2-2");
+    save.settle(1, "win");
+    expect(save.hero("H02").xp).toBe(0);
+    expect(save.hero("H05").xp).toBeGreaterThan(0);
+  });
+
+  it("keeps the progress of a save from before formations", () => {
+    const store = memory();
+    const hero = { level: 7, xp: 5, stars: 2, souls: 1 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.6-placeholder/0.6.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, cleared: [1], gold: 100, auto: null }));
+    const save = new Save(store);
+    expect([save.hero("H01"), save.gold, save.isCleared(1), save.formation]).toEqual([hero, 100, true, "2-2"]);
+    expect(save.squad).toHaveLength(4);
+  });
+
   it("only repeats cleared floors, one batch at a time", () => {
     const save = new Save(null);
     save.startAuto(1, 5, 1, 0);

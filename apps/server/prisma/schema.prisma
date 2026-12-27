@@ -45,6 +45,8 @@ model Player {
   /// Owner decision D2: recruitment opens after the first floor 5 clear.
   gachaUnlocked  Boolean  @default(false)
   infirmaryLevel Int      @default(1)
+  /// Formation of the main squad, a FormationId of the simulator.
+  formation      String   @default("2-2")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }

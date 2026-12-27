@@ -1,4 +1,5 @@
 import { CRIT_MULTIPLIER_PCT, DAMAGE_SPREAD_PCT, ENGINE_VERSION, HELPER_SLOT, TICKS_PER_SECOND } from "./constants.ts";
+import { DEFAULT_FORMATION, enemyRank, heroRank, type FormationId } from "./formation.ts";
 import { cyrb53 } from "./hash.ts";
 import { Rng } from "./rng.ts";
 import { scaleStats } from "./scaling.ts";
@@ -24,6 +25,8 @@ interface Unit {
   uid: string;
   side: Side;
   slot: number;
+  /** 0 = nearest the other side. Fixed for the whole battle; nobody steps up when a hero falls. */
+  rank: number;
   template: UnitTemplate;
   stats: Stats;
   maxHp: number;
@@ -35,7 +38,7 @@ interface Unit {
   wave: number;
 }
 
-const isFrontRow = (u: Unit): boolean => (u.side === "ally" ? u.slot < 2 : u.slot < 3);
+const inRank = (units: Unit[], rank: number): Unit[] => units.filter((u) => u.rank === rank);
 
 const bySlot = (a: Unit, b: Unit): number => a.slot - b.slot;
 
@@ -50,6 +53,7 @@ class Battle {
   private readonly squadSize: number;
   private helper: Unit | null = null;
   private readonly requireSquadSurvivor: boolean;
+  private readonly formation: FormationId;
   private enemies: Unit[] = [];
   private tick = 0;
   private nextWave = 0;
@@ -61,6 +65,7 @@ class Battle {
   constructor(input: BattleInput) {
     this.input = input;
     this.rng = new Rng(input.seed);
+    this.formation = input.formation ?? DEFAULT_FORMATION;
     this.requireSquadSurvivor = input.requireSquadSurvivor ?? false;
     const squad = [...input.squad].sort((a, b) => a.slot - b.slot);
     for (const m of squad) {
@@ -95,6 +100,7 @@ class Battle {
       uid,
       side,
       slot,
+      rank: side === "ally" ? heroRank(this.formation, slot) : enemyRank(slot),
       template,
       stats,
       maxHp: stats.hp,
@@ -130,17 +136,11 @@ class Battle {
     return u.side === "ally" ? "enemy" : "ally";
   }
 
-  /** Enemies this unit may hit. Melee units must hit the front row while it stands. */
+  /** Enemies this unit may hit. Melee units only reach the nearest rank that still has someone standing. */
   private reachable(u: Unit, policy: TargetPolicy): Unit[] {
     const foes = this.living(this.opponentsOf(u)).sort(bySlot);
-    if (policy === "backRowFirst") {
-      const back = foes.filter((f) => !isFrontRow(f));
-      return back.length > 0 ? back : foes;
-    }
-    if (u.stats.range <= 1) {
-      const front = foes.filter(isFrontRow);
-      if (front.length > 0) return front;
-    }
+    if (policy === "backRowFirst") return inRank(foes, Math.max(...foes.map((f) => f.rank)));
+    if (u.stats.range <= 1) return inRank(foes, Math.min(...foes.map((f) => f.rank)));
     return foes;
   }
 
@@ -333,6 +333,7 @@ class Battle {
       seed: this.input.seed,
       encounterId: encounter.id,
       mode: encounter.mode,
+      formation: this.formation,
       ticksPerSecond: TICKS_PER_SECOND,
       helperId: this.input.helper?.member.templateId ?? null,
       helperJoinAtTick: this.input.helper?.joinAtTick ?? null,

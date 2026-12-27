@@ -12,6 +12,7 @@ const SIZES = AUTO_BATCH_SIZES.filter((n) => n > 1);
 export interface TowerActions {
   enter(floor: number): void;
   repeat(floor: number, battles: number): void;
+  editFormation(): void;
 }
 
 /** The tower: fight a floor, or repeat a cleared one. Rebuilt each time it opens. */
@@ -25,7 +26,11 @@ export function towerPanel(save: Save, actions: TowerActions): HTMLElement {
     row.append(el("p", "tower-state", save.autoActive ? STRINGS.squadAway : cleared ? STRINGS.towerCleared : STRINGS.towerFirst(def.xp, rewardText(def.firstClearReward))));
     const enter = press("panel-main", cleared ? STRINGS.fightAgain : STRINGS.enterFloor(floor), () => actions.enter(floor));
     enter.disabled = save.autoActive || (cleared && save.reservesFull);
-    row.append(enter);
+    const buttons = el("div", "panel-buttons");
+    const edit = press("panel-close", STRINGS.editFormation, () => actions.editFormation());
+    edit.disabled = save.autoActive;
+    buttons.append(enter, edit);
+    row.append(buttons);
     if (cleared && !save.autoActive) row.append(repeatPicker(save, floor, actions));
     root.append(row);
   }
