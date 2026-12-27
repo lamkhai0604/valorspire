@@ -76,7 +76,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const got = (await c.battle(live.id)).json();
     const header = live.result!.header as unknown as Record<string, unknown>;
     expect(Object.keys(header).sort()).toEqual(
-      ["dataVersion", "encounterId", "formation", "engineVersion", "helperId", "helperJoinAtTick", "mode", "requireSquadSurvivor", "seed", "ticksPerSecond"],
+      ["dataVersion", "encounterId", "engineVersion", "formation", "helperId", "helperJoinAtTick", "mode", "requireSquadSurvivor", "seed", "ticksPerSecond"],
     );
     expect(header["helperId"]).toBe("H05");
     expect(retry.result!.header).toEqual(header);
