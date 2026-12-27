@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runBattle, type Encounter, type HelperSpec, type SquadMember } from "@valorspire/sim";
+import { runBattle, type Encounter, type FormationId, type HelperSpec, type SquadMember } from "@valorspire/sim";
 import { GameDataError, placeholderData as d, validateGameData, type GameData } from "@valorspire/game-data";
 
 const fight = (encounter: Encounter, squad: SquadMember[] = d.starterSquad, seed = 1, helper?: HelperSpec) =>
@@ -16,12 +16,12 @@ describe("placeholder content bundle", () => {
     expect(() => validateGameData(d)).not.toThrow();
   });
 
-  it("covers the 0.1 scope: 8 heroes over 6 roles, 6 enemies, floors 1-5, one dungeon with 3 difficulties", () => {
+  it("covers the 0.1 scope: 8 heroes over 6 roles, 2 monsters and 6 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
     const heroes = Object.values(d.heroes);
     expect(heroes).toHaveLength(8);
     expect(new Set(heroes.map((h) => h.role)).size).toBe(6);
     expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "rare", "epic"]));
-    expect(Object.keys(d.enemies)).toHaveLength(6);
+    expect(Object.keys(d.enemies)).toHaveLength(8);
     expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
     expect(d.floors[4]!.encounter.mode).toBe("survival");
     expect(d.floors.slice(0, 4).every((f) => f.encounter.mode === "normal")).toBe(true);
@@ -84,6 +84,18 @@ describe("placeholder crit chances", () => {
 describe("placeholder difficulty curve (smoke only; real balance is owned by design)", () => {
   it("a new squad clears floors 1-4", () => {
     for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
+  });
+
+  it("floor 2 is always won by a new squad, and a fragile hero in the front rank is what gets hurt", () => {
+    const clean = (formation: FormationId) =>
+      Array.from({ length: 100 }, (_, seed) => runBattle({ seed, dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, squad: d.starterSquad, formation, encounter: d.floors[1]!.encounter })).filter((r) => {
+        expect(r.outcome).toBe("win");
+        return r.fallenHeroIds.length === 0;
+      }).length;
+    expect(clean("1-2-1")).toBe(100);
+    expect(clean("1-3")).toBe(100);
+    expect(clean("2-2")).toBeLessThan(100);
+    expect(clean("3-1")).toBeLessThan(clean("2-2"));
   });
 
   // Measured on seeds 0-1999 with engine 0.6.0, all starters 1-star common: levels 1-3 almost never win, level 4 wins about 87%, level 5 always wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.

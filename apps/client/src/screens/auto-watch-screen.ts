@@ -36,7 +36,7 @@ export class AutoWatchScreen implements Screen {
     const squad = state.heroes.map((h) => ({ templateId: h.id, slot: h.slot, level: h.level, stars: h.stars }));
     const battle = stageBattle(plan.floor, currentAutoBattle(plan, state), squad);
     const timeline = new Timeline(battle.result, battle.units);
-    const scene = new BattleScene(this.stage.app, { base: this.stage.art, battle: this.art }, battle.units, timeline, this.stage.calm);
+    const scene = new BattleScene(this.stage.app, { base: this.stage.art, battle: this.art }, plan.floor, battle.units, timeline, this.stage.calm);
     const hud = new BattleHud(this.stage.hudRoot, plan.floor, battle.units, this.stage.artUrl, { kind: "live", label: STRINGS.liveBattle(this.index + 1, plan.requested) }, { leave: this.leave });
     this.view = { battle, timeline, scene, hud };
   }

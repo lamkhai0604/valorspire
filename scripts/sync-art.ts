@@ -27,7 +27,9 @@ const FILES: Record<string, string> = {
   "corin-portrait.webp": "Hero/Corin/H04-C_Portrait.webp",
   "elyra-battle.webp": "Hero/Elyra/H02-Battle-SE_Test.webp",
   "slime.webp": "Monster/M01-Starshard-Slime/M01.webp",
+  "wolf.webp": "Monster/M02-Trail-Wolf/M02.webp",
   "floor-1.png": "Map/Tower/F01-Starfall-Meadow.png",
+  "floor-2.png": "Map/Tower/F02-Wolf-Run.png",
 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));

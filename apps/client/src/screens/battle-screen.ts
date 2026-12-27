@@ -4,7 +4,7 @@ import { ENTRANCE_SECONDS } from "../battle/stage.ts";
 import { Timeline } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt, type Moment } from "../scene/battle-scene.ts";
 import { BattleHud, type Speed } from "../ui/battle-hud.ts";
-import { STRINGS } from "../ui/strings.ts";
+import { STRINGS, floorName } from "../ui/strings.ts";
 import type { Screen, Stage } from "./screen.ts";
 
 /**
@@ -36,7 +36,7 @@ export class BattleScreen implements Screen {
     ({ gains: this.gains, first: this.first } = save.settle(floor, this.battle.result.outcome));
     this.timeline = new Timeline(this.battle.result, this.battle.units);
     this.speed = speed;
-    this.scene = new BattleScene(stage.app, { base: stage.art, battle: art }, this.battle.units, this.timeline, stage.calm);
+    this.scene = new BattleScene(stage.app, { base: stage.art, battle: art }, floor, this.battle.units, this.timeline, stage.calm);
     this.hud = new BattleHud(stage.hudRoot, floor, this.battle.units, stage.artUrl, {
       kind: "replay",
       speed,
@@ -77,7 +77,7 @@ export class BattleScreen implements Screen {
     this.resultShown = true;
     const { outcome, allies } = this.battle.result;
     if (outcome === "win") this.hud.showResult(STRINGS.victory, STRINGS.cleared(this.battle.floor, allies.filter((a) => a.alive).length), this.gains, this.first);
-    else this.hud.showResult(outcome === "timeout" ? STRINGS.timeUp : STRINGS.defeat, STRINGS.notCleared, this.gains, this.first);
+    else this.hud.showResult(outcome === "timeout" ? STRINGS.timeUp : STRINGS.defeat, STRINGS.notCleared(floorName(this.battle.floor)), this.gains, this.first);
   }
 
   resize(width: number, height: number): void {

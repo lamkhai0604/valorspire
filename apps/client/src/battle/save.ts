@@ -65,8 +65,8 @@ interface SaveData {
 
 const KEY = "valorspire.prototype";
 const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
-/** Formations changed no hero, floor or reward, so progress from the version before them is kept. */
-const BEFORE_FORMATIONS = "0.0.6-placeholder/0.6.0/3";
+/** These versions differ from now only in formations, monsters and combat, so their progress is kept. */
+const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3"]);
 const STARTERS = placeholderData.starterSquad;
 const startLineup = () => [...STARTERS].sort((a, b) => a.slot - b.slot).map((m) => m.templateId);
 
@@ -97,7 +97,7 @@ export class Save {
   private read(): SaveData | null {
     try {
       const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
-      if (data?.version === BEFORE_FORMATIONS) return { ...data, version: VERSION, lineup: startLineup(), formation: DEFAULT_FORMATION, auto: null };
+      if (data && EARLIER.has(data.version)) return { ...data, version: VERSION, lineup: data.lineup ?? startLineup(), formation: data.formation ?? DEFAULT_FORMATION, auto: null };
       return data?.version === VERSION ? data : null;
     } catch {
       return null;

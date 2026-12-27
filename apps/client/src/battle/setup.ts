@@ -2,9 +2,8 @@ import { placeholderData, type FloorDef } from "@valorspire/game-data";
 import { DEFAULT_FORMATION, runBattle, scaleStats, type BattleResult, type FormationId, type SquadMember, type UnitTemplate } from "@valorspire/sim";
 import type { Point } from "../world/geometry.ts";
 import type { HeroId } from "../world/heroes.ts";
+import { MONSTER_FOR_TEMPLATE, type MonsterId } from "./monsters.ts";
 import { ALLY_HOMES, ENEMY_HOMES } from "./places.ts";
-
-export type MonsterId = "slime";
 
 export interface UnitInfo {
   uid: string;
@@ -27,10 +26,10 @@ export interface Battle {
 
 /** Hero IDs from the owner's registry: Kaelen tank, Elyra archer, Mira healer, Corin mage. */
 export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin" };
-/** Floor 1 is two Starshard Slimes. Other floors need their own monsters before they can be shown. */
-const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { E01: "slime" };
 
-export const PLAYABLE_FLOORS: readonly number[] = [1];
+export const PLAYABLE_FLOORS: readonly number[] = [1, 2];
+
+export const arenaFile = (floor: number): string => `floor-${floor}.png`;
 
 const isMelee = (template: UnitTemplate) => template.stats.range === 1;
 
@@ -64,11 +63,11 @@ export function stageBattle(floorNumber: number, result: BattleResult, squad: re
     return { uid, side: "ally", slot: member.slot, home: homes[member.slot]!, level: member.level, maxHp: scaleStats(template.stats, member.level, member.stars, template.rarity).hp, melee: isMelee(template), look: { type: "hero", hero } };
   });
   const enemies = floor.encounter.waves.flatMap((wave, w) =>
-    wave.enemies.map((enemy, i): UnitInfo => {
+    wave.enemies.map((enemy): UnitInfo => {
       const monster = MONSTER_FOR_TEMPLATE[enemy.templateId];
       if (!monster) throw new Error(`no monster art for ${enemy.templateId}`);
       const template = data.enemies[enemy.templateId]!;
-      return { uid: `E${w}-${i}`, side: "enemy", slot: enemy.slot, home: ENEMY_HOMES[enemy.slot]!, level: enemy.level, maxHp: scaleStats(template.stats, enemy.level, 1).hp, melee: isMelee(template), look: { type: "monster", monster } };
+      return { uid: `E${w}-${enemy.slot}`, side: "enemy", slot: enemy.slot, home: ENEMY_HOMES[enemy.slot]!, level: enemy.level, maxHp: scaleStats(template.stats, enemy.level, 1).hp, melee: isMelee(template), look: { type: "monster", monster } };
     }),
   );
   return { floor: floorNumber, result, units: [...allies, ...enemies] };

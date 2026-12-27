@@ -1,4 +1,5 @@
 import { lerp, type Point } from "../world/geometry.ts";
+import { MONSTERS } from "./monsters.ts";
 import type { UnitInfo } from "./setup.ts";
 import type { Cue, Timeline } from "./timeline.ts";
 
@@ -6,8 +7,6 @@ import type { Cue, Timeline } from "./timeline.ts";
 export const ARENA_SIZE = { width: 1672, height: 941 } as const;
 /** The part that must stay visible on narrow screens. */
 export const PLAY_AREA = { left: 190, right: 1290 } as const;
-/** Body height of a hero in arena pixels, larger than in the base so attacks read well. */
-export const BATTLE_HERO_HEIGHT = 158;
 
 /** The front of each side before the lines meet. */
 const LINE_X = { ally: 520, enemy: 1150 } as const;
@@ -59,8 +58,8 @@ export function entrancePose(unit: UnitInfo, k: number, clock: number): Pose {
 
 function idle(unit: UnitInfo, pose: Pose, clock: number): Pose {
   if (unit.look.type === "monster") {
-    const wobble = Math.sin(clock * 3.4 + unit.slot * 2);
-    return { ...pose, stretchX: 1 + wobble * 0.035, stretchY: 1 - wobble * 0.045 };
+    const wobble = Math.sin(clock * 3.4 + unit.slot * 2) * MONSTERS[unit.look.monster].wobble;
+    return { ...pose, stretchX: 1 + wobble * 0.9, stretchY: 1 - wobble * 1.1 };
   }
   return { ...pose, stretchY: 1 + Math.sin(clock * 2 + unit.slot) * 0.008 };
 }
@@ -95,9 +94,9 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
 
 function travel(unit: UnitInfo, at: Point, walked: number, k: number): Pose {
   if (unit.look.type === "hero") return { ...still(at), clip: "walk", progress: walked };
-  // Slimes cross the field in two hops.
-  const hop = (k * 2) % 1;
-  return { ...still(at), clip: hop < 0.25 || hop > 0.9 ? "crouch" : "leap", lift: Math.sin(clamp01((hop - 0.25) / 0.65) * Math.PI) * 46 };
+  const { count, lift } = MONSTERS[unit.look.monster].bounds;
+  const hop = (k * count) % 1;
+  return { ...still(at), clip: hop < 0.25 || hop > 0.9 ? "crouch" : "leap", lift: Math.sin(clamp01((hop - 0.25) / 0.65) * Math.PI) * lift };
 }
 
 function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): Pose {
@@ -113,14 +112,17 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
   }
 
   // Strike: lean back, dash in, land on the exact tick, step back.
-  const reach = { x: target.x - dir * (unit.look.type === "monster" ? 62 : 104), y: target.y + MELEE_LANE[unit.slot % 2]! };
-  if (unit.look.type === "monster") {
+  const monster = unit.look.type === "monster" ? MONSTERS[unit.look.monster] : null;
+  const reach = { x: target.x - dir * (monster?.reach ?? 104), y: target.y + (monster?.lanes ?? MELEE_LANE)[unit.slot % 2]! };
+  if (monster) {
     if (windUp < 0.5) return { ...base, clip: "crouch", stretchY: 1 - 0.12 * ease(windUp * 2), stretchX: 1 + 0.08 * ease(windUp * 2) };
     if (t < cue.impact) {
       const k = (windUp - 0.5) * 2;
-      return { ...base, ...lerp(from, reach, k), clip: "leap", lift: Math.sin(k * Math.PI) * 70 + k * 46 };
+      return { ...base, ...lerp(from, reach, k), clip: "leap", lift: Math.sin(k * Math.PI) * monster.strikeLift + k * monster.leapCentre };
     }
-    return { ...base, ...lerp(reach, from, ease(after)), clip: after < 0.75 ? "leap" : "crouch", lift: 46 * (1 - after) + Math.sin(after * Math.PI) * 30 };
+    // A wolf lands on its paws and backs off low; a slime bounces home.
+    const clip = after < (monster.claws ? 0.2 : 0.75) ? "leap" : "crouch";
+    return { ...base, ...lerp(reach, from, ease(after)), clip, lift: monster.leapCentre * (1 - after) + Math.sin(after * Math.PI) * (monster.claws ? 10 : 30) };
   }
   if (windUp < 0.45) {
     const k = ease(windUp / 0.45);

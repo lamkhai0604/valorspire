@@ -1,6 +1,8 @@
 import { Container, Graphics, Sprite, Text, type Application, type Texture } from "pixi.js";
-import type { UnitInfo } from "../battle/setup.ts";
-import { BATTLE_HERO_HEIGHT, cheerPose, entrancePose, fightPose, fitArena, postOf, type Pose } from "../battle/stage.ts";
+import { PLAYABLE_FLOORS, arenaFile, type UnitInfo } from "../battle/setup.ts";
+import { cheerPose, entrancePose, fightPose, fitArena, postOf, type Pose } from "../battle/stage.ts";
+import { MONSTERS, type MonsterArt, type MonsterId } from "../battle/monsters.ts";
+import { BATTLE_HERO_HEIGHT } from "../battle/sizes.ts";
 import type { Cue, Timeline } from "../battle/timeline.ts";
 import type { Point } from "../world/geometry.ts";
 import { CELL, HERO_HEIGHT, HEROES, WALK_CELL, walkFrame, type HeroArt } from "../world/heroes.ts";
@@ -11,6 +13,7 @@ const GROW = BATTLE_HERO_HEIGHT / HERO_HEIGHT;
 const GOLD = 0xffd982;
 const INK = 0x14203a;
 const VIOLET = 0x8f5cf0;
+const CLAW = 0x7ff0e4;
 /** Corin writes his spells in violet ink; everyone else casts in warm light. */
 const spellColour = (view: UnitView) => (view.hero?.id === "corin" ? VIOLET : GOLD);
 
@@ -19,36 +22,38 @@ const PARTS_CELL = 320;
 const PARTS_PIVOT = { x: 263 / 512, y: 457 / 512 } as const;
 const PARTS_ROWS = { stand: { from: 0, frames: 12 }, shoot: { from: 16, frames: 16 }, walk: { from: 32, frames: 16 } } as const;
 
-/** The three poses on the M01 sheet, with the point that touches the ground (or the middle, for the leap). */
-export const SLIME = {
-  stand: { x: 100, y: 300, width: 530, height: 440, pivot: { x: 365, y: 706 } },
-  crouch: { x: 730, y: 365, width: 590, height: 375, pivot: { x: 1027, y: 706 } },
-  leap: { x: 1400, y: 145, width: 520, height: 485, pivot: { x: 1630, y: 420 } },
-} as const;
-/** M01 is approved at 45% of Kaelen's height. */
-const SLIME_SCALE = (BATTLE_HERO_HEIGHT * 0.45) / 395;
-
 export interface BattleArt {
-  arena: Texture;
+  /** By floor number. */
+  arenas: Record<number, Texture>;
   elyra: Record<keyof typeof PARTS_ROWS, Texture[]>;
-  slime: Record<keyof typeof SLIME, Texture>;
+  monsters: Record<MonsterId, Record<keyof MonsterArt["frames"], Texture>>;
 }
 
 export async function loadBattleArt(artUrl: (file: string) => string): Promise<BattleArt> {
-  const [arena, elyra, slime] = await Promise.all([loadTexture(artUrl("floor-1.png")), loadTexture(artUrl("elyra-battle.webp")), loadTexture(artUrl("slime.webp"))]);
+  const loadMonster = async (art: MonsterArt) => {
+    const sheet = await loadTexture(artUrl(art.file));
+    const pose = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => cutFrame(sheet, x, y, width, height);
+    return { stand: pose(art.frames.stand), crouch: pose(art.frames.crouch), leap: pose(art.frames.leap) };
+  };
+  const [elyra, slime, wolf, ...arenas] = await Promise.all([
+    loadTexture(artUrl("elyra-battle.webp")),
+    loadMonster(MONSTERS.slime),
+    loadMonster(MONSTERS.wolf),
+    ...PLAYABLE_FLOORS.map((floor) => loadTexture(artUrl(arenaFile(floor)))),
+  ]);
   const strip = ({ from, frames }: { from: number; frames: number }) =>
     Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL));
-  const pose = (name: keyof typeof SLIME) => cutFrame(slime, SLIME[name].x, SLIME[name].y, SLIME[name].width, SLIME[name].height);
   return {
-    arena,
+    arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
     elyra: { stand: strip(PARTS_ROWS.stand), shoot: strip(PARTS_ROWS.shoot), walk: strip(PARTS_ROWS.walk) },
-    slime: { stand: pose("stand"), crouch: pose("crouch"), leap: pose("leap") },
+    monsters: { slime, wolf },
   };
 }
 
 interface UnitView {
   unit: UnitInfo;
   hero: HeroArt | null;
+  monster: MonsterArt | null;
   root: Container;
   shadow: Graphics;
   body: Sprite;
@@ -72,11 +77,11 @@ export class BattleScene {
   private readonly calm: boolean;
   private clock = 0;
 
-  constructor(app: Application, art: { base: BaseArt; battle: BattleArt }, units: readonly UnitInfo[], timeline: Timeline, calm: boolean) {
+  constructor(app: Application, art: { base: BaseArt; battle: BattleArt }, floor: number, units: readonly UnitInfo[], timeline: Timeline, calm: boolean) {
     this.art = art;
     this.timeline = timeline;
     this.calm = calm;
-    this.stage.addChild(new Sprite(art.battle.arena), this.unitLayer, this.effects);
+    this.stage.addChild(new Sprite(art.battle.arenas[floor]!), this.unitLayer, this.effects);
     this.views = units.map((unit) => this.makeUnit(unit));
     const numberLayer = new Container();
     this.numbers = timeline.hits.map((hit, i) => {
@@ -102,15 +107,16 @@ export class BattleScene {
 
   private makeUnit(unit: UnitInfo): UnitView {
     const hero = unit.look.type === "hero" ? HEROES.find((h) => h.id === (unit.look as { hero: string }).hero)! : null;
+    const monster = unit.look.type === "monster" ? MONSTERS[unit.look.monster] : null;
     const shadow = new Graphics();
-    const width = hero ? 45 : 48;
+    const width = monster?.shadow ?? 45;
     for (const [grow, alpha] of [[1, 0.14], [0.8, 0.14], [0.6, 0.16]] as const) shadow.ellipse(0, 0, width * grow, width * 0.38 * grow).fill({ color: INK, alpha });
     const root = new Container();
     const body = new Sprite();
     const bar = new Graphics();
     root.addChild(shadow, body, bar);
     this.unitLayer.addChild(root);
-    return { unit, hero, root, shadow, body, bar, shownHp: unit.maxHp };
+    return { unit, hero, monster, root, shadow, body, bar, shownHp: unit.maxHp };
   }
 
   resize(width: number, height: number): void {
@@ -138,7 +144,7 @@ export class BattleScene {
       if (!n.text.visible) continue;
       const at = posts(n.target);
       const target = this.views.find((v) => v.unit.uid === n.target)!;
-      n.text.position.set(at.x + n.drift, at.y - (target.hero ? 196 : 124) - (n.drift === 0 ? 24 : 0) - (1 - (1 - age) ** 3) * 46);
+      n.text.position.set(at.x + n.drift, at.y - (target.monster ? target.monster.bar + 28 : 196) - (n.drift === 0 ? 24 : 0) - (1 - (1 - age) ** 3) * 46);
       n.text.alpha = Math.min(1, (1 - age) * 2.5);
       n.text.scale.set(age < 0.12 ? 0.6 + (age / 0.12) * 0.55 : 1.15 - Math.min(0.15, age - 0.12));
     }
@@ -150,7 +156,7 @@ export class BattleScene {
     root.zIndex = pose.y;
     root.alpha = pose.alpha;
     shadow.scale.set(Math.max(0.55, 1 - pose.lift / 260));
-    const scale = view.hero ? this.dressHero(body, view.hero, pose) : this.dressSlime(body, pose);
+    const scale = view.hero ? this.dressHero(body, view.hero, pose) : this.dressMonster(body, unit.look.type === "monster" ? unit.look.monster : "slime", pose);
     body.scale.set(scale * pose.stretchX, scale * pose.stretchY);
     body.position.set(0, -pose.lift);
     body.rotation = pose.tilt;
@@ -159,7 +165,7 @@ export class BattleScene {
     const hp = this.timeline.hpAt(unit.uid, t);
     view.shownHp = Math.max(hp, view.shownHp - unit.maxHp * seconds * 0.6);
     const width = view.hero ? 84 : 76;
-    const y = view.hero ? -BATTLE_HERO_HEIGHT - 26 : -96;
+    const y = view.monster ? -view.monster.bar : -BATTLE_HERO_HEIGHT - 26;
     view.bar.clear();
     if (hp <= 0 && view.shownHp <= hp) return;
     view.bar
@@ -188,12 +194,13 @@ export class BattleScene {
     return pose.clip === "walk" ? (scale * CELL) / WALK_CELL : scale;
   }
 
-  private dressSlime(body: Sprite, pose: Pose): number {
+  private dressMonster(body: Sprite, id: MonsterId, pose: Pose): number {
     const name = pose.clip === "crouch" || pose.clip === "leap" ? pose.clip : "stand";
-    const frame = SLIME[name];
-    body.texture = this.art.battle.slime[name];
+    const { frames, scale } = MONSTERS[id];
+    const frame = frames[name];
+    body.texture = this.art.battle.monsters[id][name];
     body.anchor.set((frame.pivot.x - frame.x) / frame.width, (frame.pivot.y - frame.y) / frame.height);
-    return SLIME_SCALE;
+    return scale;
   }
 
   private drawEffects(t: number, hidden: boolean): void {
@@ -215,7 +222,7 @@ export class BattleScene {
 
   private bodyCentre(view: UnitView): Point {
     const at = postOf(view.unit);
-    return { x: at.x, y: at.y - (view.hero ? 70 : 38) };
+    return { x: at.x, y: at.y - (view.monster?.centre ?? 70) };
   }
 
   /** Where a caster's spell gathers: Corin's spellbook, or the ring of Mira's staff. */
@@ -270,6 +277,14 @@ export class BattleScene {
       const r = 62;
       const sweep = -1.9 + Math.min(1, k * 2.4) * 2.7;
       g.moveTo(at.x + Math.cos(-1.9) * r, at.y + Math.sin(-1.9) * r).arc(at.x, at.y, r, -1.9, sweep).stroke({ width: 15 * fade, color: 0xffffff, alpha: 0.9 * fade, cap: "round" });
+    }
+    if (src.monster?.claws) {
+      // Three marks from the wolf's glowing claws.
+      for (let i = -1; i <= 1; i++) {
+        const drop = 44 * Math.min(1, k * 2.4);
+        const x = at.x + i * 20;
+        g.moveTo(x + 16, at.y - 34).lineTo(x + 16 - drop * 0.7, at.y - 34 + drop * 1.6).stroke({ width: 9 * fade, color: CLAW, alpha: 0.95 * fade, cap: "round" });
+      }
     }
     if (cue.style === "cast") g.circle(at.x, at.y, 20 + 48 * k).stroke({ width: 9 * fade, color: spellColour(src), alpha: 0.9 * fade });
     for (let i = 0; i < 6; i++) {

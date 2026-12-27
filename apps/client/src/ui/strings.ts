@@ -17,7 +17,6 @@ export const STRINGS = {
   previewBlockedHelp: "Download the file, then open it in Chrome.",
   enterFloor: (n: number) => `Enter floor ${n}`,
   floor: (n: number) => `Floor ${n}`,
-  floorNames: { 1: "Starfall Meadow" } as Record<number, string>,
   speed: "Battle speed",
   skip: "Skip",
   leave: "Leave",
@@ -25,7 +24,7 @@ export const STRINGS = {
   defeat: "Defeat",
   timeUp: "Time's up",
   cleared: (n: number, standing: number) => `Floor ${n} cleared with ${standing} of 4 heroes standing.`,
-  notCleared: "The slimes held the meadow. Try again.",
+  notCleared: (place: string) => `${place} still stands. Change the formation or gain a level, then try again.`,
   prototypeBattle: "Prototype: progress is kept in this browser only.",
   level: (n: number) => `Lv. ${n}`,
   levelUp: (from: number, to: number) => `Level up! ${from} → ${to}`,
@@ -74,7 +73,11 @@ export const STRINGS = {
   exposed: (names: readonly string[]) => `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} exposed in the front rank.`,
   sturdyFront: "Only sturdy heroes are in the front rank.",
   heroPlace: (name: string, place: string, level: number) => `${name}, level ${level}, ${place}`,
-  moreFloors: "Floors 2 to 5 are not in this prototype yet.",
+  chooseFloor: "Choose a floor",
+  floorLocked: (n: number) => `Clear floor ${n} first.`,
+  pounceHere: "Wolf target",
+  pounceNote: "Pounces on the last hero of the front rank.",
+  moreFloors: "Floors 3 to 5 are not in this prototype yet.",
   autoRepeat: "Auto Repeat",
   battles: "Number of battles",
   startRepeat: "Start repeating",
@@ -104,8 +107,8 @@ export const STRINGS = {
   notOpen: "Not available in this prototype yet.",
 } as const;
 
-/** Names for monsters that have art. */
-export const MONSTER_NAMES: Record<string, string> = { E01: "Starshard Slime" };
+const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run" };
+export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 
 /** Fixed classes from the hero registry. */
 export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage" };

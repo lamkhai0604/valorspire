@@ -52,8 +52,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.7.0",
-        "hash": "1d5b328318898e",
+        "engine": "0.8.0",
+        "hash": "16756dec469a68",
         "outcome": "win",
         "ticks": 50,
       }

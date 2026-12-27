@@ -49,6 +49,8 @@ export class Hud {
   private readonly hint = el("p", "hint", STRINGS.hint);
   private opened: Open | null = null;
   private shownKey = "";
+  /** The floor picked in the tower panel. Until then it shows the next one to clear. */
+  private towerFloor: number | null = null;
   /** The control that opened the panel, to return the focus to. */
   private opener: HTMLElement | null = null;
 
@@ -182,7 +184,10 @@ export class Hud {
   }
 
   private openTower(): void {
-    const body = towerPanel(this.save, { enter: (floor) => this.actions.enterTower(floor), repeat: (floor, battles) => this.actions.repeat(floor, battles), editFormation: () => this.actions.editFormation() });
+    const body = towerPanel(this.save, this.towerFloor, (floor) => {
+      this.towerFloor = floor;
+      this.openTower();
+    }, { enter: (floor) => this.actions.enterTower(floor), repeat: (floor, battles) => this.actions.repeat(floor, battles), editFormation: () => this.actions.editFormation() });
     this.show({ kind: "tower" }, BUILDING_TEXT.tower_gate.name, [body, this.closeButton()], "right");
   }
 
