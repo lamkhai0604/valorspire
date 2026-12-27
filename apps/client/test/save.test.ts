@@ -202,4 +202,72 @@ describe("prototype save", () => {
     save.setWish("H05");
     expect(save.wish).toBe("H05");
   });
+
+  it("earns gear from first clears, also for floors cleared before gear existed", () => {
+    const save = new Save(null);
+    save.settle(1, "win");
+    expect(save.gear.map((g) => g.line)).toEqual(["shield", "bow"]);
+    save.settle(1, "win");
+    expect(save.gear).toHaveLength(2);
+
+    const store = memory();
+    const hero = { level: 3, xp: 5, stars: 2, souls: 1 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.11.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H08: hero }, lineup: ["H08", "H02", "H04", "H03"], formation: "1-3", cleared: [1, 2], gold: 90, shards: 2, pity: 7, wish: null, welcomeUsed: true, auto: null }));
+    const old = new Save(store);
+    expect(old.gear.map((g) => g.id)).toEqual([1, 2, 3, 4]);
+    expect([old.shards, old.epicWithin, old.lineup[0], old.gold]).toEqual([2, 33, "H08", 90]);
+    old.wear(1, "H01");
+    expect(new Save(store).worn("H01", "weapon")).toMatchObject({ id: 1 });
+  });
+
+  it("wears, swaps, enhances and salvages gear", () => {
+    const save = new Save(null, { cleared: [1] });
+    const plain = fightFloor(1, 1, save.squad).units[0]!.maxHp;
+    save.addTestGear([{ line: "shield", rarity: "common" }, { line: "shield", rarity: "epic" }, { line: "plate", rarity: "common" }, { line: "bow", rarity: "rare" }], 60);
+    const [a, b, plate, bow] = save.gear.map((g) => g.id) as [number, number, number, number];
+    expect(save.squad[0]).not.toHaveProperty("bonus");
+    expect(save.wear(bow, "H01")).toBe(false);
+    expect(save.wear(plate, "H05")).toBe(false);
+    save.wear(a, "H01");
+    save.wear(plate, "H01");
+    expect(save.bonus("H01")).toEqual({ atk: 5, def: 10, hp: 40 });
+    expect(fightFloor(1, 1, save.squad).units[0]!.maxHp).toBe(plain + 40);
+
+    save.wearBest("H01");
+    expect([save.worn("H01", "weapon")!.id, save.gear.find((g) => g.id === a)!.wearer]).toEqual([b, null]);
+    save.enhance(b);
+    expect([save.gold, save.worn("H01", "weapon")!.plus, save.canEnhance(b)]).toEqual([0, 1, false]);
+    save.salvage(b);
+    expect(save.gear).toHaveLength(4);
+    save.salvage(a);
+    expect([save.gold, save.gear.length]).toEqual([15, 3]);
+    save.takeOff(b);
+    expect(save.worn("H01", "weapon")).toBeNull();
+  });
+
+  it("brings gear home from repeats once, and keeps the gear of heroes who are away", () => {
+    const strong = { level: 12, xp: 0, stars: 1, souls: 0 };
+    const start = () => {
+      const store = memory();
+      const save = new Save(store, { cleared: [1], heroes: { H01: strong, H02: strong, H03: strong, H04: strong, H08: strong } });
+      save.addTestGear([{ line: "shield", rarity: "rare" }, { line: "shield", rarity: "common" }], 500);
+      save.wear(1, "H01");
+      save.startAuto(1, 20, 12345, 0);
+      return { store, save };
+    };
+    const { store, save } = start();
+    expect(save.auto!.squad[0]).toMatchObject({ id: "H01", bonus: { atk: 7, def: 7 } });
+    expect([save.wear(2, "H01"), save.wear(1, "H08"), save.canEnhance(1)]).toEqual([false, false, false]);
+    expect(save.wear(2, "H08")).toBe(true);
+    save.tickAuto(60_000);
+    const again = new Save(store);
+    again.tickAuto(HOUR);
+    const whole = start().save;
+    whole.tickAuto(HOUR);
+    expect(again.auto!.found.length).toBeGreaterThan(0);
+    expect(again.auto!.found).toEqual(whole.auto!.found);
+    expect(again.gear).toHaveLength(2 + again.auto!.found.length);
+    expect(new Set(again.gear.map((g) => g.id)).size).toBe(again.gear.length);
+    expect(again.wear(1, "H08")).toBe(true);
+  });
 });

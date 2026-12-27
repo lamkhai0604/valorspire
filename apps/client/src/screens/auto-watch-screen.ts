@@ -1,4 +1,4 @@
-import { currentAutoBattle } from "@valorspire/game-data";
+import { autoSquad, currentAutoBattle } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import { autoGains, secondsIntoBattle, type Save } from "../battle/save.ts";
 import { stageBattle, type Battle } from "../battle/setup.ts";
@@ -39,8 +39,7 @@ export class AutoWatchScreen implements Screen {
     const { plan, state } = this.save.auto!;
     this.view?.scene.destroy();
     this.index = state.battles.length;
-    const squad = state.heroes.map((h) => ({ templateId: h.id, slot: h.slot, level: h.level, stars: h.stars }));
-    const battle = stageBattle(plan.floor, currentAutoBattle(plan, state), squad);
+    const battle = stageBattle(plan.floor, currentAutoBattle(plan, state), autoSquad(state.heroes));
     const timeline = new Timeline(battle.result, battle.units);
     const scene = new BattleScene(this.stage.app, { base: this.stage.art, battle: this.art }, plan.floor, battle.units, timeline, this.stage.calm);
     const hud = new BattleHud(this.stage.hudRoot, plan.floor, battle.units, this.stage.artUrl, { kind: "live", label: STRINGS.liveBattle(this.index + 1, plan.requested) }, this.stage.calm, { leave: () => this.actions.leave() });
@@ -68,9 +67,10 @@ export class AutoWatchScreen implements Screen {
           ? STRINGS.cleared(run.plan.floor, run.squad.length - last.fallen.length)
           : STRINGS.repeatLost;
     const gains = autoGains(run);
+    const { found } = run;
     // The result is on screen now, so home does not show it a second time.
     this.save.dismissAuto();
-    hud.showResult(resultPanel(this.save, { floor: run.plan.floor, won: last.outcome === "win", title, message, gains, first: null }, this.stage.artUrl, this.actions));
+    hud.showResult(resultPanel(this.save, { floor: run.plan.floor, won: last.outcome === "win", title, message, gains, first: null, found }, this.stage.artUrl, this.actions));
   }
 
   update(seconds: number): void {

@@ -24,7 +24,7 @@ export class BaseScreen implements Screen {
   /** The view is gliding back to the plaza. */
   private recentering = false;
 
-  constructor(stage: Stage, world: BaseWorld, save: Save, go: { prepare(floor: number | null): void; watch(): void; heroes(): void; summon(): void }, find: HeroId | null = null) {
+  constructor(stage: Stage, world: BaseWorld, save: Save, go: { prepare(floor: number | null): void; watch(): void; heroes(): void; equip(): void; summon(): void }, find: HeroId | null = null) {
     const { app } = stage;
     this.world = world;
     this.save = save;
@@ -39,6 +39,7 @@ export class BaseScreen implements Screen {
         chooseBuilding: (b) => this.chooseBuilding(b),
         closePanel: () => this.closePanel(),
         openHeroes: go.heroes,
+        openEquip: go.equip,
         openSummon: go.summon,
         enterTower: go.prepare,
         editFormation: () => go.prepare(null),

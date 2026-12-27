@@ -1,5 +1,5 @@
 import { placeholderData } from "@valorspire/game-data";
-import { MAX_ENERGY, TICKS_PER_SECOND, scaleStats, type HeroKit, type KitAction, type KitEffect, type KitPassive, type KitScale, type KitSlot } from "@valorspire/sim";
+import { MAX_ENERGY, TICKS_PER_SECOND, scaleStats, type HeroKit, type KitAction, type KitEffect, type KitPassive, type KitScale, type KitSlot, type StatBonus } from "@valorspire/sim";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import type { HeroId } from "../world/heroes.ts";
 import type { SkillIcon } from "./icons.ts";
@@ -11,9 +11,9 @@ export interface ShownStat {
   text: string;
 }
 
-export function shownStats(templateId: string, level: number, stars: number): ShownStat[] {
+export function shownStats(templateId: string, level: number, stars: number, bonus?: StatBonus): ShownStat[] {
   const template = placeholderData.heroes[templateId]!;
-  const s = scaleStats(template.stats, level, stars, template.rarity);
+  const s = scaleStats(template.stats, level, stars, template.rarity, bonus);
   const whole = (name: string, value: number): ShownStat => ({ name, value, text: value.toLocaleString("en-US") });
   const speed = TICKS_PER_SECOND / s.attackIntervalTicks;
   return [
