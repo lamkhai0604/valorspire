@@ -145,6 +145,12 @@ export interface HelperSpec {
   member: Omit<SquadMember, "slot">;
   /** Tick at which the helper joins. 0 = from the start. */
   joinAtTick: number;
+  /**
+   * Survival only: the helper also joins on the tick this wave (0-based) spawns,
+   * if that comes before `joinAtTick`. Owner decision 2026-12-27: on floor 5 the
+   * guest arrives with the second wave.
+   */
+  joinWithWave?: number;
 }
 
 export interface BattleInput {

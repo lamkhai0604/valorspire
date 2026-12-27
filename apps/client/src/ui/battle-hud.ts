@@ -1,3 +1,5 @@
+import { placeholderData } from "@valorspire/game-data";
+import { TICKS_PER_SECOND } from "@valorspire/sim";
 import type { UnitInfo } from "../battle/setup.ts";
 import { bannerAt, type Cue, type Timeline } from "../battle/timeline.ts";
 import { HEROES } from "../world/heroes.ts";
@@ -19,6 +21,8 @@ export interface BattleHudActions {
 export class BattleHud {
   private readonly root: HTMLElement;
   private readonly party = new Map<string, { card: HTMLElement; fill: HTMLElement; energy: HTMLElement; text: HTMLElement; maxHp: number }>();
+  /** Survival floors: the wave and the time left to hold out. */
+  private readonly survival: { line: HTMLElement; waves: number; seconds: number } | null;
   private readonly speeds = new Map<Speed, HTMLButtonElement>();
   private readonly controls = el("div", "battle-controls");
   private readonly live = el("span", "live-label");
@@ -33,6 +37,9 @@ export class BattleHud {
     this.calm = calm;
     const header = el("header", "masthead");
     header.append(el("h1", "masthead-title", STRINGS.floor(floor)), el("p", "masthead-place", floorName(floor)));
+    const encounter = placeholderData.floors[floor - 1]?.encounter;
+    this.survival = encounter?.mode === "survival" ? { line: el("p", "masthead-survival"), waves: encounter.waves.length, seconds: encounter.timeLimitTicks / TICKS_PER_SECOND } : null;
+    if (this.survival) header.append(this.survival.line);
 
     const party = el("div", "party");
     party.setAttribute("role", "group");
@@ -41,7 +48,7 @@ export class BattleHud {
       if (unit.look.type !== "hero") continue;
       const { hero } = unit.look;
       const art = HEROES.find((h) => h.id === hero)!;
-      const card = el("div", "party-hero");
+      const card = el("div", unit.guest ? "party-hero is-guest" : "party-hero");
       const face = el("img", "party-face");
       face.src = artUrl(art.portrait);
       face.alt = "";
@@ -53,7 +60,7 @@ export class BattleHud {
       energyBar.append(energy);
       const text = el("span", "party-status");
       const label = el("span", "party-label");
-      label.append(el("span", "party-name", art.name.split(" ")[0]!), bar, energyBar, text);
+      label.append(el("span", "party-name", unit.guest ? `${art.name.split(" ")[0]!} · ${STRINGS.guest}` : art.name.split(" ")[0]!), bar, energyBar, text);
       card.append(portrait(face, unit.level), label);
       party.append(card);
       this.party.set(unit.uid, { card, fill, energy, text, maxHp: unit.maxHp });
@@ -102,7 +109,13 @@ export class BattleHud {
 
   update(timeline: Timeline, t: number): void {
     this.announce(timeline, t);
+    if (this.survival) {
+      const wave = timeline.waves.filter((at) => at <= t).length;
+      setText(this.survival.line, `${STRINGS.wave(Math.max(1, wave), this.survival.waves)} · ${STRINGS.holdOut(Math.max(0, this.survival.seconds - t))}`);
+    }
     for (const [uid, { card, fill, energy, text, maxHp }] of this.party) {
+      // The guest's card appears when the guest does.
+      card.hidden = t < timeline.arrivalOf(uid);
       const hp = timeline.hpAt(uid, t);
       const charge = hp > 0 ? timeline.energyAt(uid, t) : 0;
       energy.style.width = `${charge}%`;

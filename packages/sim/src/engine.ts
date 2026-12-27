@@ -110,7 +110,7 @@ class Battle {
 
   private helperDue(): boolean {
     const h = this.input.helper;
-    return h !== undefined && this.helper === null && h.joinAtTick <= this.tick;
+    return h !== undefined && this.helper === null && (h.joinAtTick <= this.tick || (h.joinWithWave !== undefined && this.nextWave > h.joinWithWave));
   }
 
   private joinHelper(): void {

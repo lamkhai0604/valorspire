@@ -50,6 +50,8 @@ export interface FirstClear {
   /** Name Shards, which pay for calls at the summoning circle. */
   shards: number;
   gear: readonly GearDrop[];
+  /** A hero who joins the player, like Rhea after floor 5. */
+  joins?: { templateId: string; level: number };
 }
 
 export interface OwnedGear extends GearItem {
@@ -108,7 +110,7 @@ interface SaveData {
 const KEY = "valorspire.prototype";
 const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
 /** These versions differ from now only in formations, monsters and combat, so their progress is kept. */
-const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3", "0.0.11-placeholder/0.11.0/3"]);
+const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3", "0.0.11-placeholder/0.11.0/3", "0.0.11-placeholder/0.12.0/3"]);
 const STARTERS = placeholderData.starterSquad;
 const startLineup = () => [...STARTERS].sort((a, b) => a.slot - b.slot).map((m) => m.templateId);
 
@@ -261,7 +263,9 @@ export class Save {
       this.data.shards += shards;
       this.addGear(gear);
       for (const [id, count] of Object.entries(souls)) this.data.heroes[id] = { ...this.hero(id), souls: this.hero(id).souls + count };
-      // Floor 5 cannot be shown yet, so Rhea joining is only on the server for now.
+      // Rhea joins once, on the bench, even if the fight ended early. A player who already has her keeps her as she is.
+      const joins = floor.firstClearReward.joins;
+      if (joins && !this.owns(joins.templateId)) this.data.heroes[joins.templateId] = { level: joins.level, xp: 0, stars: 1, souls: 0 };
     }
     const gains = this.lineup.map((templateId): HeroGain => {
       const before = this.hero(templateId);
@@ -272,6 +276,11 @@ export class Save {
     });
     this.write();
     return { gains, first: first ? firstClearOf(floorNumber) : null };
+  }
+
+  /** The guest hero fights beside the squad only until the floor is cleared. */
+  hasGuest(floorNumber: number): boolean {
+    return placeholderData.floors[floorNumber - 1]?.helper !== undefined && !this.isCleared(floorNumber);
   }
 
   owns(templateId: string): boolean {

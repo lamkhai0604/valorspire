@@ -9,8 +9,8 @@ export const heroArt = (templateId: string) => HEROES.find((h) => h.id === HERO_
 export const firstName = (templateId: string) => heroArt(templateId).name.split(" ")[0]!;
 
 /** Gold, Souls and Name Shards of a first clear in one line. */
-export const rewardText = ({ gold, souls, shards, gear }: FirstClear): string =>
-  [STRINGS.goldReward(gold), ...Object.entries(souls).map(([id, count]) => STRINGS.soulReward(firstName(id), count)), STRINGS.shards(shards), ...gear.map(gearName)].join(", ");
+export const rewardText = ({ gold, souls, shards, gear, joins }: FirstClear): string =>
+  [...(joins ? [STRINGS.joins(firstName(joins.templateId))] : []), STRINGS.goldReward(gold), ...Object.entries(souls).map(([id, count]) => STRINGS.soulReward(firstName(id), count)), STRINGS.shards(shards), ...gear.map(gearName)].join(", ");
 
 /** Dropped gear in one line. The same piece found twice is counted. */
 export function foundText(found: readonly GearDrop[]): string {

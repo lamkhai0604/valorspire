@@ -52,9 +52,14 @@ const FILES: Record<string, string> = {
   "wolf.webp": "Monster/M02-Trail-Wolf/M02.webp",
   "goblin-warrior.webp": "Monster/M03-Goblin-Warrior/M03.webp",
   "goblin-archer.webp": "Monster/M04-Goblin-Archer/M04.webp",
+  "goblin-guard.webp": "Monster/M05-Goblin-Guard/M05.webp",
+  "goblin-shaman.webp": "Monster/M06-Goblin-Shaman/M06.webp",
+  "goblin-chieftain.webp": "Monster/M07-Goblin-Chieftain/M07.webp",
   "floor-1.webp": "Map/Tower/F01-Game.webp",
   "floor-2.webp": "Map/Tower/F02-Game.webp",
   "floor-3.webp": "Map/Tower/F03-Game.webp",
+  "floor-4.webp": "Map/Tower/F04-Game.webp",
+  "floor-5.webp": "Map/Tower/F05-Game.webp",
 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));

@@ -16,7 +16,7 @@ import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.11-placeholder";
+export const DATA_VERSION = "0.0.12-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -84,7 +84,24 @@ const enemyList: UnitTemplate[] = [
     skill: { id: "M04-S", name: "Volley", effect: "rankDamage", damageType: "physical", powerPct: 200, cooldownTicks: 80, firstUseTicks: 40, target: "backRowFirst" },
     rules: skillFirst,
   },
+  // Floor 4 and floor 5, COMBAT-VALUES-v0.1 section 6. The plan lists L9 to L14; with today's growth no squad
+  // below L8 survives that, so the levels here are lower and tuned for a first win of floor 4 at L2 (the level its first clears give) and of floor 5 at L4 to L5.
+  { id: "M05", name: "Goblin Guard", role: "tank", damageType: "physical", stats: s(600, 15, 20, 0, 9, 15, 1), rules: [] },
+  {
+    // Heals the most hurt goblin once someone is below 70%. The heal is instant, so there is nothing to dispel.
+    id: "M06", name: "Goblin Shaman", role: "healer", damageType: "magic", stats: s(320, 4, 6, 17, 11, 14, 3),
+    skill: { id: "M06-S", name: "Amber Pod", effect: "heal", damageType: "magic", powerPct: 140, cooldownTicks: 60, target: "lowestHpAlly" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 70 }], do: { type: "useSkill" } }],
+  },
+  {
+    // The horn calls reinforcements in the art brief. The engine cannot add units mid-wave, so for now it is a blast on the front rank.
+    id: "M07", name: "Goblin Chieftain", role: "warrior", damageType: "physical", stats: s(820, 22, 14, 0, 9, 13, 1, 70),
+    skill: { id: "M07-S", name: "War Horn", effect: "rankDamage", damageType: "physical", powerPct: 130, cooldownTicks: 100, firstUseTicks: 60, target: "nearest" },
+    rules: skillFirst,
+  },
   // Stand-ins for the floors and dungeons that have no monsters yet. Raised by half in health and 15% in attack when the hero kits arrived.
+  // Floor 5: the rift pours out small, weak creatures so a wave can be large. Shown as a dimmed, purple slime until it has art.
+  { id: "E07", name: "Rift Spawn (placeholder)", role: "warrior", damageType: "physical", stats: s(160, 8, 3, 0, 3, 12, 1), rules: [] },
   { id: "E01", name: "Grunt (placeholder)", role: "warrior", damageType: "physical", stats: s(210, 14, 6, 0, 4, 12, 1), rules: [] },
   { id: "E02", name: "Brute (placeholder)", role: "tank", damageType: "physical", stats: s(450, 18, 18, 0, 8, 16, 1), rules: [] },
   { id: "E03", name: "Slinger (placeholder)", role: "archer", damageType: "physical", stats: s(165, 16, 4, 0, 4, 12, 3, 60), rules: [] },
@@ -120,7 +137,7 @@ const floors: FloorDef[] = [
   normalFloor(1, [e("M01", 0, 1), e("M01", 1, 1)], 100, "H01"),
   normalFloor(2, [e("M02", 0, 2), e("M02", 1, 2), e("M01", 3, 1)], 120, "H02"),
   normalFloor(3, [e("M03", 0, 5), e("M03", 1, 5), e("M04", 4, 5)], 140, "H03"),
-  normalFloor(4, [e("E02", 1, 9), e("E05", 0, 9), e("E04", 3, 9), e("E03", 5, 9)], 160, "H04"),
+  normalFloor(4, [e("M05", 0, 5), e("M05", 1, 5), e("M06", 3, 5), e("M04", 4, 5)], 160, "H04"),
   {
     floor: 5,
     encounter: {
@@ -128,13 +145,18 @@ const floors: FloorDef[] = [
       mode: "survival",
       timeLimitTicks: 1200,
       waves: [
-        { enemies: [e("E01", 0, 9), e("E01", 1, 9), e("E03", 3, 9)] },
-        { atTick: 300, enemies: [e("E02", 1, 12), e("E05", 0, 12), e("E04", 4, 12)] },
-        { atTick: 700, enemies: [e("E02", 0, 14), e("E02", 2, 14), e("E06", 3, 14), e("E03", 5, 14)] },
+        // Owner decision 2026-12-27: a shadow opens a rift and it releases three waves of 5, 7 and 10.
+        { enemies: [e("M03", 0, 2), e("M03", 1, 2), e("E07", 2, 2), e("E07", 3, 2), e("E07", 4, 2)] },
+        { atTick: 300, enemies: [e("E07", 0, 3), e("E07", 1, 3), e("E07", 2, 3), e("E07", 6, 3), e("M03", 7, 3), e("M02", 3, 3), e("M04", 4, 3)] },
+        {
+          atTick: 700,
+          // Slots 0-2 and 6-7 are the front rank, 3-5 and 8-9 the rear.
+          enemies: [e("M07", 0, 4), e("E07", 1, 4), e("E07", 2, 4), e("E07", 6, 4), e("E07", 7, 4), e("E07", 3, 4), e("E07", 4, 4), e("E07", 5, 4), e("M04", 8, 4), e("M06", 9, 4)],
+        },
       ],
     } satisfies Encounter,
-    // Rhea arrives 20 seconds in, and joins the player once the floor is cleared.
-    helper: { member: { templateId: "H05", level: 4, stars: 1 }, joinAtTick: 200 },
+    // Rhea arrives with the second wave, which the squad cannot hold alone (owner decision 2026-12-27), and joins the player once the floor is cleared.
+    helper: { member: { templateId: "H05", level: 4, stars: 1 }, joinAtTick: 300, joinWithWave: 1 },
     // More than the usual 260: the fight lasts about 45 seconds, three times as long as floor 4.
     xp: 600,
     xpReferenceLevel: 5,

@@ -28,5 +28,9 @@ export function formationRanks(id: FormationId): number[][] {
 
 /** The helper stands in the rearmost rank. */
 export const heroRank = (id: FormationId, slot: number): number => FORMATIONS[id][Math.min(slot, HERO_SLOTS - 1)]!;
-/** Enemy slots 0-2 are the front rank, 3-5 the rear. */
-export const enemyRank = (slot: number): number => (slot < 3 ? 0 : 1);
+/**
+ * Enemy slots 0-2 are the front rank and 3-5 the rear, as before. Large survival
+ * waves add 6-7 to the front and 8-9 to the rear.
+ */
+const ENEMY_RANKS = [0, 0, 0, 1, 1, 1, 0, 0, 1, 1] as const;
+export const enemyRank = (slot: number): number => ENEMY_RANKS[slot] ?? 1;

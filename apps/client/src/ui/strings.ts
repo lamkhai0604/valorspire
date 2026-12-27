@@ -44,8 +44,15 @@ export const STRINGS = {
   restore: "Tap or press Esc to bring the interface back",
   squadAway: "The squad is fighting in the tower.",
   reserve: (xp: number, max: number) => `Reserve ${xp} / ${max}`,
+  survivalNote: (waves: number, seconds: number, guest: boolean) => `Survival: hold out against ${waves} waves for ${seconds / 60} minutes, or defeat them all.${guest ? " Rhea comes to help with the second wave." : ""}`,
   towerFirst: (xp: number, rewards: string) => `First clear: +${xp} XP for each hero, ${rewards}.`,
   goldReward: (n: number) => `${n} gold`,
+  joins: (name: string) => `${name} joins you`,
+  /** PLACEHOLDER until the story team writes the line. */
+  shadowFarewell: "This is not over. I will return.",
+  guest: "Guest",
+  holdOut: (seconds: number) => `Hold out ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`,
+  wave: (n: number, of: number) => `Wave ${n} of ${of}`,
   soulReward: (name: string, n: number) => `${n} ${name} Soul${n > 1 ? "s" : ""}`,
   firstReward: (rewards: string) => `First clear reward: ${rewards}.`,
   fightAgain: "Fight again",
@@ -92,7 +99,7 @@ export const STRINGS = {
     pounce: { here: "Wolf target", note: "Pounces on the last hero of the front rank." },
     volley: { here: "Volley", note: "Volley hits everyone in the rear rank." },
   },
-  moreFloors: "Floors 4 and 5 are not in this prototype yet.",
+  moreFloors: "Floor 6 and above are not in this prototype yet.",
   autoRepeat: "Auto Repeat",
   battles: "Number of battles",
   startRepeat: "Start repeating",
@@ -168,7 +175,7 @@ export const STRINGS = {
   notOpen: "Not available in this prototype yet.",
 } as const;
 
-const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost" };
+const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost", 4: "Rootbound Shrine", 5: "Astral Court" };
 export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 
 /** What each hero says when their name is called. */

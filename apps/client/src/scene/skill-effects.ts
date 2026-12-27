@@ -1,6 +1,6 @@
 import type { UnitInfo } from "../battle/setup.ts";
 import { MONSTERS } from "../battle/monsters.ts";
-import type { Cue, Timeline } from "../battle/timeline.ts";
+import { isInPlace, type Cue, type Timeline } from "../battle/timeline.ts";
 import type { Point } from "../world/geometry.ts";
 import { CYAN, GOLD, GREEN, RED, TAU, TEAL, VIOLET, WARM, clamp01, type Brush } from "./brush.ts";
 
@@ -607,6 +607,45 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     shake(cue.impact, 5);
   };
 
+  /** Goblin Shaman: an amber spark at a hero, or a pod of amber light thrown to the most hurt goblin. The heal itself shows on the goblin. */
+  const shamanCast = (cue: Cue) => {
+    const staff = hand(cue.unit, -58, -118);
+    add(cue.start, cue.release - cue.start, (b, k) => {
+      const p = staff();
+      b.glow(p, 18 + 34 * k, "255,196,90", 0.8 * k);
+      b.glow(p, 10 + 12 * k, "170,230,110", 0.7 * k);
+    });
+    if (cue.skill === null) {
+      orb(cue, cue.target, "255,190,90", 12);
+      burst(cue.impact, () => body(cue.target), "#ffd27a", 6);
+      return;
+    }
+    for (const uid of cue.targets) {
+      add(cue.release, cue.impact - cue.release, (b, k) => {
+        const p = staff();
+        const q = body(uid);
+        const now = along(p, q, k, 70);
+        b.line(along(p, q, Math.max(0, k - 0.3), 70), now, "#b6e07a", 5, 0.7);
+        b.glow(now, 34, "255,200,90", 0.85);
+      });
+      add(cue.impact, 0.4, (b, k) => b.ring(feet(uid), 30 + 70 * k, "#b6e07a", 8 * (1 - k), 1 - k, 0.4), true);
+    }
+  };
+
+  /** Goblin Chieftain's War Horn: the call rolls over the front rank of heroes. */
+  const hornCall = (cue: Cue) => {
+    const horn = hand(cue.unit, -112, -168);
+    add(cue.start, cue.release - cue.start, (b, k) => b.glow(horn(), 20 + 40 * k, "255,224,170", 0.6 * k));
+    for (let i = 0; i < 3; i++) {
+      add(cue.release + i * 0.08, cue.impact - cue.release + 0.35, (b, k) => {
+        const p = horn();
+        b.ring({ x: p.x - 40 - 260 * k, y: p.y + 70 * k }, 30 + 150 * k, i % 2 ? "#ffe9c4" : "#c8a878", 12 * (1 - k), (1 - k) * 0.85, 0.7);
+      });
+    }
+    for (const uid of cue.targets) burst(cue.impact, () => body(uid), "#ffe9c4", 7);
+    shake(cue.impact, 6);
+  };
+
   for (const cue of timeline.cues) {
     const fallen = timeline.deaths.get(cue.unit) ?? Infinity;
     if (fallen < cue.impact) continue;
@@ -615,6 +654,15 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
       continue;
     }
     const monster = units.find((u) => u.uid === cue.unit)!;
+    const look = monster.look.type === "monster" ? monster.look.monster : null;
+    if (look === "goblinShaman") {
+      shamanCast(cue);
+      continue;
+    }
+    if (isInPlace(cue)) {
+      hornCall(cue);
+      continue;
+    }
     if (!monster.melee) {
       bowShot(cue);
       continue;

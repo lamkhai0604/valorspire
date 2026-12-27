@@ -39,6 +39,7 @@ function floorSection(save: Save, floor: number, actions: TowerActions): HTMLEle
   const def = placeholderData.floors[floor - 1]!;
   const reward = STRINGS.towerFirst(def.xp, rewardText(firstClearOf(floor)));
   box.append(el("p", "tower-state", save.autoActive ? STRINGS.squadAway : cleared ? STRINGS.towerCleared : locked ? `${STRINGS.floorLocked(floor - 1)} ${reward}` : reward));
+  if (def.encounter.mode === "survival") box.append(el("p", "panel-note", STRINGS.survivalNote(def.encounter.waves.length, def.encounter.timeLimitTicks / TICKS_PER_SECOND, save.hasGuest(floor))));
   if (locked) return box;
   const enter = press("panel-main", cleared ? STRINGS.fightAgain : STRINGS.enterFloor(floor), () => actions.enter(floor));
   enter.disabled = save.autoActive || (cleared && save.reservesFull);

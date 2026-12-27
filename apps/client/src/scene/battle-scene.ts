@@ -4,6 +4,10 @@ import { ARENA_SIZE, cheerPose, entrancePose, fightPose, fitArena, postOf, type 
 import { MONSTERS, type MonsterArt, type MonsterId } from "../battle/monsters.ts";
 import { BATTLE_HERO_HEIGHT } from "../battle/sizes.ts";
 import { bannerAt, type Hit, type Timeline } from "../battle/timeline.ts";
+import { ENTRANCE_SECONDS } from "../battle/stage.ts";
+import { riftOf, type Rift } from "../battle/rift.ts";
+import { drawRift } from "./rift-show.ts";
+import { STRINGS } from "../ui/strings.ts";
 import type { Point } from "../world/geometry.ts";
 import { FACINGS } from "../world/facing.ts";
 import { CELL, HERO_HEIGHT, HEROES, WALK_CELL, walkFrame, type HeroArt, type HeroId } from "../world/heroes.ts";
@@ -123,12 +127,14 @@ export class BattleScene {
   private readonly art: { base: BaseArt; battle: BattleArt };
   private readonly timeline: Timeline;
   private readonly calm: boolean;
+  private readonly rift: Rift | null;
   private clock = 0;
 
   constructor(app: Application, art: { base: BaseArt; battle: BattleArt }, floor: number, units: readonly UnitInfo[], timeline: Timeline, calm: boolean) {
     this.art = art;
     this.timeline = timeline;
     this.calm = calm;
+    this.rift = riftOf(floor);
     this.density = Math.min(1, Math.max(0.5, fitArena({ width: app.screen.width, height: app.screen.height }).scale * app.renderer.resolution));
     const layer = () => makeLayer(ARENA_SIZE.width * this.density, ARENA_SIZE.height * this.density);
     this.under = layer();
@@ -209,13 +215,20 @@ export class BattleScene {
     const posts = (uid: string): Point => postOf(this.views.find((v) => v.unit.uid === uid)!.unit);
 
     for (const view of this.views) {
-      let pose = moment.phase === "entrance" ? entrancePose(view.unit, moment.k, this.clock) : fightPose(view.unit, this.timeline, posts, t, this.clock);
+      // Later waves, the guest and anything a rift lets out are not there while the party walks in.
+      const waiting = moment.phase === "entrance" && (this.timeline.arrivalOf(view.unit.uid) > 0 || view.unit.from !== undefined);
+      let pose = waiting ? null : moment.phase === "entrance" ? entrancePose(view.unit, this.walkIn(moment.k), this.clock) : fightPose(view.unit, this.timeline, posts, t, this.clock);
       if (pose && moment.phase === "over" && moment.won && !this.calm) pose = cheerPose(view.unit, pose, moment.since);
       view.root.visible = pose !== null;
       if (pose) this.place(view, pose, t, seconds);
     }
     const fighting = moment.phase === "fight";
-    this.drawEffects(moment.phase === "entrance" ? -1 : t, fighting);
+    this.drawEffects(moment.phase === "entrance" ? -1 : t, fighting, (under, over) => {
+      if (!this.rift) return;
+      const intro = moment.phase === "entrance" ? moment.k * this.rift.intro : null;
+      const farewell = moment.phase === "over" && moment.won ? moment.since : null;
+      drawRift(under, over, this.rift, { intro, t: moment.phase === "fight" ? t : null, waves: this.timeline.waves, farewell, lost: moment.phase === "over" && !moment.won, clock: this.clock, line: STRINGS.shadowFarewell }, EFFECT_UNIT);
+    });
     const shake = fighting ? this.shake(t) * this.stage.scale.x : 0;
     this.stage.position.set(this.origin.x + Math.sin(this.clock * 71) * shake, this.origin.y + Math.sin(this.clock * 93) * shake * 0.7);
 
@@ -241,7 +254,7 @@ export class BattleScene {
     body.scale.set(scale * pose.stretchX, scale * pose.stretchY);
     body.position.set(0, -pose.lift);
     body.rotation = pose.tilt;
-    body.tint = this.timeline.sinceHurt(unit.uid, t) < 0.09 ? (view.hero ? 0xff9d8f : 0xffe2dc) : 0xffffff;
+    body.tint = this.timeline.sinceHurt(unit.uid, t) < 0.09 ? (view.hero ? 0xff9d8f : 0xffe2dc) : (view.monster?.tint ?? 0xffffff);
 
     const hp = this.timeline.hpAt(unit.uid, t);
     view.shownHp = Math.max(hp, view.shownHp - unit.maxHp * seconds * 0.6);
@@ -322,7 +335,13 @@ export class BattleScene {
     return layer.brush;
   }
 
-  private drawEffects(t: number, fighting: boolean): void {
+  /** Where the party is in its walk. On a floor with a rift the shadow comes first, and they walk in at the end. */
+  private walkIn(k: number): number {
+    if (!this.rift) return k;
+    return Math.min(1, Math.max(0, (k * this.rift.intro - (this.rift.intro - ENTRANCE_SECONDS)) / ENTRANCE_SECONDS));
+  }
+
+  private drawEffects(t: number, fighting: boolean, extra: (under: Brush, over: Brush) => void): void {
     const live = this.effects.filter((e) => t >= e.from && t < e.from + e.length);
     const under = this.open(this.under);
     const over = this.open(this.over);
@@ -342,6 +361,7 @@ export class BattleScene {
       }
     }
     for (const e of live) if (!e.under) e.draw(over, (t - e.from) / e.length);
+    extra(under, over);
     this.under.texture.source.update();
     this.over.texture.source.update();
   }

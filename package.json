@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node --experimental-strip-types scripts/bench.ts",
+    "sweep": "node --experimental-strip-types scripts/sweep-floors.ts",
     "server": "npm run start -w @valorspire/server",
     "check": "npm run db:generate && npm run typecheck && npm test",
     "client": "npm run dev -w @valorspire/client",
