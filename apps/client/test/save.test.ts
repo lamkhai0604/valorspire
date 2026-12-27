@@ -155,4 +155,51 @@ describe("prototype save", () => {
     const hp = (level: number) => fightFloor(1, 1, new Save(null).squad.map((m) => ({ ...m, level }))).units[0]!.maxHp;
     expect(hp(2)).toBeGreaterThan(hp(1));
   });
+
+  it("earns Name Shards from first clears, also for floors cleared before they existed", () => {
+    const save = new Save(null);
+    save.settle(1, "loss");
+    expect(save.shards).toBe(0);
+    expect(save.settle(1, "win").first).toMatchObject({ shards: 3 });
+    save.settle(1, "win");
+    expect(save.shards).toBe(3);
+
+    const store = memory();
+    const hero = { level: 3, xp: 5, stars: 2, souls: 1 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.10-placeholder/0.11.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, lineup: ["H01", "H02", "H04", "H03"], formation: "1-3", cleared: [1, 2], gold: 90, auto: null }));
+    const old = new Save(store);
+    expect([old.shards, old.gold, old.formation, old.epicWithin, old.summonCost(10)]).toEqual([6, 90, "1-3", 40, 0]);
+    expect(old.hero("H01")).toEqual(hero);
+  });
+
+  it("calls heroes: ten free the first time, then paid, and keeps the result", () => {
+    const store = memory();
+    const save = new Save(store);
+    expect(save.summon(1, 1)).toBeNull();
+    const first = save.summon(10, 7)!;
+    expect(first).toHaveLength(10);
+    expect(first.some((r) => r.fresh)).toBe(true);
+    expect([save.shards, save.summonCost(10)]).toEqual([0, 10]);
+    expect(save.summon(10, 8)).toBeNull();
+    for (const { heroId, fresh } of first) if (fresh) expect(save.hero(heroId)).toMatchObject({ level: 1, stars: 1 });
+    const echoes = first.filter((r) => !r.fresh).length;
+    const souls = (s: Save) => [...s.lineup, ...s.reserve].reduce((sum, id) => sum + s.hero(id).souls, 0);
+    expect(souls(save)).toBe(echoes);
+    save.addTestShards(1);
+    expect(save.summon(1, 9)).toHaveLength(1);
+    expect(save.shards).toBe(0);
+
+    const again = new Save(store);
+    expect([again.reserve, again.epicWithin, souls(again), again.summonCost(10)]).toEqual([save.reserve, save.epicWithin, souls(save), 10]);
+    const newcomer = first.find((r) => r.fresh)!.heroId;
+    expect(again.setLineup([newcomer, "H02", "H04", "H03"], "2-2")).toBe(true);
+  });
+
+  it("only takes an Epic as the wished name", () => {
+    const save = new Save(null);
+    save.setWish("H01");
+    expect(save.wish).toBeNull();
+    save.setWish("H05");
+    expect(save.wish).toBe("H05");
+  });
 });

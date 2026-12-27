@@ -7,12 +7,12 @@
  *
  *   npm run art:sync -- ../ai-workspace
  */
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FILES: Record<string, string> = {
-  "base-day.png": "Map/MAP-01-Expanded-Clean-Interim.png",
+  "base-day.webp": "Map/MAP-01-Game.webp",
   "kaelen-idle8.png": "Hero/Kaelen/H01-G-atlas.png",
   "kaelen-walk16.webp": "Hero/Kaelen/H01-Walk16-Interim.webp",
   "kaelen-parts.webp": "Hero/Kaelen/Motion-v0.1/H01-Parts.webp",
@@ -40,14 +40,21 @@ const FILES: Record<string, string> = {
   "garrick-poses.webp": "Hero/Garrick/H08-Poses.webp",
   "garrick-master.webp": "Hero/Garrick/H08-B_Master.webp",
   "garrick-portrait.webp": "Hero/Garrick/H08-C_Portrait.webp",
+  "kaelen-cutout.webp": "Hero/Kaelen/H01-Cutout.webp",
+  "elyra-cutout.webp": "Hero/Elyra/H02-Cutout.webp",
+  "mira-cutout.webp": "Hero/Mira/H03-Cutout.webp",
+  "corin-cutout.webp": "Hero/Corin/H04-Cutout.webp",
+  "rhea-cutout.webp": "Hero/Rhea/H05-Cutout.webp",
+  "garrick-cutout.webp": "Hero/Garrick/H08-Cutout.webp",
+  "summon-night.webp": "Map/MAP-01-Summon-Night.webp",
   "elyra-battle.webp": "Hero/Elyra/H02-Battle-SE_Test.webp",
   "slime.webp": "Monster/M01-Starshard-Slime/M01.webp",
   "wolf.webp": "Monster/M02-Trail-Wolf/M02.webp",
   "goblin-warrior.webp": "Monster/M03-Goblin-Warrior/M03.webp",
   "goblin-archer.webp": "Monster/M04-Goblin-Archer/M04.webp",
-  "floor-1.png": "Map/Tower/F01-Starfall-Meadow.png",
-  "floor-2.png": "Map/Tower/F02-Wolf-Run.png",
-  "floor-3.png": "Map/Tower/F03-Goblin-Outpost.png",
+  "floor-1.webp": "Map/Tower/F01-Game.webp",
+  "floor-2.webp": "Map/Tower/F02-Game.webp",
+  "floor-3.webp": "Map/Tower/F03-Game.webp",
 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -59,6 +66,8 @@ if (missing.length > 0) {
   console.error(`Art not found under ${source}:\n  ${missing.join("\n  ")}\nPass the path to ai-workspace: npm run art:sync -- <path>`);
   process.exit(1);
 }
+// Start clean, so files that are no longer used do not end up in the single-file build.
+rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 for (const [name, from] of Object.entries(FILES)) copyFileSync(join(source, from), join(target, name));
 console.log(`Copied ${Object.keys(FILES).length} files to apps/client/public/art`);

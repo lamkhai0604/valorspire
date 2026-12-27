@@ -57,7 +57,8 @@ export function validateGameData(data: GameData): void {
     if (f.floor !== i + 1) fail(`floors must be numbered 1..n in order (found ${f.floor} at position ${i + 1})`);
     if (!Number.isInteger(f.xpReferenceLevel) || f.xpReferenceLevel < 1) fail(`floor ${f.floor} needs a positive xpReferenceLevel`);
     if (!Number.isInteger(f.xp) || f.xp < 1) fail(`floor ${f.floor} needs positive xp`);
-    const { souls, joins } = f.firstClearReward;
+    const { shards, souls, joins } = f.firstClearReward;
+    if (!Number.isInteger(shards) || shards < 0) fail(`floor ${f.floor} needs a whole number of Name Shards`);
     for (const [id, count] of Object.entries(souls)) {
       if (!data.starterSquad.some((m) => m.templateId === id)) fail(`floor ${f.floor} gives Souls for ${id}, whom the player may not own`);
       if (!Number.isInteger(count) || count < 1) fail(`floor ${f.floor} Soul counts must be positive integers`);

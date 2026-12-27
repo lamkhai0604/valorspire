@@ -7,6 +7,8 @@ export interface HeroDef extends UnitTemplate {
 
 export interface FirstClearReward {
   gold: number;
+  /** Name Shards, the price of a summon. */
+  shards: number;
   /** Hero Souls by hero id. */
   souls: Record<string, number>;
   /** A story hero who joins the player for good, at 1 star. */

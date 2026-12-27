@@ -77,7 +77,7 @@ export class HeroesScreen implements Screen {
   }
 
   private drawList(): void {
-    const total = this.owned.length + (this.save.highestFloor < 5 ? 1 : 0);
+    const total = Object.keys(HERO_FOR_TEMPLATE).length;
     const cards = this.owned.map((id) => {
       const hero = this.save.hero(id);
       const text = el("span", "heroes-card-text");
@@ -91,9 +91,9 @@ export class HeroesScreen implements Screen {
       return this.key(card, `hero-${id}`);
     });
     this.list.replaceChildren(el("h1", "heroes-title", STRINGS.heroes), el("p", "heroes-count", STRINGS.heroesJoined(this.owned.length, total)), ...cards);
-    if (this.save.highestFloor < 5) {
+    for (const id of Object.keys(HERO_FOR_TEMPLATE).filter((x) => !this.owned.includes(x))) {
       const text = el("span", "heroes-card-text");
-      text.append(el("b", "", "???"), el("small", "", STRINGS.clearFloor(5)));
+      text.append(el("b", "", "???"), el("small", "", id === "H05" ? STRINGS.clearFloor(5) : STRINGS.callName));
       const locked = el("div", "heroes-card is-locked");
       locked.append(el("span", "heroes-face heroes-unknown", "?"), text);
       this.list.append(locked);

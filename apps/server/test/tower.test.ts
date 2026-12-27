@@ -43,7 +43,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     expect(battle.status).toBe("claimed");
     expect(battle.result?.outcome).toBe("win");
     expect(battle.result?.log.length).toBeGreaterThan(0);
-    expect(battle.reward).toEqual({ gold: 100, ore: 0, firstClear: true, gachaUnlocked: false, souls: [{ heroId: expect.any(String), count: 1 }], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 100, from: 1, to: 1 }) });
+    expect(battle.reward).toEqual({ gold: 100, ore: 0, shards: 3, firstClear: true, gachaUnlocked: false, souls: [{ heroId: expect.any(String), count: 1 }], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 100, from: 1, to: 1 }) });
     const again = await c.tower(1);
     expect([again.statusCode, again.json().error.code]).toEqual([409, "FLOOR_CLEARED"]);
     const me = await c.me();
@@ -137,7 +137,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     t.seeds.push(LOSING_SEED);
     const loss = body(await c.tower(5)).battle;
     expect(loss.result?.outcome).toBe("loss");
-    expect(loss.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 90, from: 3, to: 3 }) });
+    expect(loss.reward).toEqual({ gold: 0, ore: 0, shards: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 90, from: 3, to: 3 }) });
     const injured = loss.result!.injuredHeroIds;
     expect(injured.length).toBeGreaterThan(0);
 
@@ -155,7 +155,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     const blocked = await c.tower(5);
     expect(blocked.statusCode).toBe(409);
     expect(blocked.json().error.code).toBe("HERO_UNAVAILABLE");
-    expect((await c.call("POST", "/gacha/pulls")).json().error.code).toBe("GACHA_LOCKED");
+    expect((await c.call("POST", "/summon/calls", { count: 1 }, { "idempotency-key": newKey() })).json().error.code).toBe("GACHA_LOCKED");
 
     t.clock.advance(wait - 1);
     expect((await c.tower(5)).statusCode).toBe(409);
@@ -170,7 +170,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     const win = body(await c.tower(5)).battle;
     expect(win.result?.outcome).toBe("win");
     expect(win.reward).toEqual({
-      gold: 300, ore: 0, firstClear: true, gachaUnlocked: true,
+      gold: 300, ore: 0, shards: 8, firstClear: true, gachaUnlocked: true,
       souls: Array(4).fill({ heroId: expect.any(String), count: 1 }),
       joined: [{ heroId: expect.any(String), templateId: "H05", level: 4 }],
       heroes: Array(4).fill({ heroId: expect.any(String), xp: 600, from: 6, to: 6 }),
@@ -181,8 +181,8 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     expect(me.heroes.filter((h) => h.templateId !== "H05").map((h) => h.souls)).toEqual([2, 2, 2, 2]);
     expect(me.gachaUnlocked).toBe(true);
     expect(me.tower.highestFloor).toBe(5);
-    const pull = await c.call("POST", "/gacha/pulls");
-    expect([pull.statusCode, pull.json().error.code]).toEqual([501, "NOT_IMPLEMENTED"]);
+    // Four floors at 3 Name Shards and floor 5 at 8.
+    expect(me.summon).toMatchObject({ unlocked: true, shards: 20, freeTen: true, epicWithin: 40 });
   });
 
   describe("ascension", () => {

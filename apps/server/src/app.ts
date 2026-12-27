@@ -11,6 +11,7 @@ import { AccountService } from "./services/accounts.ts";
 import { AutoService } from "./services/auto.ts";
 import { BattleService, type SeedSource } from "./services/battles.ts";
 import { PlayerService } from "./services/player.ts";
+import { SummonService } from "./services/summon.ts";
 
 export interface AppDeps {
   db: Db;
@@ -41,6 +42,8 @@ const AutoBody = z.object({ battles: z.number().refine((n) => (AUTO_BATCH_SIZES 
 const AscendBody = z.object({ stars: z.number().int().min(2).max(STAR_STEPS.length) });
 const IdParams = z.object({ id: Uuid });
 const AutoBattleParams = z.object({ id: Uuid, index: z.coerce.number().int().min(0).max(Math.max(...AUTO_BATCH_SIZES) - 1) });
+const SummonBody = z.object({ count: z.union([z.literal(1), z.literal(10)]) });
+const WishBody = z.object({ heroId: z.string().min(1).max(32).nullable() });
 const SquadBody = z.object({
   slots: z.array(z.object({ slot: z.number().int().min(0).max(3), heroId: Uuid })).min(1).max(4),
   /** Left out keeps the current one. */
@@ -67,6 +70,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const players = new PlayerService(deps);
   const battles = new BattleService(deps);
   const autos = new AutoService(deps);
+  const summons = new SummonService(deps);
 
   await app.register(rateLimit, { global: false });
 
@@ -166,10 +170,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return battles.claim(req.accountId, id.data);
   });
 
-  app.post("/gacha/pulls", authed, async (req) => {
-    const s = await players.state(req.accountId);
-    if (!s.gachaUnlocked) throw new AppError("GACHA_LOCKED", "Recruitment opens after the first clear of floor 5.");
-    throw new AppError("NOT_IMPLEMENTED", "Recruitment rates are not decided yet.");
+  app.post("/summon/calls", authed, async (req, reply) => {
+    const { count } = SummonBody.parse(req.body ?? {});
+    const r = await summons.call(req.accountId, count, idempotencyKey(req));
+    return reply.status(r.replayed ? 200 : 201).send(r);
+  });
+
+  app.put("/summon/wish", authed, async (req) => {
+    await summons.wish(req.accountId, WishBody.parse(req.body ?? {}).heroId);
+    return players.state(req.accountId);
   });
 
   return app;

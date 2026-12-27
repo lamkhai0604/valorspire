@@ -72,6 +72,7 @@ export const STRINGS = {
   sturdyFront: "Only sturdy heroes are in the front rank.",
   heroPlace: (name: string, place: string, level: number) => `${name}, level ${level}, ${place}`,
   heroesJoined: (have: number, total: number) => `${have} of ${total} joined`,
+  callName: "Call at the circle",
   clearFloor: (n: number) => `Clear floor ${n}`,
   rarity: { common: "Common", rare: "Rare", epic: "Epic" },
   skillGroups: { active: "Active", passive: "Passive", talent: "Talent" },
@@ -83,7 +84,7 @@ export const STRINGS = {
   cancel: "Cancel",
   confirm: "Confirm",
   readyToAscend: "Ready to ascend.",
-  soulsFrom: "Souls come from first clears.",
+  soulsFrom: "Souls come from first clears and summons.",
   raisesCap: (from: number, to: number) => `Also raises the level limit from ${from} to ${to}.`,
   chooseFloor: "Choose a floor",
   floorLocked: (n: number) => `Clear floor ${n} first.`,
@@ -99,7 +100,33 @@ export const STRINGS = {
   repeatXp: (min: number, max: number, pct: number) =>
     `${min === max ? `+${min}` : `+${min} to +${max}`} XP per hero for each win${pct < 100 ? ` (down to ${pct}%: heroes are above this floor's level)` : ""}.`,
   reservesFull: "Every hero has reached its XP limit, so repeating gives nothing.",
-  summonLocked: "Locked until you clear floor 5.",
+  summonLocked: (n: number) => `Locked until you clear floor ${n}.`,
+  openSummon: "Call a name",
+  shards: (n: number) => `${n} Name Shard${n === 1 ? "" : "s"}`,
+  summonLead: "Call back a name the Spire erased",
+  bookOfNames: "Book of Names",
+  namesKnown: (n: number, of: number) => `${n} of ${of} names recalled`,
+  erasedName: "Erased name",
+  soulCount: (n: number) => `${n} Soul${n === 1 ? "" : "s"}`,
+  wishedName: "Wished name",
+  wishNote: "Every Epic call will be this hero.",
+  onlyEpic: (name: string) => `${name} is the only Epic you can call for now.`,
+  epicWithin: (n: number) => (n === 1 ? "The next call is an Epic." : `Epic within ${n} calls.`),
+  call: (n: number) => (n === 1 ? "Call 1 name" : `Call ${n} names`),
+  callAgain: (n: number) => (n === 1 ? "Call another" : `Call ${n} more`),
+  free: "First time free",
+  needShards: "Clear new floors to earn Name Shards.",
+  sound: (on: boolean) => `Sound ${on ? "on" : "off"}`,
+  rates: "Rates",
+  ratesTitle: "Summon rates",
+  percent: (perMille: number) => `${perMille / 10}%`,
+  ratesNotes: (within: number) => [`An Epic is certain within ${within} calls.`, "A hero you already have gives one Hero Soul for that hero.", "Your first ten calls are free and bring at least one new hero if any below Epic is missing.", "Name Shards come from first clears. All values are on trial."],
+  newHero: (name: string) => `${name} is remembered. New hero!`,
+  echo: (name: string, souls: number) => `An echo of ${name}: +1 Hero Soul (${souls} in all)`,
+  tenAnswered: "Ten names answered",
+  fresh: "New",
+  oneSoul: "+1 Soul",
+  testShards: "Test build: +10 shards",
   watch: "Watch",
   stop: "Stop",
   summary: "Summary",
@@ -124,6 +151,16 @@ export const STRINGS = {
 const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost" };
 export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 
+/** What each hero says when their name is called. */
+export const HERO_ANSWER: Record<HeroId, string> = {
+  kaelen: "You wrote it down. Then I was real after all.",
+  elyra: "My compass moved. That was you?",
+  mira: "I had one more name to sew. It was mine.",
+  corin: "Who crossed me out? The ink is still wet.",
+  rhea: "Three notes. I heard them. I am coming.",
+  garrick: "Took you long enough. Now, which wall needs holding?",
+};
+
 /** Fixed classes from the hero registry. */
 export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker" };
 
@@ -139,5 +176,5 @@ export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
   inn: { name: "Inn", summary: "Home for all your heroes. Four of them keep you company outside, and the rest relax in here." },
   training_hall: { name: "Training Hall", summary: "Spend what you bring back from the dungeons to strengthen your heroes." },
   infirmary: { name: "Infirmary", summary: "Heroes who fall in battle rest here until they recover. Higher levels take longer." },
-  summon: { name: "Summon", summary: "Call new heroes to your side here once you have cleared floor 5." },
+  summon: { name: "Summon", summary: "Call back heroes whose names the Spire erased. It takes Name Shards, which come from first clears." },
 };

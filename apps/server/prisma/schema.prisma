@@ -20,6 +20,7 @@ model Account {
   battles      Battle[]
   floorClears  FloorClear[]
   autoBatches  AutoBatch[]
+  summons      Summon[]
 }
 
 model Session {
@@ -45,6 +46,14 @@ model Player {
   /// Owner decision D2: recruitment opens after the first floor 5 clear.
   gachaUnlocked  Boolean  @default(false)
   infirmaryLevel Int      @default(1)
+  /// Price of a summon, earned in the game.
+  nameShards     Int      @default(0)
+  /// Calls since the last Epic.
+  summonPity     Int      @default(0)
+  /// Template id of the Epic the player wants, or null.
+  wishedHero     String?
+  /// The first ten calls are free, once.
+  welcomeUsed    Boolean  @default(false)
   /// Formation of the main squad, a FormationId of the simulator.
   formation      String   @default("2-2")
   createdAt      DateTime @default(now())
@@ -165,4 +174,27 @@ model AutoBatch {
 
   @@unique([accountId, idempotencyKey])
   @@index([accountId, startedAt])
+}
+
+/// One request at the summoning circle: 1 or 10 calls. Seed, rules and counters make every result checkable later.
+model Summon {
+  id             String   @id @default(uuid()) @db.Uuid
+  accountId      String   @db.Uuid
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  count          Int
+  /// Name Shards paid. 0 for the free first ten.
+  cost           Int
+  seed           BigInt
+  /// SUMMON_RULES and the data version the heroes came from.
+  rules          Int
+  dataVersion    String
+  wishedHero     String?
+  pityBefore     Int
+  pityAfter      Int
+  results        Json
+  createdAt      DateTime
+
+  @@unique([accountId, idempotencyKey])
+  @@index([accountId, createdAt])
 }

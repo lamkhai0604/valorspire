@@ -29,7 +29,7 @@ export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "
 
 export const PLAYABLE_FLOORS: readonly number[] = [1, 2, 3];
 
-export const arenaFile = (floor: number): string => `floor-${floor}.png`;
+export const arenaFile = (floor: number): string => `floor-${floor}.webp`;
 
 const isMelee = (template: UnitTemplate) => template.stats.range === 1;
 
