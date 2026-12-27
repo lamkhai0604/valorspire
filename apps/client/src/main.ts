@@ -12,11 +12,13 @@ import { AutoWatchScreen } from "./screens/auto-watch-screen.ts";
 import { BaseScreen } from "./screens/base-screen.ts";
 import { BattleScreen } from "./screens/battle-screen.ts";
 import { FormationScreen } from "./screens/formation-screen.ts";
+import { HeroesScreen } from "./screens/heroes-screen.ts";
 import type { Screen, Stage } from "./screens/screen.ts";
 import type { Speed } from "./ui/battle-hud.ts";
 import { showNotice } from "./ui/hud.ts";
 import type { ResultActions } from "./ui/result-panel.ts";
 import { STRINGS } from "./ui/strings.ts";
+import type { HeroId } from "./world/heroes.ts";
 import { BaseWorld } from "./world/base-world.ts";
 
 /** The single-file build puts the images here as data URLs; normally they are fetched from the art folder. */
@@ -73,15 +75,19 @@ async function start(): Promise<void> {
     document.title = `${STRINGS.title} · ${place}`;
     screen = open();
   };
-  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: () => showAuto(save.auto!.plan.floor) }));
+  const showBase = (find: HeroId | null = null) =>
+    show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: () => showAuto(save.auto!.plan.floor), heroes: () => showHeroes(null) }, find));
+  const goHome = () => showBase();
+  const showHeroes = (chosen: string | null) =>
+    show(STRINGS.heroes, () => new HeroesScreen(context, save, chosen, { leave: goHome, formation: (id) => prepare(null, 1, () => showHeroes(id)), find: showBase }));
   /** Choosing a floor never starts a battle by itself: the player sees the squad first. Without a floor it only edits the squad. */
-  const prepare = (floor: number | null, speed: Speed) =>
-    show(STRINGS.formation, () => new FormationScreen(context, save, floor, { leave: showBase, fight: () => fight(floor!, speed) }));
+  const prepare = (floor: number | null, speed: Speed, back: () => void = goHome) =>
+    show(STRINGS.formation, () => new FormationScreen(context, save, floor, { leave: back, fight: () => fight(floor!, speed) }));
   const repeat = (floor: number, battles: number) => {
     save.startAuto(floor, battles, crypto.getRandomValues(new Uint32Array(1))[0]!, Date.now());
     showAuto(floor);
   };
-  const afterBattle = (floor: number, speed: Speed): ResultActions => ({ leave: showBase, again: () => fight(floor, speed), prepare: (n) => prepare(n, speed), repeat });
+  const afterBattle = (floor: number, speed: Speed): ResultActions => ({ leave: goHome, again: () => fight(floor, speed), prepare: (n) => prepare(n, speed), repeat });
   const showAuto = (floor: number) => show(STRINGS.floor(floor), () => new AutoWatchScreen(context, battleArt, save, afterBattle(floor, 1)));
   const showBattle = (floor: number, speed: Speed) => show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, (next) => afterBattle(floor, next)));
   /** A cleared floor is a batch of one, on the same clock as every repeat. */

@@ -1,20 +1,19 @@
-import { nextStar, type AutoStop } from "@valorspire/game-data";
+import type { AutoStop } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import { autoGains, secondsLeft, type Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { BUILDINGS, type Building } from "../world/base-map.ts";
 import type { Camera } from "../world/camera.ts";
-import { HEROES, type HeroId } from "../world/heroes.ts";
 import { el, picture, press, setText } from "./dom.ts";
-import { firstName, gainList, heroArt, xpBar, xpText } from "./gains.ts";
+import { gainList, heroArt } from "./gains.ts";
 import { HOME_COUNTERS } from "./home-config.ts";
 import { icon } from "./icons.ts";
-import { BUILDING_TEXT, HERO_CLASS_TEXT, STRINGS } from "./strings.ts";
+import { BUILDING_TEXT, STRINGS } from "./strings.ts";
 import { towerPanel } from "./tower-panel.ts";
 
 export interface HudActions {
   chooseBuilding(building: Building): void;
-  chooseHero(id: HeroId): void;
+  openHeroes(): void;
   closePanel(): void;
   enterTower(floor: number): void;
   repeat(floor: number, battles: number): void;
@@ -23,7 +22,7 @@ export interface HudActions {
   recenter(): void;
 }
 
-type Open = { kind: "building"; building: Building } | { kind: "tower" } | { kind: "heroes" } | { kind: "summary" };
+type Open = { kind: "building"; building: Building } | { kind: "tower" } | { kind: "summary" };
 
 /** HTML layer over the home base. Real buttons, so keyboard and screen readers work. It stays put while the map moves. */
 export class Hud {
@@ -82,7 +81,9 @@ export class Hud {
 
     const dock = el("nav", "dock");
     dock.setAttribute("aria-label", STRINGS.menu);
-    dock.append(this.dockItem("heroes", STRINGS.heroes, () => this.toggleHeroes()), this.summonItem());
+    const heroes = this.dockItem("heroes", STRINGS.heroes, () => actions.openHeroes());
+    if (Object.keys(HERO_FOR_TEMPLATE).some((id) => save.canAscend(id))) heroes.append(el("span", "dock-note", STRINGS.ascend));
+    dock.append(heroes, this.summonItem());
     const adventure = press("adventure", [icon("compass"), el("span", "adventure-label", STRINGS.adventure)], () => this.chooseTower());
 
     this.watch = press("panel-main", STRINGS.watch, () => actions.watch());
@@ -191,46 +192,6 @@ export class Hud {
     this.show({ kind: "tower" }, BUILDING_TEXT.tower_gate.name, [body, this.closeButton()], "right");
   }
 
-  private toggleHeroes(): void {
-    if (this.opened?.kind === "heroes") this.actions.closePanel();
-    else this.openHeroes();
-  }
-
-  private openHeroes(): void {
-    const list = el("ul", "roster");
-    for (const [templateId, id] of Object.entries(HERO_FOR_TEMPLATE)) {
-      const { level, xp, stars, souls } = this.save.hero(templateId);
-      const next = nextStar(stars);
-      const row = el("li", "roster-hero");
-      const body = el("span", "gain-body");
-      const line = el("span", "gain-line");
-      line.append(el("span", "gain-name", firstName(templateId)), el("span", "gain-xp", STRINGS.level(level)));
-      const detail = el("span", "gain-line gain-detail");
-      detail.append(el("span", "", `${HERO_CLASS_TEXT[id]} · ${"★".repeat(stars)}`), el("span", "", xpText(xp, level, stars)));
-      body.append(line, xpBar(xp, level), detail, el("span", "roster-souls", next ? STRINGS.souls(souls, next.souls, next.stars) : STRINGS.maxStars));
-      const find = press("roster-find", STRINGS.find, () => this.actions.chooseHero(id));
-      find.setAttribute("aria-label", STRINGS.findHero(firstName(templateId)));
-      const buttons = el("span", "roster-buttons");
-      if (next && this.save.canAscend(templateId)) {
-        const ascend = press("roster-ascend", STRINGS.ascend, () => {
-          this.save.ascend(templateId);
-          this.openHeroes();
-        });
-        ascend.setAttribute("aria-label", STRINGS.ascendHero(firstName(templateId), next.stars));
-        buttons.append(ascend);
-      }
-      buttons.append(find);
-      row.append(picture("gain-face", this.artUrl(HEROES.find((h) => h.id === id)!.portrait)), body, buttons);
-      list.append(row);
-    }
-    const state = el("p", "panel-note", this.save.autoActive ? STRINGS.squadAway : STRINGS.squadReady);
-    const edit = press("panel-main", STRINGS.editFormation, () => this.actions.editFormation());
-    edit.disabled = this.save.autoActive;
-    const buttons = el("div", "panel-buttons");
-    buttons.append(edit, this.closeButton());
-    this.show({ kind: "heroes" }, STRINGS.heroes, [state, list, buttons], "right");
-  }
-
   openSummary(): void {
     const run = this.save.auto;
     if (!run || run.state.stop === null) return;
@@ -281,7 +242,6 @@ export class Hud {
     if (key === this.shownKey) return;
     this.shownKey = key;
     if (this.opened?.kind === "tower") this.openTower();
-    if (this.opened?.kind === "heroes") this.openHeroes();
   }
 
   private updateAuto(now: number): void {

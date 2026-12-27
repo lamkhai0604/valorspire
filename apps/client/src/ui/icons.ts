@@ -40,3 +40,21 @@ export function icon(name: keyof typeof ICONS): HTMLElement {
   span.innerHTML = ICONS[name];
   return span;
 }
+
+/** Line icons for skills, until the painted set is approved. */
+const SKILL_ICONS = {
+  sword: '<path d="M5 19 19 5M19 5h-4M19 5v4M5 14l5 5M4 20l2-2"/>',
+  shield: '<path d="M12 3l8 3v5c0 5-3.500 8-8 10-4.500-2-8-5-8-10V6z"/>',
+  burst: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>',
+  heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>',
+  bow: '<path d="M8 3c8 2 13 7 13 13"/><path d="M8 3l13 13" stroke-width="1.2"/><path d="M3 21 17 7M3 21v-4M3 21h4"/>',
+  book: '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>',
+  bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4M12 3v2"/>',
+} as const;
+
+export function skillIcon(name: keyof typeof SKILL_ICONS): HTMLElement {
+  const span = document.createElement("span");
+  span.className = "skill-icon";
+  span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${SKILL_ICONS[name]}</svg>`;
+  return span;
+}
