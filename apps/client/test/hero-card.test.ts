@@ -22,7 +22,8 @@ describe("hero card", () => {
     for (const id of ids) {
       const kit = placeholderData.heroes[id]!.kit!;
       const shown = shownSkills(id);
-      expect(shown.map((s) => s.name)).toEqual([kit.ultimate, kit.a, kit.b, kit.passive, kit.attack, kit.talent].map((s) => s.name));
+      expect(shown.map((s) => s.name)).toEqual([kit.ultimate, kit.a, kit.b, kit.attack, kit.passive, kit.talent].map((s) => s.name));
+      expect(shown.map((s) => s.group)).toEqual(["active", "active", "active", "active", "passive", "talent"]);
       expect(shown.map((s) => s.text).join(" ")).not.toMatch(/undefined|NaN|\[object/);
       expect(ultimateName(kit.ultimate.id)).toBe(kit.ultimate.name);
       expect(HERO_PROFILES[HERO_FOR_TEMPLATE[id]!].story.length).toBeGreaterThan(0);

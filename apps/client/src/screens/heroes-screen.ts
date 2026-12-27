@@ -3,7 +3,7 @@ import type { Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { el, picture, press } from "../ui/dom.ts";
 import { firstName, heroArt, xpBar, xpText } from "../ui/gains.ts";
-import { HERO_PROFILES, shownSkills, shownStats, type ShownStat } from "../ui/hero-card.ts";
+import { HERO_PROFILES, shownSkills, shownStats, type ShownSkill, type ShownStat } from "../ui/hero-card.ts";
 import { skillIcon } from "../ui/icons.ts";
 import { paperArt } from "../ui/paper-art.ts";
 import { HERO_CLASS_TEXT, STRINGS } from "../ui/strings.ts";
@@ -173,12 +173,18 @@ export class HeroesScreen implements Screen {
   }
 
   private skills(): Node[] {
-    return shownSkills(this.chosen).map((skill) => {
-      const row = el("div", "heroes-skill");
+    const skills = shownSkills(this.chosen);
+    const row = (skill: ShownSkill) => {
+      const box = el("div", "heroes-skill");
       const title = el("b", "", skill.name);
       title.append(el("small", "", [skill.kind, skill.cooldown].filter(Boolean).join(" · ")));
-      row.append(skillIcon(skill.icon), title, el("p", "", skill.text));
-      return row;
+      box.append(skillIcon(skill.icon), title, el("p", "", skill.text));
+      return box;
+    };
+    return (["active", "passive", "talent"] as const).map((group) => {
+      const section = el("section", "heroes-skills");
+      section.append(el("h3", "", STRINGS.skillGroups[group]), ...skills.filter((s) => s.group === group).map(row));
+      return section;
     });
   }
 
