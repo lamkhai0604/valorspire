@@ -1,5 +1,5 @@
 import { levelCap, xpToNext } from "@valorspire/game-data";
-import type { HeroGain } from "../battle/save.ts";
+import type { FirstClear, HeroGain } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { HEROES } from "../world/heroes.ts";
 import { el, picture } from "./dom.ts";
@@ -8,9 +8,9 @@ import { STRINGS } from "./strings.ts";
 export const heroArt = (templateId: string) => HEROES.find((h) => h.id === HERO_FOR_TEMPLATE[templateId])!;
 export const firstName = (templateId: string) => heroArt(templateId).name.split(" ")[0]!;
 
-/** Gold and Souls of a first clear in one line. */
-export const rewardText = ({ gold, souls }: { gold: number; souls: Record<string, number> }): string =>
-  [STRINGS.goldReward(gold), ...Object.entries(souls).map(([id, count]) => STRINGS.soulReward(firstName(id), count))].join(", ");
+/** Gold, Souls and Name Shards of a first clear in one line. */
+export const rewardText = ({ gold, souls, shards }: FirstClear): string =>
+  [STRINGS.goldReward(gold), ...Object.entries(souls).map(([id, count]) => STRINGS.soulReward(firstName(id), count)), STRINGS.shards(shards)].join(", ");
 
 export function xpBar(xp: number, level: number): HTMLElement {
   const bar = el("span", "gain-bar");

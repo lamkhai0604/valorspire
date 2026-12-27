@@ -31,7 +31,7 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 - The Heroes panel shows levels, stars and Hero Souls, and raises a hero when it has enough. Floor 1 gives one Kaelen Soul.
 - The round buttons at the top right center the view and hide the interface. A tap or Escape brings it back.
 
-The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until floor 5. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.
+The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until the floor in `SUMMON_OPENS`. The real game opens it after floor 5, which the server enforces; this prototype opens it after floor 3 because floors 4 and 5 cannot be played here yet. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.
 
 The interface is HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or breathe and petals are off.
 
@@ -39,7 +39,8 @@ The interface is HTML buttons, so they work with a keyboard. With reduced motion
 
 Tower Gate, then **Enter floor**. The simulator runs first and returns its log; the screen only replays that log. `Timeline` places each wind-up so the blow lands on its exact tick, and every pose is a function of battle time, so skipping and changing speed cannot change a result.
 
-- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. `src/battle/save.ts` stands in for the server: it keeps levels, gold and the running batch in this browser's storage and applies the rules from `packages/game-data`. In the real game all of this is on the server. A new data or engine version starts the save over.
+- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. `src/battle/save.ts` stands in for the server: it keeps levels, gold and the running batch in this browser's storage and applies the rules from `packages/game-data`. In the real game all of this is on the server. A new data or engine version starts the save over, except for the versions listed in `EARLIER`, whose progress is kept.
+- **Summon:** `packages/game-data/src/summon.ts` draws the result (server and prototype share it). `src/screens/summon-screen.ts` is the lobby and the results, and `src/scene/summon-show.ts` draws the night circle and the breaking mirrors on a 2D canvas. The result is saved before the show starts, so closing the page loses nothing. The show never names a hero before the glass breaks. The "+10 shards" button is for test builds only and has to go before release.
 - 1x shows the battle at 75% of its true pace, so every skill can be read. 2x is 1.5 times the true pace.
 - **Moving heroes** (`src/scene/hero-rig.ts`): each hero is drawn from parts on a small canvas on every frame. Kaelen's parts are painted. Garrick changes between seven painted poses. Rhea is her standing picture with the sword arm cut free. The other three are cut from their standing picture, with arms, bow and book drawn in code until painted parts exist.
 - **Skill effects** (`src/scene/skill-effects.ts`): built once from the timeline and drawn on two canvases, one under the units and one over them. Marks that stay (shields, stun, taunt, weakening, the compass) follow the state of the log at that moment.

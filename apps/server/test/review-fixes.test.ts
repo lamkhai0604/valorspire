@@ -52,7 +52,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const { battle } = body(await c.dungeon("normal", "dispatch"));
     t.data.dungeons[0]!.difficulties[1]!.reward = { gold: 9999, ore: 9999 };
     t.clock.advance(900);
-    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] });
+    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, shards: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] });
     expect((await c.me()).resources).toEqual({ gold: 150, ore: 30 });
   });
 

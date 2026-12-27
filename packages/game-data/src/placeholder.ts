@@ -16,7 +16,7 @@ import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.10-placeholder";
+export const DATA_VERSION = "0.0.11-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -113,7 +113,7 @@ const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: numbe
   encounter: { id: `F${floor}`, mode: "normal", timeLimitTicks: 1800, waves: [{ enemies }] },
   xp: floorXp(floor),
   xpReferenceLevel: floor,
-  firstClearReward: { gold, souls: { [soulFor]: 1 } },
+  firstClearReward: { gold, shards: 3, souls: { [soulFor]: 1 } },
 });
 
 const floors: FloorDef[] = [
@@ -138,7 +138,7 @@ const floors: FloorDef[] = [
     // More than the usual 260: the fight lasts about 45 seconds, three times as long as floor 4.
     xp: 600,
     xpReferenceLevel: 5,
-    firstClearReward: { gold: 300, souls: { H01: 1, H02: 1, H03: 1, H04: 1 }, joins: { templateId: "H05", level: 4 } },
+    firstClearReward: { gold: 300, shards: 8, souls: { H01: 1, H02: 1, H03: 1, H04: 1 }, joins: { templateId: "H05", level: 4 } },
   },
 ];
 

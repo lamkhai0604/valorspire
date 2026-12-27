@@ -6,7 +6,7 @@ import { BUILDINGS, type Building } from "../world/base-map.ts";
 import type { Camera } from "../world/camera.ts";
 import { el, picture, press, setText } from "./dom.ts";
 import { gainList, heroArt } from "./gains.ts";
-import { HOME_COUNTERS } from "./home-config.ts";
+import { HOME_COUNTERS, SUMMON_OPENS } from "./home-config.ts";
 import { icon } from "./icons.ts";
 import { BUILDING_TEXT, STRINGS } from "./strings.ts";
 import { towerPanel } from "./tower-panel.ts";
@@ -14,6 +14,7 @@ import { towerPanel } from "./tower-panel.ts";
 export interface HudActions {
   chooseBuilding(building: Building): void;
   openHeroes(): void;
+  openSummon(): void;
   closePanel(): void;
   enterTower(floor: number): void;
   repeat(floor: number, battles: number): void;
@@ -117,19 +118,19 @@ export class Hud {
 
   private summonItem(): HTMLButtonElement {
     const summon = BUILDINGS.find((b) => b.id === "summon")!;
-    const item = this.dockItem("summon", STRINGS.summon, () => this.actions.chooseBuilding(summon));
-    // Locked until floor 5 is cleared (D2). The summoning circle on the map shows the same text.
+    const item = this.dockItem("summon", STRINGS.summon, () => (this.summonOpen ? this.actions.openSummon() : this.actions.chooseBuilding(summon)));
+    // The summoning circle on the map shows the same text.
     if (!this.summonOpen) {
       const lock = icon("lock");
       lock.classList.add("dock-lock");
       item.classList.add("is-locked");
-      item.append(lock, el("span", "dock-note", STRINGS.floor(5)));
+      item.append(lock, el("span", "dock-note", STRINGS.floor(SUMMON_OPENS)));
     }
     return item;
   }
 
   private get summonOpen(): boolean {
-    return this.save.highestFloor >= 5;
+    return this.save.highestFloor >= SUMMON_OPENS;
   }
 
   private chooseTower(): void {
@@ -181,7 +182,11 @@ export class Hud {
     if (building.id === "tower_gate") return this.openTower();
     const text = BUILDING_TEXT[building.id];
     // The summoning circle sits where panels normally open.
-    this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", building.id === "summon" && !this.summonOpen ? STRINGS.summonLocked : STRINGS.notOpen), this.closeButton()], building.id === "summon" ? "left" : "right");
+    if (building.id !== "summon") return this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", STRINGS.notOpen), this.closeButton()], "right");
+    const buttons = el("div", "panel-buttons");
+    if (this.summonOpen) buttons.append(press("panel-main", STRINGS.openSummon, () => this.actions.openSummon()));
+    buttons.append(this.closeButton());
+    this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", this.summonOpen ? STRINGS.shards(this.save.shards) : STRINGS.summonLocked(SUMMON_OPENS)), buttons], "left");
   }
 
   private openTower(): void {

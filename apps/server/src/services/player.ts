@@ -7,6 +7,7 @@ import { REQUIRED_SQUAD_SIZE } from "../rules.ts";
 import { autoView, settleAuto } from "./auto.ts";
 import { heroStatus, secondsUntil } from "./heroes.ts";
 import { lockPlayer } from "./squad.ts";
+import { summonView } from "./summon.ts";
 
 export interface PlayerServiceDeps {
   db: Db;
@@ -44,6 +45,7 @@ export class PlayerService {
       resources: { gold: player.gold, ore: player.ore },
       tower: { highestFloor: player.highestFloor, nextFloor: Math.min(player.highestFloor + 1, data.floors.length), floors: data.floors.length },
       gachaUnlocked: player.gachaUnlocked,
+      summon: summonView(player, data),
       infirmaryLevel: player.infirmaryLevel,
       formation: player.formation,
       heroes: heroes.map((h) => {

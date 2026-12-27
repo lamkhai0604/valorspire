@@ -1,6 +1,8 @@
 import {
   AUTO_RULES,
+  EPIC_GUARANTEE,
   REGROUP_TICKS,
+  SHARDS_PER_CALL,
   advanceAuto,
   autoTicks,
   estimateAutoSeconds,
@@ -9,14 +11,18 @@ import {
   nextBattleTick,
   nextStar,
   placeholderData,
+  heroesOf,
   requestAutoStop,
   reserveFull,
   sampleBattleTicks,
+  summon,
   towerXp,
   type AutoHero,
   type AutoPlan,
   type AutoState,
   type HeroXp,
+  type SummonSize,
+  type SummonedHero,
 } from "@valorspire/game-data";
 import { DEFAULT_FORMATION, TICKS_PER_SECOND, isFormation, type BattleResult, type FormationId, type SquadMember } from "@valorspire/sim";
 
@@ -29,6 +35,8 @@ export interface FirstClear {
   gold: number;
   /** Hero Souls by hero id. */
   souls: Record<string, number>;
+  /** Name Shards, which pay for calls at the summoning circle. */
+  shards: number;
 }
 
 export interface HeroGain {
@@ -60,13 +68,20 @@ interface SaveData {
   formation: FormationId;
   cleared: number[];
   gold: number;
+  shards: number;
+  /** Calls since the last Epic. */
+  pity: number;
+  /** The Epic the player hopes for. */
+  wish: string | null;
+  /** The free ten calls were used. */
+  welcomeUsed: boolean;
   auto: AutoRun | null;
 }
 
 const KEY = "valorspire.prototype";
 const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
 /** These versions differ from now only in formations, monsters and combat, so their progress is kept. */
-const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3"]);
+const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3"]);
 const STARTERS = placeholderData.starterSquad;
 const startLineup = () => [...STARTERS].sort((a, b) => a.slot - b.slot).map((m) => m.templateId);
 
@@ -77,8 +92,15 @@ const fresh = (): SaveData => ({
   formation: DEFAULT_FORMATION,
   cleared: [],
   gold: 0,
+  shards: 0,
+  pity: 0,
+  wish: null,
+  welcomeUsed: false,
   auto: null,
 });
+
+/** What the cleared floors would have paid, for saves from before Name Shards. */
+const earnedShards = (cleared: readonly number[]) => cleared.reduce((sum, n) => sum + placeholderData.floors[n - 1]!.firstClearReward.shards, 0);
 
 /**
  * PROTOTYPE ONLY: stands in for the server. It keeps progress in this browser
@@ -97,7 +119,7 @@ export class Save {
   private read(): SaveData | null {
     try {
       const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
-      if (data && EARLIER.has(data.version)) return { ...data, version: VERSION, lineup: data.lineup ?? startLineup(), formation: data.formation ?? DEFAULT_FORMATION, auto: null };
+      if (data && EARLIER.has(data.version)) return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), version: VERSION, auto: null };
       return data?.version === VERSION ? data : null;
     } catch {
       return null;
@@ -114,6 +136,10 @@ export class Save {
 
   get gold(): number {
     return this.data.gold;
+  }
+
+  get shards(): number {
+    return this.data.shards;
   }
 
   get highestFloor(): number {
@@ -194,9 +220,10 @@ export class Save {
     const floor = placeholderData.floors[floorNumber - 1]!;
     const first = outcome === "win" && !this.isCleared(floorNumber);
     if (first) {
-      const { gold, souls } = floor.firstClearReward;
+      const { gold, souls, shards } = floor.firstClearReward;
       this.data.cleared.push(floorNumber);
       this.data.gold += gold;
+      this.data.shards += shards;
       for (const [id, count] of Object.entries(souls)) this.data.heroes[id] = { ...this.hero(id), souls: this.hero(id).souls + count };
       // Floor 5 cannot be shown yet, so Rhea joining is only on the server for now.
     }
@@ -209,6 +236,55 @@ export class Save {
     });
     this.write();
     return { gains, first: first ? floor.firstClearReward : null };
+  }
+
+  owns(templateId: string): boolean {
+    return Object.hasOwn(this.data.heroes, templateId);
+  }
+
+  // Summoning
+
+  get wish(): string | null {
+    return this.data.wish;
+  }
+
+  setWish(templateId: string): void {
+    if (!heroesOf(placeholderData.heroes, "epic").includes(templateId)) return;
+    this.data.wish = templateId;
+    this.write();
+  }
+
+  /** An Epic comes within this many calls. */
+  get epicWithin(): number {
+    return EPIC_GUARANTEE - this.data.pity;
+  }
+
+  /** Name Shards for this many calls. The first ten calls are free. */
+  summonCost(count: SummonSize): number {
+    return count === 10 && !this.data.welcomeUsed ? 0 : count * SHARDS_PER_CALL;
+  }
+
+  /** Pays, draws and grants at once, like the server, so closing the page during the show loses nothing. */
+  summon(count: SummonSize, seed: number): SummonedHero[] | null {
+    const cost = this.summonCost(count);
+    if (this.data.shards < cost) return null;
+    const welcome = cost === 0;
+    const { results, pity } = summon(placeholderData.heroes, { count, seed, pity: this.data.pity, wish: this.data.wish, owned: new Set(Object.keys(this.data.heroes)), welcome });
+    for (const { heroId, fresh } of results) {
+      const hero = this.hero(heroId);
+      this.data.heroes[heroId] = fresh ? hero : { ...hero, souls: hero.souls + 1 };
+    }
+    this.data.shards -= cost;
+    this.data.pity = pity;
+    if (welcome) this.data.welcomeUsed = true;
+    this.write();
+    return results;
+  }
+
+  /** TEST BUILD ONLY: the prototype has too few floors to earn many. */
+  addTestShards(count: number): void {
+    this.data.shards += count;
+    this.write();
   }
 
   /** The batch that would start now. */

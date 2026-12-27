@@ -13,8 +13,8 @@ export type ErrorCode =
   | "FLOOR_CLEARED"
   | "SOULS_NEEDED"
   | "RESERVES_FULL"
-  | "GACHA_LOCKED"
-  | "NOT_IMPLEMENTED";
+  | "SHARDS_NEEDED"
+  | "GACHA_LOCKED";
 
 const STATUS: Record<ErrorCode, number> = {
   BAD_REQUEST: 400,
@@ -31,8 +31,8 @@ const STATUS: Record<ErrorCode, number> = {
   FLOOR_CLEARED: 409,
   SOULS_NEEDED: 409,
   RESERVES_FULL: 409,
+  SHARDS_NEEDED: 409,
   GACHA_LOCKED: 403,
-  NOT_IMPLEMENTED: 501,
 };
 
 export class AppError extends Error {
