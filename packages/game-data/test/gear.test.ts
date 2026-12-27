@@ -60,7 +60,7 @@ describe("gear", () => {
 
     const fight = (squad: SquadMember[]) => runBattle({ seed: 3, dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, encounter: d.floors[2]!.encounter, squad });
     const bare = fight(d.starterSquad);
-    expect(fight(d.starterSquad.map((m) => ({ ...m, bonus: {} }))).logHash).toBe(bare.logHash);
+    expect(fight(d.starterSquad.map((m) => ({ ...m, bonus: {} }))).log).toEqual(bare.log);
     expect(fight(d.starterSquad.map((m) => (m.templateId === "H02" ? { ...m, bonus: { atk: 30 } } : m))).ticks).toBeLessThan(bare.ticks);
     expect(() => fight(d.starterSquad.map((m) => ({ ...m, bonus: { atk: -1 } })))).toThrow(/gear stats/);
     expect(autoSquad([{ id: "H01", slot: 0, level: 1, xp: 0, stars: 1 }])).toEqual([{ templateId: "H01", slot: 0, level: 1, stars: 1 }]);
