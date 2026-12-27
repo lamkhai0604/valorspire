@@ -1,6 +1,6 @@
 # Web client
 
-Status: **prototype**. The main base, the battles of floors 1 and 2, and a live view of Auto Repeat, with no server connection. PixiJS 8 and Vite.
+Status: **prototype**. The main base, the battles of floors 1 to 3, and a live view of Auto Repeat, with no server connection. PixiJS 8 and Vite.
 
 ## Run it
 
@@ -46,7 +46,7 @@ Tower Gate, then **Enter floor**. The simulator runs first and returns its log; 
 - The blue bar on a party card is energy. At 100 the card glows, and the ultimate is announced with a banner. With reduced motion set, the banner does not slide and the field does not shake.
 - Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`.
 - Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
-- Only floors 1 and 2 have art. Other floors are refused.
+- Only floors 1 to 3 have art. Other floors are refused.
 - Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04). Stats are still placeholders.
 
 ## Structure

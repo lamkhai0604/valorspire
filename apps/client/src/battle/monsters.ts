@@ -1,6 +1,6 @@
 import { BATTLE_HERO_HEIGHT } from "./sizes.ts";
 
-export type MonsterId = "slime" | "wolf";
+export type MonsterId = "slime" | "wolf" | "goblinWarrior" | "goblinArcher";
 
 interface Frame {
   x: number;
@@ -34,7 +34,10 @@ export interface MonsterArt {
   leapCentre: number;
   /** Jelly wobbles; animals only breathe. */
   wobble: number;
-  claws: boolean;
+  /** What its blow leaves on the target. */
+  mark: "none" | "claws" | "slash";
+  /** Runs on two legs instead of leaping. */
+  runs: boolean;
 }
 
 export const MONSTERS: Record<MonsterId, MonsterArt> = {
@@ -58,7 +61,8 @@ export const MONSTERS: Record<MonsterId, MonsterArt> = {
     strikeLift: 70,
     leapCentre: 46,
     wobble: 0.04,
-    claws: false,
+    mark: "none",
+    runs: false,
   },
   wolf: {
     name: "Trail Wolf",
@@ -80,9 +84,55 @@ export const MONSTERS: Record<MonsterId, MonsterArt> = {
     strikeLift: 50,
     leapCentre: 0,
     wobble: 0.01,
-    claws: true,
+    mark: "claws",
+    runs: false,
+  },
+  goblinWarrior: {
+    name: "Goblin Warrior",
+    file: "goblin-warrior.webp",
+    sheet: { width: 2048, height: 877 },
+    frames: {
+      stand: { x: 66, y: 136, width: 574, height: 660, pivot: { x: 400, y: 772 } },
+      crouch: { x: 718, y: 82, width: 552, height: 712, pivot: { x: 1026, y: 768 } },
+      leap: { x: 1304, y: 168, width: 688, height: 618, pivot: { x: 1690, y: 764 } },
+    },
+    // M03 and M04 are approved at 80% of Kaelen, without the raised blade.
+    scale: (BATTLE_HERO_HEIGHT * 0.8) / 608,
+    bar: 148,
+    centre: 60,
+    shadow: 46,
+    reach: 92,
+    lanes: [-20, 30],
+    bounds: { count: 4, lift: 9 },
+    strikeLift: 14,
+    leapCentre: 0,
+    wobble: 0.012,
+    mark: "slash",
+    runs: true,
+  },
+  goblinArcher: {
+    name: "Goblin Archer",
+    file: "goblin-archer.webp",
+    sheet: { width: 2048, height: 877 },
+    frames: {
+      stand: { x: 130, y: 90, width: 526, height: 752, pivot: { x: 322, y: 816 } },
+      crouch: { x: 664, y: 50, width: 634, height: 792, pivot: { x: 1046, y: 816 } },
+      leap: { x: 1392, y: 54, width: 586, height: 788, pivot: { x: 1728, y: 816 } },
+    },
+    scale: (BATTLE_HERO_HEIGHT * 0.8) / 712,
+    bar: 152,
+    centre: 60,
+    shadow: 44,
+    reach: 0,
+    lanes: [0, 0],
+    bounds: { count: 1, lift: 0 },
+    strikeLift: 0,
+    leapCentre: 0,
+    wobble: 0.012,
+    mark: "none",
+    runs: true,
   },
 };
 
 /** Enemy templates that have art. Floors with any other enemy cannot be shown yet. */
-export const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { M01: "slime", M02: "wolf" };
+export const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { M01: "slime", M02: "wolf", M03: "goblinWarrior", M04: "goblinArcher" };

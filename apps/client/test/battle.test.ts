@@ -81,8 +81,8 @@ describe("battle replay", () => {
   });
 
   it("refuses floors that have no art yet", () => {
-    expect(PLAYABLE_FLOORS).toEqual([1, 2]);
-    expect(() => fightFloor(3, 1)).toThrow(/cannot be shown/);
+    expect(PLAYABLE_FLOORS).toEqual([1, 2, 3]);
+    expect(() => fightFloor(4, 1)).toThrow(/cannot be shown/);
   });
 });
 
@@ -113,7 +113,7 @@ describe("battle staging", () => {
   it("puts a striking unit next to its target when the blow lands", () => {
     const { timeline, units } = replay(5, 2);
     const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
-    for (const cue of timeline.cues.filter((c) => c.move === "strike" || (c.hero === "kaelen" && (c.move === "attack" || c.move === "a")))) {
+    for (const cue of timeline.cues.filter((c) => (c.move === "strike" && units.find((u) => u.uid === c.unit)!.melee) || (c.hero === "kaelen" && (c.move === "attack" || c.move === "a")))) {
       if (cue.impact >= (timeline.deaths.get(cue.unit) ?? Infinity)) continue;
       const pose = fightPose(units.find((u) => u.uid === cue.unit)!, timeline, posts, cue.impact, 0)!;
       expect(Math.abs(pose.x - posts(cue.target).x)).toBeLessThan(125);

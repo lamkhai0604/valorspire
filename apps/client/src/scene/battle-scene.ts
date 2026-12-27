@@ -60,14 +60,13 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
     const pose = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => cutFrame(sheet, x, y, width, height);
     return { stand: pose(art.frames.stand), crouch: pose(art.frames.crouch), leap: pose(art.frames.leap) };
   };
-  const [elyra, kaelenParts, elyraStand, miraStand, corinStand, slime, wolf, ...arenas] = await Promise.all([
+  const [elyra, kaelenParts, elyraStand, miraStand, corinStand, monsters, ...arenas] = await Promise.all([
     loadTexture(artUrl("elyra-battle.webp")),
     loadImage(artUrl("kaelen-parts.webp")),
     loadStanding(artUrl, "elyra"),
     loadStanding(artUrl, "mira"),
     loadStanding(artUrl, "corin"),
-    loadMonster(MONSTERS.slime),
-    loadMonster(MONSTERS.wolf),
+    Promise.all(Object.entries(MONSTERS).map(async ([id, art]) => [id, await loadMonster(art)] as const)),
     ...PLAYABLE_FLOORS.map((floor) => loadTexture(artUrl(arenaFile(floor)))),
   ]);
   const { from, frames } = PARTS_WALK;
@@ -75,7 +74,7 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
     arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
     elyraWalk: Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL)),
     rigs: { kaelen: kaelenParts, elyra: elyraStand, mira: miraStand, corin: corinStand },
-    monsters: { slime, wolf },
+    monsters: Object.fromEntries(monsters) as BattleArt["monsters"],
   };
 }
 

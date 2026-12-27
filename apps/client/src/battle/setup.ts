@@ -27,7 +27,7 @@ export interface Battle {
 /** Hero IDs from the owner's registry: Kaelen tank, Elyra archer, Mira healer, Corin mage. */
 export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin" };
 
-export const PLAYABLE_FLOORS: readonly number[] = [1, 2];
+export const PLAYABLE_FLOORS: readonly number[] = [1, 2, 3];
 
 export const arenaFile = (floor: number): string => `floor-${floor}.png`;
 

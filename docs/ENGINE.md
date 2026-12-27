@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.9.0)
+# Battle simulator contract (engine 0.10.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -44,6 +44,7 @@ A unit killed earlier in the same tick does not act. Because the end check (4) r
 - Melee units (range 1) can only hit the nearest rank that has a living unit. `backRowFirst` picks the farthest one, also for melee units. This is the assassin's role.
 - Ranged units (range 2-3) can hit any rank.
 - `flank` takes the last slot of the nearest rank. Trail Wolves pounce this way, so floor 2 is the first floor where the formation matters.
+- `rankDamage` skills hit everyone alive in the rank their target policy points at, and a taunt does not redirect them. The Goblin Archer's Volley falls on the rearmost rank this way, first after `firstUseTicks` and then once per cooldown.
 - Known limit: "nearest" always takes the lowest slot it can reach. Without rear hunters or flankers, every formation plays out the same.
 
 ## Helper ally (owner decisions D1/D2)
