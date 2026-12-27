@@ -60,12 +60,14 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
     const pose = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => cutFrame(sheet, x, y, width, height);
     return { stand: pose(art.frames.stand), crouch: pose(art.frames.crouch), leap: pose(art.frames.leap) };
   };
-  const [elyra, kaelenParts, elyraStand, miraStand, corinStand, monsters, ...arenas] = await Promise.all([
+  const [elyra, kaelenParts, elyraStand, miraStand, corinStand, rheaParts, garrickPoses, monsters, ...arenas] = await Promise.all([
     loadTexture(artUrl("elyra-battle.webp")),
     loadImage(artUrl("kaelen-parts.webp")),
     loadStanding(artUrl, "elyra"),
     loadStanding(artUrl, "mira"),
     loadStanding(artUrl, "corin"),
+    loadImage(artUrl("rhea-parts.webp")),
+    loadImage(artUrl("garrick-poses.webp")),
     Promise.all(Object.entries(MONSTERS).map(async ([id, art]) => [id, await loadMonster(art)] as const)),
     ...PLAYABLE_FLOORS.map((floor) => loadTexture(artUrl(arenaFile(floor)))),
   ]);
@@ -73,7 +75,7 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
   return {
     arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
     elyraWalk: Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL)),
-    rigs: { kaelen: kaelenParts, elyra: elyraStand, mira: miraStand, corin: corinStand },
+    rigs: { kaelen: kaelenParts, elyra: elyraStand, mira: miraStand, corin: corinStand, rhea: rheaParts, garrick: garrickPoses },
     monsters: Object.fromEntries(monsters) as BattleArt["monsters"],
   };
 }
@@ -296,8 +298,18 @@ export class BattleScene {
 
   private action(uid: string, t: number): RigAction | null {
     const cue = this.timeline.cueAt(uid, t);
-    if (!cue || cue.move === "strike") return null;
+    if (!cue || cue.move === "strike") return this.reaction(uid, t);
     return { move: cue.move, age: t - cue.start, cue: cue.release - cue.start, length: cue.end - cue.start };
+  }
+
+  /** What a hero with no action of its own shows: a blow struck back, a flinch, or a raised shield. */
+  private reaction(uid: string, t: number): RigAction | null {
+    if (!this.isUp(uid, t)) return null;
+    const counter = this.timeline.counters.find((c) => c.from === uid && t >= c.at && t < c.at + 0.34);
+    if (counter) return { move: "counter", age: t - counter.at, cue: 0, length: 0.34 };
+    if (this.timeline.shieldAt(uid, t)?.skill === "H08-A") return { move: "guard", age: 1, cue: 1, length: 2 };
+    const hurt = this.timeline.sinceHurt(uid, t);
+    return hurt < 0.18 ? { move: "hurt", age: hurt, cue: 1, length: 0.18 } : null;
   }
 
   /** Clears a layer and sets it up in the effects' own units. */

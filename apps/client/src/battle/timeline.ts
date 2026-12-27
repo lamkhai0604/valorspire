@@ -58,6 +58,18 @@ const STRIKE: Timing = { windUp: 0.27, flight: 0, recover: 0.25 };
 const SHOT: Timing = { windUp: 0.45, flight: 0.24, recover: 0.3 };
 const VOLLEY: Timing = { windUp: 0.5, flight: 0.36, recover: 0.3 };
 const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
+  rhea: {
+    attack: { windUp: 0.36, flight: 0, recover: 0.36 },
+    a: { windUp: 0.42, flight: 0, recover: 0.4 },
+    b: { windUp: 0.45, flight: 0, recover: 0.4 },
+    ultimate: { windUp: 0.62, flight: 0, recover: 0.42 },
+  },
+  garrick: {
+    attack: { windUp: 0.4, flight: 0, recover: 0.42 },
+    a: { windUp: 0.3, flight: 0, recover: 0.5 },
+    b: { windUp: 0.48, flight: 0, recover: 0.48 },
+    ultimate: { windUp: 0.7, flight: 0, recover: 0.66 },
+  },
   kaelen: {
     attack: { windUp: 0.42, flight: 0, recover: 0.42 },
     a: { windUp: 0.46, flight: 0, recover: 0.42 },
@@ -84,6 +96,13 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
   },
 };
 
+/** Moves that carry a hero to the target. */
+const CLOSE_MOVES: Partial<Record<HeroId, readonly Move[]>> = { kaelen: ["attack", "a"], rhea: ["attack", "a", "b"], garrick: ["attack", "b"] };
+export const isCloseMove = (cue: Cue): boolean => cue.hero !== null && (CLOSE_MOVES[cue.hero]?.includes(cue.move) ?? false);
+
+/** Passives answer someone else's action, so they are no action of their own. */
+const isPassive = (skill: string): boolean => skill.endsWith("-P");
+
 /** The last entry at or before `t`. */
 function latest<T extends { at: number }>(list: readonly T[] | undefined, t: number): T | undefined {
   let found: T | undefined;
@@ -105,6 +124,8 @@ export class Timeline {
   /** Damage passed to a guardian, and passive shields: they have no wind-up of their own. */
   readonly transfers: Array<{ at: number; from: string; to: string }> = [];
   readonly rescues: Array<{ at: number; from: string; to: string }> = [];
+  /** Blows struck back by a passive. */
+  readonly counters: Array<{ at: number; from: string; to: string }> = [];
   readonly duration: number;
   private readonly units: Map<string, UnitInfo>;
   private readonly hp = new Map<string, Array<{ at: number; hp: number }>>();
@@ -153,8 +174,9 @@ export class Timeline {
         case "attack":
         case "skill":
           // Monsters have no cast event, so their blow is the action.
-          if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", e.type === "skill" ? e.skill : null, at);
-          reach(e.dst);
+          if (e.type === "skill" && isPassive(e.skill)) this.counters.push({ at, from: e.src, to: e.dst });
+          else if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", e.type === "skill" ? e.skill : null, at);
+          if (open?.unit === e.src) reach(e.dst);
           absorb(e.dst, at, e.absorbed);
           if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "damage", value: e.value, crit: e.crit });
           push(this.hp, e.dst, { at, hp: e.hp });
@@ -179,7 +201,8 @@ export class Timeline {
           setShields(e.dst, at, (now) => [...now.filter((s) => s.skill !== e.skill), { skill: e.skill, value: e.total, until: seconds(e.until) }]);
           break;
         case "status":
-          reach(e.dst);
+          // Speed changes touch both sides and are not what the action aims at.
+          if (e.status !== "haste" && e.status !== "slow" && e.status !== "fortify") reach(e.dst);
           this.endStatus(e.dst, e.status, at);
           push(this.statuses, e.dst, { status: e.status, src: e.src, from: at, until: seconds(e.until) });
           break;
@@ -194,9 +217,23 @@ export class Timeline {
           break;
       }
     }
+    this.keepApart();
     this.hits.sort((a, b) => a.at - b.at);
     for (const cue of this.cues) cue.target = cue.targets[0] ?? cue.unit;
     this.duration = seconds(result.ticks);
+  }
+
+  /** A hastened hero acts before the last move has settled. The end of that move is cut short, never the blow. */
+  private keepApart(): void {
+    const last = new Map<string, Cue>();
+    for (const cue of this.cues) {
+      const before = last.get(cue.unit);
+      if (before && cue.start < before.end) {
+        before.end = Math.max(before.impact + 0.06, Math.min(before.end, cue.start));
+        cue.start = Math.min(Math.max(cue.start, before.end), cue.release - 0.05);
+      }
+      last.set(cue.unit, cue);
+    }
   }
 
   private endStatus(uid: string, status: StatusId, at: number): void {

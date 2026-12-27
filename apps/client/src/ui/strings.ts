@@ -75,6 +75,7 @@ export const STRINGS = {
   clearFloor: (n: number) => `Clear floor ${n}`,
   rarity: { common: "Common", rare: "Rare", epic: "Epic" },
   skillGroups: { active: "Active", passive: "Passive", talent: "Talent" },
+  atTheInn: "Resting at the Inn",
   heroTabs: { stats: "Stats", skills: "Skills", story: "Story" },
   findOnMap: "Find on map",
   carries: "Carries",
@@ -124,7 +125,7 @@ const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run
 export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 
 /** Fixed classes from the hero registry. */
-export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage" };
+export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker" };
 
 export interface BuildingText {
   name: string;

@@ -19,14 +19,18 @@ export type KitEffect =
   | { type: "weaken"; stat: "atk" | "mdef"; pct: number; ticks: number }
   /** The caster takes this share of what the target still suffers after shields. */
   | { type: "guard"; pct: number; ticks: number }
+  /** The caster itself takes less damage. Once per use, however many targets there are. */
+  | { type: "fortify"; pct: number; ticks: number }
+  /** Living allies act faster and living enemies slower. Once per use. */
+  | { type: "tempo"; pct: number; ticks: number }
   | { type: "cleanse" }
   | { type: "dispel" };
 
 export type KitScale = Partial<Record<"atk" | "def" | "matk", number>>;
 
 export interface KitTarget {
-  /** threat: a reachable enemy that last struck an ally below 35% health, else the nearest. */
-  pick: "nearest" | "threat" | "lowestHp" | "highestAtk" | "highestMatk" | "highestMaxHp" | "lowestHpAlly" | "allEnemies" | "allAllies";
+  /** nearestRank: everyone alive in the nearest enemy rank. threat: a reachable enemy that last struck an ally below 35% health, else the nearest. */
+  pick: "nearest" | "threat" | "lowestHp" | "highestAtk" | "highestMatk" | "highestMaxHp" | "lowestHpAlly" | "nearestRank" | "allEnemies" | "allAllies" | "self";
   /** Take a marked enemy instead, if there is one below this share of its health (100 = always). */
   preferMarkedBelowPct?: number;
   /** Allies only: skip the action unless the target is below this share of its health. */
@@ -59,6 +63,10 @@ export type KitPassive = { id: string; name: string } & (
   | { type: "finisher"; belowPct: number; pct: number }
   /** Skill A also heals a second hurt ally. */
   | { type: "secondHeal"; matkPct: number; cooldownTicks: number }
+  /** Once per battle, when damage leaves the hero alive below `belowPct`: a shield. */
+  | { type: "lastStand"; belowPct: number; maxHpPct: number; ticks: number }
+  /** Struck at close range while shielded: strikes back for a share of defence. */
+  | { type: "counter"; defPct: number; cooldownTicks: number }
   /** After removing a buff, the next basic attack within `ticks` hits harder. */
   | { type: "afterDispel"; pct: number; ticks: number }
 );
@@ -68,6 +76,10 @@ export type KitTalent = { id: string; name: string } & (
   | { type: "attackCrit"; perMille: number }
   | { type: "healing"; pct: number }
   | { type: "pierceMagic"; pct: number }
+  /** More attack while standing in the front rank. */
+  | { type: "frontAttack"; pct: number }
+  /** Shields on this hero hold more. */
+  | { type: "sturdyShield"; pct: number }
 );
 
 export interface HeroKit {

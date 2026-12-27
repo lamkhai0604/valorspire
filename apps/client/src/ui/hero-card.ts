@@ -105,6 +105,31 @@ const WORDS: Record<HeroId, (kit: HeroKit) => Words> = {
       talent: ["talent", `His magic ignores ${talentPct(k)}% of magic defence.`],
     };
   },
+  rhea: (k) => {
+    const stand = passive(k, "lastStand");
+    const fortify = part(k.b, "fortify");
+    const tempo = part(k.ultimate, "tempo");
+    return {
+      attack: ["sword", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["burst", `Hits everyone in the nearest enemy rank for ${damage(k.a)}. Used against two or more enemies.`],
+      b: ["guard", `Hits the nearest enemy for ${damage(k.b)} and takes ${fortify.pct}% less damage for ${seconds(fortify.ticks)}.`],
+      ultimate: ["clock", `Hits every enemy for ${damage(k.ultimate)}. For ${seconds(tempo.ticks)}, allies act ${tempo.pct}% faster and enemies ${tempo.pct}% slower.`],
+      passive: ["shield", `Once per battle, when she survives a hit below ${stand.belowPct}% health, shields herself for ${stand.maxHpPct}% of her health for ${seconds(stand.ticks)}.`],
+      talent: ["talent", `+${talentPct(k)}% attack while in the front rank.`],
+    };
+  },
+  garrick: (k) => {
+    const back = passive(k, "counter");
+    const brace = part(k.a, "shield");
+    return {
+      attack: ["hammer", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["shield", `Shields himself for ${brace.maxHpPct}% of his health for ${seconds(brace.ticks)}.`],
+      b: ["vine", `Hits the nearest enemy for ${damage(k.b)} and lowers its attack by ${part(k.b, "weaken").pct}% for ${seconds(part(k.b, "weaken").ticks)}.`],
+      ultimate: ["burst", `Strikes the ground, hits every enemy for ${damage(k.ultimate)} and stuns them for ${seconds(part(k.ultimate, "stun").ticks)}.`],
+      passive: ["hammer", `Struck at close range while shielded, he hits back for ${back.defPct}% of defence, once every ${seconds(back.cooldownTicks)}.`],
+      talent: ["talent", `Shields on him hold ${talentPct(k)}% more.`],
+    };
+  },
 };
 const talentPct = ({ talent }: HeroKit): number => (talent.type === "attackCrit" ? talent.perMille / 10 : talent.pct);
 
@@ -173,5 +198,21 @@ export const HERO_PROFILES: Record<HeroId, HeroProfile> = {
     place: "Rear rank. Strongest against groups.",
     tint: "#bfb0d6",
     art: "corin-master.webp",
+  },
+  rhea: {
+    title: "Keeper of the Last Watch",
+    story: ["During the evacuation Rhea cut the bronze hour hand from the great clock to bar a gate. The gate held, but the patrol on the far side vanished.", "Three notes still sound from somewhere above. Beside the missing names in her ledger she wrote one word: Heard."],
+    carries: "Reforged clock-hand greatsword",
+    place: "Front rank. Hits groups and holds on when it gets close.",
+    tint: "#a9bccb",
+    art: "rhea-master.webp",
+  },
+  garrick: {
+    title: "The Bridge Builder",
+    story: ["Garrick began as an apprentice mason and ended up defending the bridges he built. His hammer and shield carry matching dents from years of blows given back.", "He says a good wall and a good friend need the same thing: someone who stays put."],
+    carries: "Mason’s hammer and riveted iron shield",
+    place: "Front rank. Looks after himself, so pair him with someone sturdy.",
+    tint: "#b9b18f",
+    art: "garrick-master.webp",
   },
 };

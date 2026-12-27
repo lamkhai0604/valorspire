@@ -16,11 +16,12 @@ describe("placeholder content bundle", () => {
     expect(() => validateGameData(d)).not.toThrow();
   });
 
-  it("covers the 0.1 scope: 8 heroes over 6 roles, 4 monsters and 6 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
+  it("covers the 0.1 scope: 6 heroes over 5 roles, 4 monsters and 6 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
     const heroes = Object.values(d.heroes);
-    expect(heroes).toHaveLength(8);
-    expect(new Set(heroes.map((h) => h.role)).size).toBe(6);
-    expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "rare", "epic"]));
+    expect(heroes).toHaveLength(6);
+    expect(new Set(heroes.map((h) => h.role)).size).toBe(5);
+    expect(heroes.every((h) => h.kit)).toBe(true);
+    expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "epic"]));
     expect(Object.keys(d.enemies)).toHaveLength(10);
     expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
     expect(d.floors[4]!.encounter.mode).toBe("survival");
@@ -116,7 +117,7 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
     expect(clean("1-2-1")).toBeLessThan(20);
   });
 
-  // Measured on seeds 1-200 with the hero kits, all starters 1-star common: level 3 wins about 26%, level 4 about 99%, level 5 always. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  // Measured on seeds 1-200 with the hero kits, all starters 1-star common: level 3 wins about 51%, levels 4 and 5 always. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
   it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");

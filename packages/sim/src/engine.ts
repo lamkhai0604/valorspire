@@ -48,6 +48,7 @@ interface Unit {
   maxHp: number;
   hp: number;
   alive: boolean;
+  /** Hundredths of a tick until the next action. Speed 100 takes off 100 per tick. */
   actionTimer: number;
   skillCooldown: number;
   /** The rest is only used in battles with hero kits. */
@@ -75,7 +76,7 @@ const below = (u: Unit, pct: number): boolean => u.hp * 100 < u.maxHp * pct;
 /** Lowest share of health first; the earlier unit wins a tie. */
 const mostHurt = (units: Unit[]): Unit | undefined => units.reduce<Unit | undefined>((best, u) => (!best || u.hp * best.maxHp < best.hp * u.maxHp ? u : best), undefined);
 const percent = (value: number, pct: number): number => Math.floor((value * pct + 50) / 100);
-const HARMFUL = ["stun", "taunt", "mark", "weakenAtk", "weakenMdef"] as const satisfies readonly StatusId[];
+const HARMFUL = ["stun", "taunt", "mark", "weakenAtk", "weakenMdef", "slow"] as const satisfies readonly StatusId[];
 
 class Battle {
   private readonly rng: Rng;
@@ -138,7 +139,7 @@ class Battle {
       maxHp: stats.hp,
       hp: stats.hp,
       alive: true,
-      actionTimer: stats.attackIntervalTicks,
+      actionTimer: stats.attackIntervalTicks * 100,
       skillCooldown: template.skill?.firstUseTicks ?? template.skill?.cooldownTicks ?? 0,
       energy: 0,
       cooldownA: 0,
@@ -257,8 +258,13 @@ class Battle {
     let value = u.stats[stat];
     const talent = u.template.kit?.talent;
     if (stat === "def" && talent?.type === "defence") value = percent(value, 100 + talent.pct);
+    if (stat === "atk" && talent?.type === "frontAttack" && u.rank === 0) value = percent(value, 100 + talent.pct);
     const weaken = stat === "atk" ? this.status(u, "weakenAtk") : stat === "mdef" ? this.status(u, "weakenMdef") : undefined;
     return weaken ? percent(value, 100 - weaken.pct) : value;
+  }
+
+  private speedOf(u: Unit): number {
+    return Math.min(150, Math.max(50, 100 + (this.status(u, "haste")?.pct ?? 0) - (this.status(u, "slow")?.pct ?? 0)));
   }
 
   private computeDamage(attacker: Unit, target: Unit, type: DamageType, powerPct: number): { value: number; crit: boolean } {
@@ -279,6 +285,8 @@ class Battle {
     const mark = this.status(target, "mark");
     if (mark) value = percent(value, 100 + mark.pct);
     if (passive?.type === "finisher" && below(target, passive.belowPct)) value = percent(value, 100 + passive.pct);
+    const fortify = this.status(target, "fortify");
+    if (fortify) value = percent(value, 100 - fortify.pct);
     return { value: Math.max(1, value), crit };
   }
 
@@ -299,6 +307,7 @@ class Battle {
    * then the guardian's share, then any deaths, so deaths follow the hit.
    */
   private hit(u: Unit, target: Unit, value: number, crit: boolean, skill: string | null): void {
+    const shielded = target.shields.some((s) => s.value > 0 && this.tick < s.until);
     const { through, absorbed } = this.absorb(target, value);
     const guard = this.status(target, "guard");
     const guardian = guard && guard.src !== target && guard.src.alive ? guard.src : null;
@@ -317,7 +326,10 @@ class Battle {
     u.lastTarget = target;
     this.settleDeath(target);
     if (guardian) this.settleDeath(guardian);
+    this.lastStand(target);
+    if (guardian) this.lastStand(guardian);
     if (target.side === "ally") this.lastLine();
+    if (shielded) this.counter(target, u);
   }
 
   private settleDeath(target: Unit): void {
@@ -418,6 +430,8 @@ class Battle {
     const foes = this.living(this.opponentsOf(u)).sort(bySlot);
     if (pick === "allAllies") return allies;
     if (pick === "allEnemies") return foes;
+    if (pick === "self") return [u];
+    if (pick === "nearestRank") return foes.length === 0 ? [] : this.rankOf(u, "nearest");
     if (pick === "lowestHpAlly") {
       const ally = mostHurt(allies);
       return ally && (belowPct === undefined || below(ally, belowPct)) ? [ally] : [];
@@ -464,6 +478,13 @@ class Battle {
     for (const target of targets) {
       for (const effect of action.effects) if (target.alive) this.apply(u, target, slot, action, effect, alone);
     }
+    for (const effect of action.effects) {
+      if (effect.type === "fortify") this.inflict(u, u, action.id, "fortify", effect.pct, effect.ticks);
+      if (effect.type === "tempo") {
+        for (const ally of this.living(u.side)) this.inflict(u, ally, action.id, "haste", effect.pct, effect.ticks);
+        for (const foe of this.living(this.opponentsOf(u))) this.inflict(u, foe, action.id, "slow", effect.pct, effect.ticks);
+      }
+    }
     if (slot === "a") this.secondHeal(u, targets[0]!);
     return true;
   }
@@ -489,6 +510,9 @@ class Battle {
         return this.cleanse(u, target);
       case "dispel":
         return this.dispel(u, target);
+      case "fortify":
+      case "tempo":
+        return; // Applied once per use, not per target.
       case "stun":
       case "taunt":
         return this.inflict(u, target, action.id, effect.type, 0, effect.ticks);
@@ -518,7 +542,9 @@ class Battle {
   }
 
   /** The same skill keeps the larger shield and starts its time again. Different skills add up. */
-  private shield(u: Unit, target: Unit, skill: string, value: number, ticks: number): void {
+  private shield(u: Unit, target: Unit, skill: string, given: number, ticks: number): void {
+    const talent = target.template.kit?.talent;
+    const value = talent?.type === "sturdyShield" ? percent(given, 100 + talent.pct) : given;
     const until = this.tick + ticks;
     const old = target.shields.find((s) => s.src === u && s.skill === skill && this.tick < s.until);
     const total = Math.max(value, old?.value ?? 0);
@@ -557,6 +583,23 @@ class Battle {
     if (!other) return;
     u.passiveReadyAt = this.tick + passive.cooldownTicks;
     this.restore(u, other, passive.id, passive.matkPct);
+  }
+
+  /** Once per battle, after damage the hero survived. */
+  private lastStand(u: Unit): void {
+    const passive = u.template.kit?.passive;
+    if (passive?.type !== "lastStand" || !u.alive || u.passiveReadyAt > 0 || !below(u, passive.belowPct)) return;
+    u.passiveReadyAt = Number.MAX_SAFE_INTEGER;
+    this.shield(u, u, passive.id, percent(u.maxHp, passive.maxHpPct), passive.ticks);
+  }
+
+  /** A shielded hero answers a blow struck at close range. It costs no action and never answers another counter. */
+  private counter(u: Unit, attacker: Unit): void {
+    const passive = u.template.kit?.passive;
+    if (passive?.type !== "counter" || !u.alive || !attacker.alive || attacker.side === u.side || attacker.stats.range > 1 || this.tick < u.passiveReadyAt || this.status(u, "stun")) return;
+    u.passiveReadyAt = this.tick + passive.cooldownTicks;
+    const { value, crit } = this.rollDamage(u, attacker, "physical", percent(this.statOf(u, "def"), passive.defPct), 0);
+    this.hit(u, attacker, value, crit, passive.id);
   }
 
   /** Runs after every hit on the squad. It costs no action, and a stun does not stop it. */
@@ -633,9 +676,10 @@ class Battle {
         if (u.skillCooldown > 0) u.skillCooldown -= 1;
         if (u.cooldownA > 0) u.cooldownA -= 1;
         if (u.cooldownB > 0) u.cooldownB -= 1;
-        u.actionTimer -= 1;
+        u.actionTimer -= this.speedOf(u);
         if (u.actionTimer > 0) continue;
-        u.actionTimer = u.stats.attackIntervalTicks;
+        // What is left over counts towards the next action, so a small bonus is never lost to rounding.
+        u.actionTimer += u.stats.attackIntervalTicks * 100;
         // A stunned unit loses the action; it does not get it back later.
         if (this.status(u, "stun")) continue;
         this.act(u);

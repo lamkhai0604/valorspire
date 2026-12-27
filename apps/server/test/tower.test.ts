@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { infirmarySeconds } from "../src/rules.ts";
 import { TEST_DATABASE_URL, body, client, makeApp, newKey, register, type TestApp } from "./helpers.ts";
 
+/** At the level floors 1-4 give, floor 5 is lost about half the time. This seed is one of those. */
+const LOSING_SEED = 2;
+
 describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
   let t: TestApp;
   let c: ReturnType<typeof client>;
@@ -71,6 +74,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
 
   it("a loss does not use up the first clear", async () => {
     await clearTo(4);
+    t.seeds.push(LOSING_SEED);
     expect(body(await c.tower(5)).battle.result?.outcome).toBe("loss");
     t.clock.advance(3600);
     await t.db.hero.updateMany({ data: { level: 6 } });
@@ -130,6 +134,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
 
   it("first session: floors 1-4, a loss on floor 5, infirmary wait, gacha stays locked (D2)", async () => {
     await clearTo(4);
+    t.seeds.push(LOSING_SEED);
     const loss = body(await c.tower(5)).battle;
     expect(loss.result?.outcome).toBe("loss");
     expect(loss.reward).toEqual({ gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 90, from: 3, to: 3 }) });

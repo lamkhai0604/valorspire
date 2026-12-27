@@ -1,7 +1,7 @@
 import type { Facing } from "./facing.ts";
 import type { Point } from "./geometry.ts";
 
-export type HeroId = "kaelen" | "elyra" | "mira" | "corin";
+export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick";
 
 export interface HeroArt {
   id: HeroId;
@@ -36,7 +36,7 @@ const p = (x: number, y: number): Point => ({ x, y });
 const KAELEN = p(256, 440);
 
 /**
- * The four starting heroes. Pivots for Kaelen come from his atlas; the others
+ * Every hero that has art, the four starters first. Pivots for Kaelen come from his atlas; the others
  * were measured from their sheets by hand. Corin's SW, W and NW frames
  * will be redrawn (the book is in the wrong hand).
  */
@@ -83,6 +83,29 @@ export const HEROES: readonly HeroArt[] = [
     scale: 0.1997,
     pivots: { N: p(260, 470), NE: p(260, 459), E: p(265, 470), SE: p(263, 457), S: p(258, 470), SW: p(253, 463), W: p(243, 474), NW: p(257, 467) },
     start: p(898, 636),
+    startFacing: "SE",
+  },
+  {
+    id: "rhea",
+    name: "Rhea Voss",
+    sheet: "rhea-idle8.webp",
+    walkSheet: "rhea-walk16.webp",
+    portrait: "rhea-portrait.webp",
+    scale: 0.1977,
+    pivots: { N: p(256, 474), NE: p(256, 474), E: p(252, 480), SE: p(264, 474), S: p(256, 478), SW: p(250, 480), W: p(258, 480), NW: p(252, 474) },
+    start: p(645, 392),
+    startFacing: "SE",
+  },
+  {
+    // A dwarf: 88% of the others.
+    id: "garrick",
+    name: "Garrick Ironroot",
+    sheet: "garrick-idle8.webp",
+    walkSheet: "garrick-walk16.webp",
+    portrait: "garrick-portrait.webp",
+    scale: 0.1848,
+    pivots: { N: p(258, 430), NE: p(258, 424), E: p(242, 432), SE: p(262, 432), S: p(258, 432), SW: p(238, 436), W: p(264, 438), NW: p(238, 432) },
+    start: p(540, 540),
     startFacing: "SE",
   },
 ];

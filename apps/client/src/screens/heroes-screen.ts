@@ -125,7 +125,7 @@ export class HeroesScreen implements Screen {
     line.append(el("span", "heroes-stars", stars(shown)));
     const text = el("div", "");
     text.append(el("h2", "heroes-name", heroArt(id).name), line);
-    this.stage.querySelector(".heroes-plate")!.replaceChildren(text, this.key(press("heroes-find", STRINGS.findOnMap, () => this.actions.find(hero)), "find"));
+    this.stage.querySelector(".heroes-plate")!.replaceChildren(text, ...(this.save.lineup.includes(id) ? [this.key(press("heroes-find", STRINGS.findOnMap, () => this.actions.find(hero)), "find")] : [el("span", "heroes-resting", STRINGS.atTheInn)]));
   }
 
   private drawInfo(): void {
