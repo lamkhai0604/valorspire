@@ -5,7 +5,7 @@ import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { BUILDINGS, type Building } from "../world/base-map.ts";
 import type { Camera } from "../world/camera.ts";
 import { el, picture, press, setText } from "./dom.ts";
-import { gainList, heroArt } from "./gains.ts";
+import { foundText, gainList, heroArt } from "./gains.ts";
 import { HOME_COUNTERS, SUMMON_OPENS } from "./home-config.ts";
 import { icon } from "./icons.ts";
 import { BUILDING_TEXT, STRINGS } from "./strings.ts";
@@ -14,6 +14,7 @@ import { towerPanel } from "./tower-panel.ts";
 export interface HudActions {
   chooseBuilding(building: Building): void;
   openHeroes(): void;
+  openEquip(): void;
   openSummon(): void;
   closePanel(): void;
   enterTower(floor: number): void;
@@ -84,7 +85,7 @@ export class Hud {
     dock.setAttribute("aria-label", STRINGS.menu);
     const heroes = this.dockItem("heroes", STRINGS.heroes, () => actions.openHeroes());
     if (Object.keys(HERO_FOR_TEMPLATE).some((id) => save.canAscend(id))) heroes.append(el("span", "dock-note", STRINGS.ascend));
-    dock.append(heroes, this.summonItem());
+    dock.append(heroes, this.dockItem("equip", STRINGS.equipShort, () => actions.openEquip()), this.summonItem());
     const adventure = press("adventure", [icon("compass"), el("span", "adventure-label", STRINGS.adventure)], () => this.chooseTower());
 
     this.watch = press("panel-main", STRINGS.watch, () => actions.watch());
@@ -112,7 +113,7 @@ export class Hud {
     return button;
   }
 
-  private dockItem(name: "heroes" | "summon", label: string, action: () => void): HTMLButtonElement {
+  private dockItem(name: "heroes" | "equip" | "summon", label: string, action: () => void): HTMLButtonElement {
     return press("dock-item", [icon(name), el("span", "dock-label", label)], action);
   }
 
@@ -204,6 +205,7 @@ export class Hud {
     const body = [
       el("p", "panel-text", STRINGS.stopReason[run.state.stop satisfies AutoStop]),
       el("p", "panel-note", STRINGS.autoTotals(run.state.battles.length, run.plan.requested, wins, run.state.battles.length - wins, STRINGS.duration(run.state.endTick! / TICKS_PER_SECOND))),
+      ...(run.found.length > 0 ? [el("p", "result-reward", foundText(run.found))] : []),
       gainList(autoGains(run), this.artUrl),
       press("panel-main", STRINGS.done, () => {
         this.save.dismissAuto();

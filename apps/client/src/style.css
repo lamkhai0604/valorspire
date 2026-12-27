@@ -430,3 +430,57 @@ button.summon-chip:hover { background: #26355e; }
   .summon-grid { grid-template-columns: repeat(10, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .summon-result, .summon-result h2, .summon-card { animation: none !important; } }
+
+/* Equipment. It shares the layout of Heroes. */
+.gear-tile { position: relative; flex: none; display: block; width: 62px; height: 62px; padding: 5px; border: 3px solid #8d9aab; border-radius: 8px; background: radial-gradient(circle at 50% 38%, #5a6b8c, #2a3657); }
+.gear-tile svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.gear-tile.is-rare { border-color: #9d83e0; background: radial-gradient(circle at 50% 38%, #6d58b5, #2e2459); }
+.gear-tile.is-epic { border-color: var(--gold); background: radial-gradient(circle at 50% 38%, #b0702d, #4a2417); }
+.gear-tile.is-empty { border-style: dashed; background: rgb(18 26 51 / 0.55); }
+.gear-tile.is-empty svg { opacity: 0.2; }
+.gear-plus { position: absolute; right: -6px; bottom: -7px; padding: 0 6px; border-radius: 3px; background: var(--navy-deep); color: var(--gold-soft); font-size: 15px; line-height: 20px; }
+.equip-slots { position: absolute; right: 16px; top: 50%; display: grid; gap: 12px; transform: translateY(-58%); }
+.equip-slot { display: grid; justify-items: center; gap: 3px; padding: 6px; border: 3px solid transparent; border-radius: 10px; background: rgb(18 26 51 / 0.82); color: var(--stone); font-size: 15px !important; font-weight: 700 !important; line-height: 1.2 !important; }
+.equip-slot:hover { background: rgb(38 53 94 / 0.95); }
+.equip-slot[aria-pressed="true"] { border-color: var(--gold); }
+.equip-gold { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 0 4px; color: var(--navy); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.equip-gold .icon { width: 26px; height: 26px; }
+.equip-test { min-height: 40px; padding: 4px 10px; border: 1px dashed #8b97c4; border-radius: 5px; background: none; color: #c9cfe2; font-size: 15px !important; }
+.gear-bag { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-content: start; gap: 10px; padding: 14px 4px; overflow: auto; }
+.gear-bag .heroes-place { grid-column: 1 / -1; margin: 0; }
+.gear-card { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border: 3px solid transparent; border-radius: 8px; background: #ecd9b4; color: var(--ink); text-align: left; }
+.gear-card:hover { background: #e6cf9f; }
+.gear-card[aria-pressed="true"] { border-color: var(--navy); background: #fbf6ec; }
+.gear-text { display: grid; line-height: 1.25; }
+.gear-text b { font-size: 17px; }
+.gear-text small { font-size: 15px; color: #6a5344; }
+.gear-text .gear-worn { font-weight: 700; color: #8a4a1c; }
+.gear-text .gear-worn.is-here { color: #2f7a3a; }
+.gear-detail { flex: none; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 18px; padding-top: 14px; border-top: 2px solid #d8c6a8; }
+.gear-detail > .gear-tile { width: 88px; height: 88px; }
+.gear-title h2 { margin: 0; font: 700 26px/1.1 var(--display); color: var(--navy); }
+.gear-title p { margin: 2px 0 0; }
+.gear-changes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 22px; min-height: 25px; font-variant-numeric: tabular-nums; }
+.gear-changes .is-up b { color: #2f7a3a; }
+.gear-changes .is-down b { color: #b3392c; }
+.gear-detail .panel-buttons { grid-column: 1 / -1; }
+.gear-detail .panel-buttons button { padding-inline: 16px; }
+.gear-away { grid-column: 1 / -1; margin: 0; font-size: 15px; color: #6a5344; }
+.heroes-gear { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 8px 18px 8px 8px; border: 2px solid var(--navy); border-radius: 8px; background: none; color: var(--navy); font-weight: 700 !important; }
+.heroes-gear:hover { background: #ecd9b4; }
+.heroes-gear .gear-tile { width: 46px; height: 46px; padding: 3px; }
+.heroes-gear .gear-plus { font-size: 13px; line-height: 16px; padding: 0 4px; }
+@media (max-width: 900px) {
+  .equip-slots { right: 10px; top: 10px; gap: 5px; transform: none; }
+  .equip-slot { padding: 2px; }
+  .equip-slot > span:last-child { display: none; }
+  .equip-slot .gear-tile { width: 48px; height: 48px; padding: 3px; }
+  .equip .heroes-tab { padding-inline: 11px; }
+  .equip-test { flex: none; }
+  .equip { grid-template-rows: auto minmax(240px, 36vh) auto; }
+  .equip .heroes-info { min-height: max-content; padding-bottom: 0; }
+  .gear-bag { flex: none; overflow: visible; }
+  .gear-detail { position: sticky; bottom: 0; margin: 0 -16px; padding: 10px 16px 14px; background: var(--stone); box-shadow: 0 -6px 14px rgb(18 26 51 / 0.18); }
+  .gear-detail > .gear-tile { width: 62px; height: 62px; }
+  .gear-title h2 { font-size: 22px; }
+}

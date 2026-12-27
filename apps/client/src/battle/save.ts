@@ -5,14 +5,23 @@ import {
   SHARDS_PER_CALL,
   advanceAuto,
   autoTicks,
+  FIRST_CLEAR_GEAR,
+  bestGear,
+  canWear,
+  enhanceCost,
   estimateAutoSeconds,
   gainXp,
+  gearBonus,
+  gearDrop,
+  gearLine,
+  MAX_PLUS,
   newAutoState,
   nextBattleTick,
   nextStar,
   placeholderData,
   heroesOf,
   requestAutoStop,
+  salvageGold,
   reserveFull,
   sampleBattleTicks,
   summon,
@@ -20,11 +29,14 @@ import {
   type AutoHero,
   type AutoPlan,
   type AutoState,
+  type GearDrop,
+  type GearItem,
+  type GearSlot,
   type HeroXp,
   type SummonSize,
   type SummonedHero,
 } from "@valorspire/game-data";
-import { DEFAULT_FORMATION, TICKS_PER_SECOND, isFormation, type BattleResult, type FormationId, type SquadMember } from "@valorspire/sim";
+import { DEFAULT_FORMATION, TICKS_PER_SECOND, isFormation, type BattleResult, type FormationId, type SquadMember, type StatBonus } from "@valorspire/sim";
 
 export interface SavedHero extends HeroXp {
   stars: number;
@@ -37,7 +49,17 @@ export interface FirstClear {
   souls: Record<string, number>;
   /** Name Shards, which pay for calls at the summoning circle. */
   shards: number;
+  gear: readonly GearDrop[];
 }
+
+export interface OwnedGear extends GearItem {
+  id: number;
+  /** Hero id, or null while it lies in the bag. */
+  wearer: string | null;
+}
+
+/** Everything a floor pays the first time. */
+export const firstClearOf = (floor: number): FirstClear => ({ ...placeholderData.floors[floor - 1]!.firstClearReward, gear: FIRST_CLEAR_GEAR[floor] ?? [] });
 
 export interface HeroGain {
   templateId: string;
@@ -51,6 +73,8 @@ export interface AutoRun {
   plan: AutoPlan;
   squad: AutoHero[];
   state: AutoState;
+  /** Gear this batch has brought home. */
+  found: GearDrop[];
   startedAt: number;
 }
 
@@ -75,13 +99,16 @@ interface SaveData {
   wish: string | null;
   /** The free ten calls were used. */
   welcomeUsed: boolean;
+  gear: OwnedGear[];
+  /** Number for the next piece of gear. */
+  nextGear: number;
   auto: AutoRun | null;
 }
 
 const KEY = "valorspire.prototype";
 const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
 /** These versions differ from now only in formations, monsters and combat, so their progress is kept. */
-const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3"]);
+const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3", "0.0.11-placeholder/0.11.0/3"]);
 const STARTERS = placeholderData.starterSquad;
 const startLineup = () => [...STARTERS].sort((a, b) => a.slot - b.slot).map((m) => m.templateId);
 
@@ -96,10 +123,15 @@ const fresh = (): SaveData => ({
   pity: 0,
   wish: null,
   welcomeUsed: false,
+  gear: [],
+  nextGear: 1,
   auto: null,
 });
 
-/** What the cleared floors would have paid, for saves from before Name Shards. */
+const newGear = (drops: readonly GearDrop[], from: number): OwnedGear[] => drops.map((d, i) => ({ ...d, plus: 0, id: from + i, wearer: null }));
+/** What the cleared floors would have paid, for saves from before gear. */
+const earnedGear = (cleared: readonly number[]) => newGear(cleared.flatMap((n) => firstClearOf(n).gear), 1);
+/** The same for saves from before Name Shards. */
 const earnedShards = (cleared: readonly number[]) => cleared.reduce((sum, n) => sum + placeholderData.floors[n - 1]!.firstClearReward.shards, 0);
 
 /**
@@ -119,7 +151,10 @@ export class Save {
   private read(): SaveData | null {
     try {
       const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
-      if (data && EARLIER.has(data.version)) return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), version: VERSION, auto: null };
+      if (data && EARLIER.has(data.version)) {
+        const gear = data.gear ?? earnedGear(data.cleared);
+        return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), gear, nextGear: data.nextGear ?? gear.length + 1, version: VERSION, auto: null };
+      }
       return data?.version === VERSION ? data : null;
     } catch {
       return null;
@@ -171,7 +206,7 @@ export class Save {
   get squad(): SquadMember[] {
     return this.lineup.map((templateId, slot) => {
       const { level, stars } = this.hero(templateId);
-      return { templateId, slot, level, stars };
+      return { templateId, slot, level, stars, ...this.bonusPart(templateId) };
     });
   }
 
@@ -220,10 +255,11 @@ export class Save {
     const floor = placeholderData.floors[floorNumber - 1]!;
     const first = outcome === "win" && !this.isCleared(floorNumber);
     if (first) {
-      const { gold, souls, shards } = floor.firstClearReward;
+      const { gold, souls, shards, gear } = firstClearOf(floorNumber);
       this.data.cleared.push(floorNumber);
       this.data.gold += gold;
       this.data.shards += shards;
+      this.addGear(gear);
       for (const [id, count] of Object.entries(souls)) this.data.heroes[id] = { ...this.hero(id), souls: this.hero(id).souls + count };
       // Floor 5 cannot be shown yet, so Rhea joining is only on the server for now.
     }
@@ -235,7 +271,7 @@ export class Save {
       return { templateId, stars: before.stars, gained: credited, before, after: { level, xp } };
     });
     this.write();
-    return { gains, first: first ? floor.firstClearReward : null };
+    return { gains, first: first ? firstClearOf(floorNumber) : null };
   }
 
   owns(templateId: string): boolean {
@@ -287,6 +323,97 @@ export class Save {
     this.write();
   }
 
+  // Gear
+
+  get gear(): readonly OwnedGear[] {
+    return this.data.gear;
+  }
+
+  private addGear(drops: readonly GearDrop[]): void {
+    this.data.gear.push(...newGear(drops, this.data.nextGear));
+    this.data.nextGear += drops.length;
+  }
+
+  worn(templateId: string, slot: GearSlot): OwnedGear | null {
+    return this.data.gear.find((g) => g.wearer === templateId && gearLine(g).slot === slot) ?? null;
+  }
+
+  /** Flat stats from everything a hero wears. */
+  bonus(templateId: string): StatBonus {
+    return gearBonus(this.data.gear.filter((g) => g.wearer === templateId));
+  }
+
+  /** Left out without gear, so such a battle has the same input as before gear existed. */
+  private bonusPart(templateId: string): { bonus?: StatBonus } {
+    return this.data.gear.some((g) => g.wearer === templateId) ? { bonus: this.bonus(templateId) } : {};
+  }
+
+  /** Heroes out on a batch keep what they wear until it ends. */
+  isAway(templateId: string | null): boolean {
+    return templateId !== null && this.autoActive && this.lineup.includes(templateId);
+  }
+
+  private find(id: number): OwnedGear | null {
+    const item = this.data.gear.find((g) => g.id === id);
+    return item && !this.isAway(item.wearer) ? item : null;
+  }
+
+  /** Puts a piece on. It leaves its former wearer, and what was in the slot goes to the bag. */
+  wear(id: number, templateId: string): boolean {
+    const item = this.find(id);
+    const hero = placeholderData.heroes[templateId];
+    if (!item || !hero || !this.owns(templateId) || this.isAway(templateId) || !canWear(hero.role, item)) return false;
+    const old = this.worn(templateId, gearLine(item).slot);
+    if (old) old.wearer = null;
+    item.wearer = templateId;
+    this.write();
+    return true;
+  }
+
+  takeOff(id: number): void {
+    const item = this.find(id);
+    if (!item) return;
+    item.wearer = null;
+    this.write();
+  }
+
+  /** Fills each slot with the best piece nobody else wears. */
+  wearBest(templateId: string): void {
+    const hero = placeholderData.heroes[templateId];
+    if (!hero || this.isAway(templateId)) return;
+    const free = this.data.gear.filter((g) => g.wearer === null || g.wearer === templateId);
+    for (const item of bestGear(hero, free)) if (item.wearer !== templateId) this.wear(item.id, templateId);
+  }
+
+  canEnhance(id: number): boolean {
+    const item = this.find(id);
+    return item !== null && item.plus < MAX_PLUS && this.data.gold >= enhanceCost(item);
+  }
+
+  enhance(id: number): void {
+    if (!this.canEnhance(id)) return;
+    const item = this.find(id)!;
+    this.data.gold -= enhanceCost(item);
+    item.plus += 1;
+    this.write();
+  }
+
+  /** Only from the bag, so nobody loses what they wear by mistake. */
+  salvage(id: number): void {
+    const item = this.find(id);
+    if (!item || item.wearer !== null) return;
+    this.data.gold += salvageGold(item);
+    this.data.gear = this.data.gear.filter((g) => g !== item);
+    this.write();
+  }
+
+  /** TEST BUILD ONLY. */
+  addTestGear(drops: readonly GearDrop[], gold: number): void {
+    this.addGear(drops);
+    this.data.gold += gold;
+    this.write();
+  }
+
   /** The batch that would start now. */
   planAuto(floorNumber: number, requested: number, seed: number): { plan: AutoPlan; squad: AutoHero[]; samples: number[] } {
     const { dataVersion, heroes, enemies, floors } = placeholderData;
@@ -294,7 +421,7 @@ export class Save {
     const battle = { dataVersion, heroes, enemies, encounter: floor.encounter, formation: this.formation };
     const squad = this.lineup.map((id, slot): AutoHero => {
       const { level, xp, stars } = this.hero(id);
-      return { id, slot, level, xp, stars };
+      return { id, slot, level, xp, stars, ...this.bonusPart(id) };
     });
     const samples = sampleBattleTicks({ battle }, squad);
     return { squad, samples, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floor.xp, referenceLevel: floor.xpReferenceLevel, regroupTicks: REGROUP_TICKS, typicalTicks: samples[samples.length >> 1]! } };
@@ -303,7 +430,7 @@ export class Save {
   startAuto(floor: number, requested: number, seed: number, now: number): void {
     if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
-    this.data.auto = { plan, squad, state: newAutoState(squad), startedAt: now };
+    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], startedAt: now };
     this.write();
   }
 
@@ -328,6 +455,11 @@ export class Save {
 
   private applyAuto(run: AutoRun, state: AutoState): void {
     if (state === run.state) return;
+    const { battles } = run.state;
+    // The same battle always drops the same thing, however often or late it is settled.
+    const found = state.battles.slice(battles.length).flatMap((b, i) => (b.outcome === "win" ? (gearDrop(run.plan.floor, run.plan.seed, battles.length + i) ?? []) : []));
+    run.found = [...run.found, ...found];
+    this.addGear(found);
     run.state = state;
     for (const h of state.heroes) this.data.heroes[h.id] = { ...this.hero(h.id), level: h.level, xp: h.xp };
     this.write();

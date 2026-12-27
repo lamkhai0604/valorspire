@@ -1,9 +1,10 @@
-import { gainXp, levelCap, nextStar, placeholderData, xpToNext } from "@valorspire/game-data";
+import { GEAR_SLOTS, gainXp, levelCap, nextStar, placeholderData, xpToNext } from "@valorspire/game-data";
 import type { Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { el, picture, press } from "../ui/dom.ts";
 import { firstName, heroArt, xpBar, xpText } from "../ui/gains.ts";
 import { HERO_PROFILES, shownSkills, shownStats, type ShownSkill, type ShownStat } from "../ui/hero-card.ts";
+import { gearTile } from "../ui/gear-art.ts";
 import { skillIcon } from "../ui/icons.ts";
 import { paperArt } from "../ui/paper-art.ts";
 import { HERO_CLASS_TEXT, STRINGS } from "../ui/strings.ts";
@@ -17,6 +18,7 @@ const stars = (n: number) => "★".repeat(n);
 export interface HeroesActions {
   leave(): void;
   formation(templateId: string): void;
+  equip(templateId: string): void;
   find(hero: HeroId): void;
 }
 
@@ -153,10 +155,11 @@ export class HeroesScreen implements Screen {
     const level = el("div", "heroes-level");
     level.append(el("b", "", after.level > hero.level ? `${STRINGS.level(hero.level)} → ${after.level}` : STRINGS.level(hero.level)), xpBar(hero.xp, hero.level), el("span", "", hero.level >= levelCap(hero.stars) ? xpText(hero.xp, hero.level, hero.stars) : `${hero.xp} / ${xpToNext(hero.level)} XP`));
 
-    const now = shownStats(id, hero.level, hero.stars);
-    const next = shownStats(id, after.level, after.stars);
+    const bonus = this.save.bonus(id);
+    const now = shownStats(id, hero.level, hero.stars, bonus);
+    const next = shownStats(id, after.level, after.stars, bonus);
     // Bars compare with the best of the player's own heroes, so they stay useful at any level.
-    const others = this.owned.map((x) => shownStats(x, this.save.hero(x).level, this.save.hero(x).stars));
+    const others = this.owned.map((x) => shownStats(x, this.save.hero(x).level, this.save.hero(x).stars, this.save.bonus(x)));
     const rows = now.map((stat: ShownStat, i) => {
       const best = Math.max(next[i]!.value, ...others.map((o) => o[i]!.value));
       const row = el("div", "heroes-stat");
@@ -169,7 +172,8 @@ export class HeroesScreen implements Screen {
       row.append(el("b", "", stat.name), track, value);
       return row;
     });
-    return [level, ...rows, el("p", "heroes-place", HERO_PROFILES[HERO_FOR_TEMPLATE[id]!].place)];
+    const gear = this.key(press("heroes-gear", [...GEAR_SLOTS.map((slot) => gearTile(slot, this.save.worn(id, slot))), el("span", "", STRINGS.equipment)], () => this.actions.equip(id)), "gear");
+    return [level, ...rows, gear, el("p", "heroes-place", HERO_PROFILES[HERO_FOR_TEMPLATE[id]!].place)];
   }
 
   private skills(): Node[] {

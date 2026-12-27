@@ -69,6 +69,7 @@ export function validateBattleInput(input: BattleInput): void {
     if (heroSlots.has(m.slot)) fail(`hero slot ${m.slot} is used twice`);
     heroSlots.add(m.slot);
     if (!inRange(m.level, 1, MAX_LEVEL)) fail(`hero level must be 1-${MAX_LEVEL}`);
+    if (Object.values(m.bonus ?? {}).some((v) => !inRange(v, 0, 1_000_000))) fail("gear stats must be whole numbers, zero or more");
     if (!inRange(m.stars, MIN_STARS, MAX_STARS)) fail(`hero stars must be ${MIN_STARS}-${MAX_STARS}`);
     const t = input.heroes[m.templateId];
     if (!t) fail(`unknown hero template ${m.templateId}`);

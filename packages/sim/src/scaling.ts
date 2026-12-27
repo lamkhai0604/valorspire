@@ -1,5 +1,5 @@
 import { LEVEL_GROWTH_PCT, RARITY_PCT, STAR_BONUS_PCT } from "./constants.ts";
-import type { Rarity, Stats } from "./types.ts";
+import type { Rarity, StatBonus, Stats } from "./types.ts";
 
 export interface StatInput {
   /** B: value for this class and stat at level 1, before rarity. */
@@ -24,14 +24,14 @@ export function permanentStat({ base, rarity, stars, level, flat = 0 }: StatInpu
 }
 
 /** Applies the formula to the combat stats that grow. Interval, range and crit chance do not. */
-export function scaleStats(base: Stats, level: number, stars: number, rarity: Rarity = "common"): Stats {
-  const grow = (value: number) => permanentStat({ base: value, rarity, stars, level });
+export function scaleStats(base: Stats, level: number, stars: number, rarity: Rarity = "common", bonus: StatBonus = {}): Stats {
+  const grow = (stat: keyof StatBonus) => permanentStat({ base: base[stat], rarity, stars, level, flat: bonus[stat] ?? 0 });
   return {
-    hp: Math.max(1, grow(base.hp)),
-    atk: grow(base.atk),
-    def: grow(base.def),
-    matk: grow(base.matk),
-    mdef: grow(base.mdef),
+    hp: Math.max(1, grow("hp")),
+    atk: grow("atk"),
+    def: grow("def"),
+    matk: grow("matk"),
+    mdef: grow("mdef"),
     attackIntervalTicks: base.attackIntervalTicks,
     range: base.range,
     critPerMille: base.critPerMille,

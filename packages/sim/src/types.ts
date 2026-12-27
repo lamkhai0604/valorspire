@@ -104,7 +104,12 @@ export interface SquadMember {
   slot: number;
   level: number;
   stars: number;
+  /** Flat stats from gear, added after rarity, stars and level. */
+  bonus?: StatBonus;
 }
+
+/** Whole numbers, zero or more. */
+export type StatBonus = Partial<Record<"hp" | "atk" | "def" | "matk" | "mdef", number>>;
 
 /** Enemy slots: 0-2 front row, 3-5 back row. */
 export interface EnemyPlacement {

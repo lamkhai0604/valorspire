@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.11.0)
+# Battle simulator contract (engine 0.12.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -98,7 +98,7 @@ Ties break by the lowest slot.
   - Rarity is 100 / 115 / 130 for common / rare / epic. Enemies count as common.
   - Stars add 0 / 10 / 20 / 30 / 40 / 50 for 1 to 6 stars.
   - The gain of 8 per level is **provisional**; the design has not set it.
-  - `permanentStat` also accepts flat training and gear bonuses. Battles do not use them yet.
+  - `SquadMember.bonus` adds flat stats from gear after rarity, stars and level. Without it, battles are the same as in engine 0.11.
 - Interval, range and crit chance are not scaled.
 - Damage: `floor(floor(attack × power% / 100) × 100 / (100 + defence))`, minimum 1. Physical uses atk/def, magic uses matk/mdef.
 - Spread: each hit then deals 90% to 110% of that, in whole percent steps with equal chance, rounded to nearest.
