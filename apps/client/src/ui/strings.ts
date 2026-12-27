@@ -74,6 +74,7 @@ export const STRINGS = {
   heroesJoined: (have: number, total: number) => `${have} of ${total} joined`,
   clearFloor: (n: number) => `Clear floor ${n}`,
   rarity: { common: "Common", rare: "Rare", epic: "Epic" },
+  skillGroups: { active: "Active", passive: "Passive", talent: "Talent" },
   heroTabs: { stats: "Stats", skills: "Skills", story: "Story" },
   findOnMap: "Find on map",
   carries: "Carries",

@@ -27,9 +27,13 @@ export function shownStats(templateId: string, level: number, stars: number): Sh
   ];
 }
 
+export type SkillGroup = "active" | "passive" | "talent";
+
 export interface ShownSkill {
   name: string;
-  kind: "Basic attack" | "Skill" | "Ultimate" | "Passive" | "Talent";
+  group: SkillGroup;
+  /** Which active skill it is. Empty in the other groups, whose heading says it. */
+  kind: "Basic attack" | "Skill" | "Ultimate" | "";
   cooldown: string;
   text: string;
   icon: SkillIcon;
@@ -113,14 +117,14 @@ const kitOf = (templateId: string): HeroKit => {
 export function shownSkills(templateId: string): ShownSkill[] {
   const kit = kitOf(templateId);
   const words = WORDS[HERO_FOR_TEMPLATE[templateId]!](kit);
-  const row = (key: keyof Words, kind: ShownSkill["kind"], cooldown: string): ShownSkill => ({ name: kit[key].name, kind, cooldown, icon: words[key][0], text: words[key][1] });
+  const row = (key: keyof Words, group: SkillGroup, kind: ShownSkill["kind"] = "", cooldown = ""): ShownSkill => ({ name: kit[key].name, group, kind, cooldown, icon: words[key][0], text: words[key][1] });
   return [
-    row("ultimate", "Ultimate", `${MAX_ENERGY} energy`),
-    row("a", "Skill", seconds(kit.a.cooldownTicks)),
-    row("b", "Skill", seconds(kit.b.cooldownTicks)),
-    row("passive", "Passive", ""),
-    row("attack", "Basic attack", ""),
-    row("talent", "Talent", ""),
+    row("ultimate", "active", "Ultimate", `${MAX_ENERGY} energy`),
+    row("a", "active", "Skill", seconds(kit.a.cooldownTicks)),
+    row("b", "active", "Skill", seconds(kit.b.cooldownTicks)),
+    row("attack", "active", "Basic attack"),
+    row("passive", "passive"),
+    row("talent", "talent"),
   ];
 }
 
