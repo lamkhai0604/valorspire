@@ -51,7 +51,7 @@ function floorSection(save: Save, floor: number, actions: TowerActions): HTMLEle
   return box;
 }
 
-function repeatPicker(save: Save, floor: number, actions: TowerActions): HTMLElement {
+export function repeatPicker(save: Save, floor: number, actions: Pick<TowerActions, "repeat">): HTMLElement {
   const box = el("div", "repeat");
   box.append(el("h4", "repeat-title", STRINGS.autoRepeat));
   const { plan, squad, samples } = save.planAuto(floor, 1, 0);

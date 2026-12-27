@@ -1,15 +1,13 @@
-import type { FirstClear, HeroGain } from "../battle/save.ts";
 import type { UnitInfo } from "../battle/setup.ts";
 import type { Timeline } from "../battle/timeline.ts";
 import { HEROES } from "../world/heroes.ts";
 import { el, portrait, setText } from "./dom.ts";
-import { gainList, rewardText } from "./gains.ts";
 import { STRINGS, floorName } from "./strings.ts";
 
 export type Speed = 1 | 2;
 
 /** A replay can be sped up and skipped. A live battle can only be watched. */
-export type BattleHudMode = { kind: "replay"; speed: Speed; setSpeed(speed: Speed): void; skip(): void; again(): void } | { kind: "live"; label: string };
+export type BattleHudMode = { kind: "replay"; speed: Speed; setSpeed(speed: Speed): void; skip(): void } | { kind: "live"; label: string };
 
 export interface BattleHudActions {
   leave(): void;
@@ -21,16 +19,10 @@ export class BattleHud {
   private readonly party = new Map<string, { card: HTMLElement; fill: HTMLElement; text: HTMLElement; maxHp: number }>();
   private readonly speeds = new Map<Speed, HTMLButtonElement>();
   private readonly controls = el("div", "battle-controls");
-  private readonly actions: BattleHudActions;
-  private readonly mode: BattleHudMode;
   private readonly live = el("span", "live-label");
-  private readonly artUrl: (file: string) => string;
 
   constructor(root: HTMLElement, floor: number, units: readonly UnitInfo[], artUrl: (file: string) => string, mode: BattleHudMode, actions: BattleHudActions) {
     this.root = root;
-    this.actions = actions;
-    this.mode = mode;
-    this.artUrl = artUrl;
     const header = el("header", "masthead");
     header.append(el("h1", "masthead-title", STRINGS.floor(floor)), el("p", "masthead-place", floorName(floor)));
 
@@ -108,20 +100,9 @@ export class BattleHud {
     setText(this.live, text);
   }
 
-  showResult(title: string, message: string, gains: readonly HeroGain[], first: FirstClear | null): void {
+  showResult(panel: HTMLElement): void {
     this.controls.hidden = true;
-    const box = el("section", "result");
-    box.setAttribute("role", "alertdialog");
-    box.setAttribute("aria-label", title);
-    const buttons = el("div", "panel-buttons");
-    const base = this.button("panel-main", STRINGS.toBase, () => this.actions.leave());
-    buttons.append(base);
-    const { mode } = this;
-    if (mode.kind === "replay") buttons.append(this.button("panel-close", STRINGS.again, () => mode.again()));
-    box.append(el("h2", "result-title", title), el("p", "panel-text", message));
-    if (first) box.append(el("p", "result-reward", STRINGS.firstReward(rewardText(first))));
-    box.append(gainList(gains, this.artUrl), el("p", "panel-note", STRINGS.prototypeBattle), buttons);
-    this.root.append(box);
-    base.focus({ preventScroll: true });
+    this.root.append(panel);
+    panel.querySelector<HTMLElement>(".panel-main")?.focus({ preventScroll: true });
   }
 }

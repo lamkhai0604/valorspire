@@ -15,6 +15,7 @@ import { FormationScreen } from "./screens/formation-screen.ts";
 import type { Screen, Stage } from "./screens/screen.ts";
 import type { Speed } from "./ui/battle-hud.ts";
 import { showNotice } from "./ui/hud.ts";
+import type { ResultActions } from "./ui/result-panel.ts";
 import { STRINGS } from "./ui/strings.ts";
 import { BaseWorld } from "./world/base-world.ts";
 
@@ -72,19 +73,19 @@ async function start(): Promise<void> {
     document.title = `${STRINGS.title} · ${place}`;
     screen = open();
   };
-  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: showAuto }));
+  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: () => showAuto(save.auto!.plan.floor) }));
   /** Choosing a floor never starts a battle by itself: the player sees the squad first. Without a floor it only edits the squad. */
   const prepare = (floor: number | null, speed: Speed) =>
     show(STRINGS.formation, () => new FormationScreen(context, save, floor, { leave: showBase, fight: () => fight(floor!, speed) }));
-  const showAuto = () => show(STRINGS.autoRepeat, () => new AutoWatchScreen(context, battleArt, save, showBase));
-  const showBattle = (floor: number, speed: Speed) =>
-    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, { leave: showBase, again: (next) => prepare(floor, next) }));
-  /** A cleared floor is a batch of one, on the same clock as every repeat. */
-  const fight = (floor: number, speed: Speed) => {
-    if (!save.isCleared(floor)) return showBattle(floor, speed);
-    save.startAuto(floor, 1, crypto.getRandomValues(new Uint32Array(1))[0]!, Date.now());
-    showAuto();
+  const repeat = (floor: number, battles: number) => {
+    save.startAuto(floor, battles, crypto.getRandomValues(new Uint32Array(1))[0]!, Date.now());
+    showAuto(floor);
   };
+  const afterBattle = (floor: number, speed: Speed): ResultActions => ({ leave: showBase, again: () => fight(floor, speed), prepare: (n) => prepare(n, speed), repeat });
+  const showAuto = (floor: number) => show(STRINGS.floor(floor), () => new AutoWatchScreen(context, battleArt, save, afterBattle(floor, 1)));
+  const showBattle = (floor: number, speed: Speed) => show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, (next) => afterBattle(floor, next)));
+  /** A cleared floor is a batch of one, on the same clock as every repeat. */
+  const fight = (floor: number, speed: Speed) => (save.isCleared(floor) ? repeat(floor, 1) : showBattle(floor, speed));
   showBase();
 
   app.renderer.on("resize", (width: number, height: number) => screen?.resize(width, height));

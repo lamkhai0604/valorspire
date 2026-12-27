@@ -5,6 +5,7 @@ import { Timeline } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt, type Moment } from "../scene/battle-scene.ts";
 import { BattleHud, type Speed } from "../ui/battle-hud.ts";
 import { STRINGS, floorName } from "../ui/strings.ts";
+import { resultPanel, type Result, type ResultActions } from "../ui/result-panel.ts";
 import type { Screen, Stage } from "./screen.ts";
 
 /**
@@ -13,7 +14,7 @@ import type { Screen, Stage } from "./screen.ts";
  */
 const PACE = 0.5;
 /** Real seconds of cheering before the result appears. */
-const OUTRO_SECONDS = 1.4;
+export const OUTRO_SECONDS = 1.4;
 
 /** A fight on a floor that is not cleared yet: the party walks in, the log plays back, the result is shown. */
 export class BattleScreen implements Screen {
@@ -23,13 +24,14 @@ export class BattleScreen implements Screen {
   private readonly timeline: Timeline;
   private readonly scene: BattleScene;
   private readonly hud: BattleHud;
+  private readonly showResult: (result: Result) => void;
   private speed: Speed;
   private entered = 0;
   private t = 0;
   private since = 0;
   private resultShown = false;
 
-  constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: { leave(): void; again(speed: Speed): void }) {
+  constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: (speed: Speed) => ResultActions) {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
     this.battle = fightFloor(floor, seed, save.squad, save.formation);
     // Settled at once, as the server will do, so leaving early changes nothing.
@@ -47,8 +49,8 @@ export class BattleScreen implements Screen {
         this.entered = ENTRANCE_SECONDS;
         this.t = this.timeline.duration;
       },
-      again: () => actions.again(this.speed),
-    }, { leave: actions.leave });
+    }, { leave: () => actions(this.speed).leave() });
+    this.showResult = (result) => this.hud.showResult(resultPanel(save, result, stage.artUrl, actions(this.speed)));
     stage.app.canvas.style.cursor = "default";
   }
 
@@ -75,9 +77,11 @@ export class BattleScreen implements Screen {
 
   private finish(): void {
     this.resultShown = true;
-    const { outcome, allies } = this.battle.result;
-    if (outcome === "win") this.hud.showResult(STRINGS.victory, STRINGS.cleared(this.battle.floor, allies.filter((a) => a.alive).length), this.gains, this.first);
-    else this.hud.showResult(outcome === "timeout" ? STRINGS.timeUp : STRINGS.defeat, STRINGS.notCleared(floorName(this.battle.floor)), this.gains, this.first);
+    const { gains, first, won } = this;
+    const { floor, result } = this.battle;
+    const standing = result.allies.filter((a) => a.alive).length;
+    const title = won ? STRINGS.victory : result.outcome === "timeout" ? STRINGS.timeUp : STRINGS.defeat;
+    this.showResult({ floor, won, gains, first, title, message: won ? STRINGS.cleared(floor, standing) : STRINGS.notCleared(floorName(floor)) });
   }
 
   resize(width: number, height: number): void {
