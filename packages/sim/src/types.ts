@@ -51,12 +51,14 @@ export type TargetPolicy =
 export interface SkillDef {
   id: string;
   name: string;
-  /** damage: one target. aoeDamage: every living enemy. heal: one ally. */
-  effect: "damage" | "aoeDamage" | "heal";
+  /** damage: one target. rankDamage: every living enemy in the rank `target` points at; a taunt does not redirect it. aoeDamage: every living enemy. heal: one ally. */
+  effect: "damage" | "rankDamage" | "aoeDamage" | "heal";
   damageType: DamageType;
   /** Percentage of the relevant attack stat. */
   powerPct: number;
   cooldownTicks: number;
+  /** Ticks before the first use, if not a full cooldown. */
+  firstUseTicks?: number;
   target: TargetPolicy;
 }
 

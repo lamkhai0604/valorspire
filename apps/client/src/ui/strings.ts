@@ -86,9 +86,11 @@ export const STRINGS = {
   raisesCap: (from: number, to: number) => `Also raises the level limit from ${from} to ${to}.`,
   chooseFloor: "Choose a floor",
   floorLocked: (n: number) => `Clear floor ${n} first.`,
-  pounceHere: "Wolf target",
-  pounceNote: "Pounces on the last hero of the front rank.",
-  moreFloors: "Floors 3 to 5 are not in this prototype yet.",
+  threats: {
+    pounce: { here: "Wolf target", note: "Pounces on the last hero of the front rank." },
+    volley: { here: "Volley", note: "Volley hits everyone in the rear rank." },
+  },
+  moreFloors: "Floors 4 and 5 are not in this prototype yet.",
   autoRepeat: "Auto Repeat",
   battles: "Number of battles",
   startRepeat: "Start repeating",
@@ -118,7 +120,7 @@ export const STRINGS = {
   notOpen: "Not available in this prototype yet.",
 } as const;
 
-const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run" };
+const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost" };
 export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 
 /** Fixed classes from the hero registry. */

@@ -99,8 +99,9 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
 
 function travel(unit: UnitInfo, at: Point, walked: number, k: number): Pose {
   if (unit.look.type === "hero") return { ...still(at), clip: "walk", progress: walked };
-  const { count, lift } = MONSTERS[unit.look.monster].bounds;
+  const { bounds: { count, lift }, runs } = MONSTERS[unit.look.monster];
   const hop = (k * count) % 1;
+  if (runs) return { ...still(at), clip: "leap", lift: Math.abs(Math.sin(k * count * Math.PI)) * lift, tilt: Math.sin(k * count * Math.PI) * 0.05 };
   return { ...still(at), clip: hop < 0.25 || hop > 0.9 ? "crouch" : "leap", lift: Math.sin(clamp01((hop - 0.25) / 0.65) * Math.PI) * lift };
 }
 
@@ -120,6 +121,16 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
   // Strike: lean back, dash in, land on the exact tick, step back.
   const monster = unit.look.type === "monster" ? MONSTERS[unit.look.monster] : null;
   const reach = { x: target.x - dir * (monster?.reach ?? 94), y: target.y + (monster?.lanes ?? MELEE_LANE)[unit.slot % 2]! };
+  // An archer stays where it is: draw, loose, lower the bow.
+  if (monster && !unit.melee) return { ...base, clip: t < cue.release ? "crouch" : t < cue.impact + 0.1 ? "leap" : "stand", x: from.x + (t < cue.release ? 4 * ease(windUp) : 0) };
+  if (monster?.runs) {
+    if (t < cue.impact) {
+      const k = clamp01((windUp - 0.3) / 0.7);
+      return { ...base, ...lerp(from, reach, ease(k)), clip: "crouch", lift: Math.sin(k * Math.PI) * monster.strikeLift };
+    }
+    const k = clamp01((after - 0.35) / 0.65);
+    return { ...base, ...lerp(reach, from, ease(k)), clip: k === 0 ? "leap" : "stand", lift: Math.abs(Math.sin(k * 2 * Math.PI)) * 5 };
+  }
   if (monster) {
     if (windUp < 0.4) return { ...base, clip: "crouch", stretchY: 1 - 0.12 * ease(windUp * 2.5), stretchX: 1 + 0.08 * ease(windUp * 2.5) };
     if (t < cue.impact) {
@@ -127,8 +138,8 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
       return { ...base, ...lerp(from, reach, k), clip: "leap", lift: Math.sin(k * Math.PI) * monster.strikeLift + k * monster.leapCentre };
     }
     // A wolf lands on its paws and backs off low; a slime bounces home.
-    const clip = after < (monster.claws ? 0.2 : 0.75) ? "leap" : "crouch";
-    return { ...base, ...lerp(reach, from, ease(after)), clip, lift: monster.leapCentre * (1 - after) + Math.sin(after * Math.PI) * (monster.claws ? 10 : 30) };
+    const clip = after < (monster.mark === "claws" ? 0.2 : 0.75) ? "leap" : "crouch";
+    return { ...base, ...lerp(reach, from, ease(after)), clip, lift: monster.leapCentre * (1 - after) + Math.sin(after * Math.PI) * (monster.mark === "claws" ? 10 : 30) };
   }
   // Kaelen: his own arms show the wind-up, so the body only travels.
   if (windUp < 0.4) return { ...base, clip: "act" };

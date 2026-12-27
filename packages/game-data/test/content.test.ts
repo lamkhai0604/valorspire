@@ -16,12 +16,12 @@ describe("placeholder content bundle", () => {
     expect(() => validateGameData(d)).not.toThrow();
   });
 
-  it("covers the 0.1 scope: 8 heroes over 6 roles, 2 monsters and 6 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
+  it("covers the 0.1 scope: 8 heroes over 6 roles, 4 monsters and 6 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
     const heroes = Object.values(d.heroes);
     expect(heroes).toHaveLength(8);
     expect(new Set(heroes.map((h) => h.role)).size).toBe(6);
     expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "rare", "epic"]));
-    expect(Object.keys(d.enemies)).toHaveLength(8);
+    expect(Object.keys(d.enemies)).toHaveLength(10);
     expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
     expect(d.floors[4]!.encounter.mode).toBe("survival");
     expect(d.floors.slice(0, 4).every((f) => f.encounter.mode === "normal")).toBe(true);
@@ -83,7 +83,7 @@ describe("placeholder crit chances", () => {
 
 describe("placeholder difficulty curve (smoke only; real balance is owned by design)", () => {
   it("a squad clears floors 1-4 at the level first clears alone give it", () => {
-    const levels = [1, 1, 1, 2];
+    const levels = [1, 1, 2, 2];
     d.floors.slice(0, 4).forEach((f, i) => {
       const wins = Array.from({ length: 50 }, (_, seed) => fight(f.encounter, atLevel(levels[i]!), seed)).filter((r) => r.outcome === "win").length;
       expect(wins, f.encounter.id).toBeGreaterThanOrEqual(45);

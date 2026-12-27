@@ -1,4 +1,5 @@
 import type { UnitInfo } from "../battle/setup.ts";
+import { MONSTERS } from "../battle/monsters.ts";
 import type { Cue, Timeline } from "../battle/timeline.ts";
 import type { Point } from "../world/geometry.ts";
 import { CYAN, GOLD, GREEN, RED, TAU, TEAL, VIOLET, WARM, clamp01, type Brush } from "./brush.ts";
@@ -363,6 +364,50 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     },
   };
 
+  /** Goblin Archer: a level shot, or a Volley that falls on a whole rank. The rank is marked while the bow is drawn. */
+  const bowShot = (cue: Cue) => {
+    const bow = hand(cue.unit, -44, -66);
+    if (cue.skill === null) {
+      add(cue.release, cue.impact - cue.release, (b, k) => {
+        const p = bow();
+        const q = body(cue.target);
+        b.line(along(p, q, Math.max(0, k - 0.25)), along(p, q, k), "#ffffff", 3, 0.4);
+        b.arrow(along(p, q, k), Math.atan2(q.y - p.y, q.x - p.x), 0.8, "#8d8f98");
+      });
+      burst(cue.impact, () => body(cue.target), "#ffffff", 6);
+      return;
+    }
+    for (const uid of cue.targets) {
+      add(cue.start, cue.impact - cue.start, (b, k) => {
+        const p = feet(uid);
+        const alpha = Math.min(1, k * 4);
+        b.glow(p, 74, "200,30,20", 0.55 * alpha);
+        b.ring(p, 72 - 18 * k, "#c8281c", 7, alpha, 0.38);
+        b.ring(p, 72 - 18 * k, "#ffd9cf", 2, alpha, 0.38);
+        b.ring(p, 34, "#c8281c", 3, alpha * 0.8, 0.38);
+      }, true);
+      for (let i = 0; i < 5; i++) {
+        const dx = (scatter(i, uid.charCodeAt(1)) - 0.5) * 90;
+        const late = i * 0.025;
+        add(cue.impact - 0.24 + late, 0.24, (b, k) => {
+          const p = body(uid);
+          const from = { x: p.x + dx + 190, y: p.y - 400 };
+          const to = { x: p.x + dx, y: p.y + 30 };
+          const now = along(from, to, k);
+          b.line(along(from, to, Math.max(0, k - 0.3)), now, "#ffb09c", 3, 0.6);
+          b.arrow(now, Math.atan2(to.y - from.y, to.x - from.x), 0.75, "#8d8f98");
+        });
+      }
+      burst(cue.impact, () => body(uid), RED, 8);
+    }
+    // The arrows leave upwards before they fall.
+    add(cue.release, 0.22, (b, k) => {
+      const p = bow();
+      for (let i = 0; i < 4; i++) b.arrow({ x: p.x - (60 + i * 22) * k * 2, y: p.y - 330 * k }, -Math.PI / 2 - 0.35 - i * 0.06, 0.7, "#8d8f98");
+    });
+    shake(cue.impact, 5);
+  };
+
   for (const cue of timeline.cues) {
     const fallen = timeline.deaths.get(cue.unit) ?? Infinity;
     if (fallen < cue.impact) continue;
@@ -371,8 +416,26 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
       continue;
     }
     const monster = units.find((u) => u.uid === cue.unit)!;
+    if (!monster.melee) {
+      bowShot(cue);
+      continue;
+    }
     burst(cue.impact, () => body(cue.target), "#ffffff", 6);
-    if (monster.look.type === "monster" && monster.look.monster === "wolf") {
+    const mark = monster.look.type === "monster" ? MONSTERS[monster.look.monster].mark : "none";
+    if (mark === "slash") {
+      add(cue.impact, 0.28, ({ g }, k) => {
+        const p = body(cue.target);
+        g.save();
+        g.translate(p.x + 10, p.y);
+        g.scale(-0.44, 0.44);
+        g.rotate(k * 0.9);
+        g.globalAlpha = 1 - k;
+        g.fillStyle = "#ffe2c4";
+        g.fill(SLASH);
+        g.restore();
+      });
+    }
+    if (mark === "claws") {
       add(cue.impact, 0.25, (b, k) => {
         const p = body(cue.target);
         const drop = 60 * Math.min(1, k * 2.5);

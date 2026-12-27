@@ -39,6 +39,7 @@ export function validateTemplate(t: UnitTemplate, where: string): void {
   if (!Array.isArray(t.rules)) fail(`${where} ${t.id}: rules must be an array`);
   if (t.skill) {
     if (!inRange(t.skill.cooldownTicks, 1, 6000)) fail(`${where} ${t.id}: skill cooldown must be 1-6000`);
+    if (t.skill.firstUseTicks !== undefined && !inRange(t.skill.firstUseTicks, 1, 6000)) fail(`${where} ${t.id}: skill firstUseTicks must be 1-6000`);
     if (!inRange(t.skill.powerPct, 0, 10_000)) fail(`${where} ${t.id}: skill powerPct must be 0-10000`);
   }
   if (t.kit) {

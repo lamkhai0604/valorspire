@@ -16,7 +16,7 @@ import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.8-placeholder";
+export const DATA_VERSION = "0.0.9-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -91,6 +91,14 @@ const enemyList: UnitTemplate[] = [
     skill: { id: "M02-S", name: "Pounce", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 20, target: "flank" },
     rules: skillFirst,
   },
+  // Plain fighters: they screen the archer behind them.
+  { id: "M03", name: "Goblin Warrior", role: "warrior", damageType: "physical", stats: s(450, 21, 12, 0, 6, 12, 1, 50), rules: [] },
+  {
+    // Volley rains on the whole rearmost rank, so three heroes huddled there pay three times.
+    id: "M04", name: "Goblin Archer", role: "archer", damageType: "physical", stats: s(380, 22, 5, 0, 5, 12, 3, 60),
+    skill: { id: "M04-S", name: "Volley", effect: "rankDamage", damageType: "physical", powerPct: 200, cooldownTicks: 80, firstUseTicks: 40, target: "backRowFirst" },
+    rules: skillFirst,
+  },
   // Stand-ins for the floors and dungeons that have no monsters yet. Raised by half in health and 15% in attack when the hero kits arrived.
   { id: "E01", name: "Grunt (placeholder)", role: "warrior", damageType: "physical", stats: s(210, 14, 6, 0, 4, 12, 1), rules: [] },
   { id: "E02", name: "Brute (placeholder)", role: "tank", damageType: "physical", stats: s(450, 18, 18, 0, 8, 16, 1), rules: [] },
@@ -126,7 +134,7 @@ const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: numbe
 const floors: FloorDef[] = [
   normalFloor(1, [e("M01", 0, 1), e("M01", 1, 1)], 100, "H01"),
   normalFloor(2, [e("M02", 0, 2), e("M02", 1, 2), e("M01", 3, 1)], 120, "H02"),
-  normalFloor(3, [e("E02", 1, 5), e("E01", 0, 5), e("E03", 4, 5)], 140, "H03"),
+  normalFloor(3, [e("M03", 0, 5), e("M03", 1, 5), e("M04", 4, 5)], 140, "H03"),
   normalFloor(4, [e("E02", 1, 9), e("E05", 0, 9), e("E04", 3, 9), e("E03", 5, 9)], 160, "H04"),
   {
     floor: 5,

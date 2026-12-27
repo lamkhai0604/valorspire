@@ -33,8 +33,11 @@ const FILES: Record<string, string> = {
   "elyra-battle.webp": "Hero/Elyra/H02-Battle-SE_Test.webp",
   "slime.webp": "Monster/M01-Starshard-Slime/M01.webp",
   "wolf.webp": "Monster/M02-Trail-Wolf/M02.webp",
+  "goblin-warrior.webp": "Monster/M03-Goblin-Warrior/M03.webp",
+  "goblin-archer.webp": "Monster/M04-Goblin-Archer/M04.webp",
   "floor-1.png": "Map/Tower/F01-Starfall-Meadow.png",
   "floor-2.png": "Map/Tower/F02-Wolf-Run.png",
+  "floor-3.png": "Map/Tower/F03-Goblin-Outpost.png",
 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));

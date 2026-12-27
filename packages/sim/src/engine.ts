@@ -139,7 +139,7 @@ class Battle {
       hp: stats.hp,
       alive: true,
       actionTimer: stats.attackIntervalTicks,
-      skillCooldown: template.skill?.cooldownTicks ?? 0,
+      skillCooldown: template.skill?.firstUseTicks ?? template.skill?.cooldownTicks ?? 0,
       energy: 0,
       cooldownA: 0,
       cooldownB: 0,
@@ -205,6 +205,13 @@ class Battle {
       case "flank":
         return pool.at(-1);
     }
+  }
+
+  /** Everyone alive in the rank a policy points at: the farthest one for backRowFirst, else the nearest. */
+  private rankOf(u: Unit, policy: TargetPolicy): Unit[] {
+    const foes = this.living(this.opponentsOf(u)).sort(bySlot);
+    const ranks = foes.map((f) => f.rank);
+    return inRank(foes, policy === "backRowFirst" ? Math.max(...ranks) : Math.min(...ranks));
   }
 
   private conditionHolds(u: Unit, c: Condition): boolean {
@@ -341,7 +348,9 @@ class Battle {
       const targets =
         skill.effect === "aoeDamage"
           ? this.living(this.opponentsOf(u)).sort(bySlot)
-          : [this.pickTarget(u, policy)].filter((t): t is Unit => t !== undefined && t.side !== u.side);
+          : skill.effect === "rankDamage"
+            ? this.rankOf(u, policy)
+            : [this.pickTarget(u, policy)].filter((t): t is Unit => t !== undefined && t.side !== u.side);
       if (targets.length === 0) return false;
       for (const target of targets) {
         const { value, crit } = this.computeDamage(u, target, skill.damageType, skill.powerPct);

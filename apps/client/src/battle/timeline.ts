@@ -10,7 +10,7 @@ export interface Cue {
   unit: string;
   hero: HeroId | null;
   move: Move;
-  /** Skill id from the battle data, for hero actions. */
+  /** Skill id from the battle data; null for a monster's ordinary blow. */
   skill: string | null;
   /** The first target; `targets` has all of them, in log order. */
   target: string;
@@ -54,6 +54,9 @@ interface Timing {
 
 /** How long each move takes before the release, in flight, and after the impact. Always shorter than the unit's action interval. */
 const STRIKE: Timing = { windUp: 0.27, flight: 0, recover: 0.25 };
+/** Monsters that fight from a distance: an ordinary shot, and a skill that rains on a whole rank. */
+const SHOT: Timing = { windUp: 0.45, flight: 0.24, recover: 0.3 };
+const VOLLEY: Timing = { windUp: 0.5, flight: 0.36, recover: 0.3 };
 const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
   kaelen: {
     attack: { windUp: 0.42, flight: 0, recover: 0.42 },
@@ -150,7 +153,7 @@ export class Timeline {
         case "attack":
         case "skill":
           // Monsters have no cast event, so their blow is the action.
-          if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", null, at);
+          if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", e.type === "skill" ? e.skill : null, at);
           reach(e.dst);
           absorb(e.dst, at, e.absorbed);
           if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "damage", value: e.value, crit: e.crit });
@@ -204,7 +207,7 @@ export class Timeline {
     const unit = this.units.get(uid);
     if (!unit) throw new Error(`log names an unknown unit ${uid}`);
     const hero = unit.look.type === "hero" ? unit.look.hero : null;
-    const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : STRIKE;
+    const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : unit.melee ? STRIKE : skill ? VOLLEY : SHOT;
     const release = impact - flight;
     const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover };
     this.cues.push(cue);
