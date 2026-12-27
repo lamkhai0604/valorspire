@@ -1,7 +1,7 @@
 import type { GameData } from "@valorspire/game-data";
-import type { BattleInput, UnitTemplate } from "@valorspire/sim";
+import type { BattleInput, FormationId, UnitTemplate } from "@valorspire/sim";
 import { AppError } from "../errors.ts";
-import type { Hero, Prisma } from "../generated/prisma/client.ts";
+import type { Hero, Player, Prisma } from "../generated/prisma/client.ts";
 import { REQUIRED_SQUAD_SIZE } from "../rules.ts";
 import { heroStatus, secondsUntil } from "./heroes.ts";
 
@@ -31,7 +31,7 @@ export async function readySquad(tx: Tx, accountId: string, now: Date): Promise<
  * Engine templates are built per owned hero (template id = hero id), so fallen
  * heroes come back as account hero ids and training can later change one hero's stats.
  */
-export function squadInput(data: GameData, heroes: Hero[]): Pick<BattleInput, "heroes" | "squad"> {
+export function squadInput(data: GameData, player: Pick<Player, "formation">, heroes: Hero[]): Required<Pick<BattleInput, "heroes" | "squad" | "formation">> {
   const templates: Record<string, UnitTemplate> = {};
   const squad = heroes.map((h) => {
     const base = data.heroes[h.templateId];
@@ -39,7 +39,7 @@ export function squadInput(data: GameData, heroes: Hero[]): Pick<BattleInput, "h
     templates[h.id] = { ...base, id: h.id };
     return { templateId: h.id, slot: h.squadSlot!, level: h.level, stars: h.stars };
   });
-  return { heroes: templates, squad };
+  return { heroes: templates, squad, formation: player.formation as FormationId };
 }
 
 /** Keeps only the templates the battle used, so the stored input is complete and self-contained. */
@@ -55,6 +55,7 @@ export function resolvedInput(input: BattleInput): BattleInput {
     heroes: pick(input.heroes, heroIds),
     enemies: pick(input.enemies, enemyIds),
     squad: input.squad,
+    ...(input.formation ? { formation: input.formation } : {}),
     ...(input.helper ? { helper: input.helper } : {}),
     encounter: input.encounter,
     ...(input.requireSquadSurvivor !== undefined ? { requireSquadSurvivor: input.requireSquadSurvivor } : {}),

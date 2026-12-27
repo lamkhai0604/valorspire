@@ -1,3 +1,5 @@
+import type { FormationId } from "./formation.ts";
+
 /**
  * Data contracts for the battle simulator.
  * All numbers are integers. Time is measured in ticks (TICKS_PER_SECOND per second).
@@ -21,7 +23,7 @@ export interface Stats {
   mdef: number;
   /** Ticks between actions. Not scaled by level or stars. */
   attackIntervalTicks: number;
-  /** 1 = melee (front-row rule applies), 2-3 = ranged. */
+  /** 1 = melee (only reaches the nearest rank), 2-3 = ranged. */
   range: number;
   /** Critical chance in per-mille (0-1000). Crits deal 150%. */
   critPerMille: number;
@@ -29,9 +31,9 @@ export interface Stats {
 
 /**
  * How a unit picks its target.
- * - nearest: lowest slot among reachable enemies (front row first)
+ * - nearest: lowest slot among reachable enemies
  * - lowestHp / highestAtk: among reachable enemies
- * - backRowFirst: back-row enemies if any alive, ignoring the melee front-row rule
+ * - backRowFirst: the farthest rank with a living enemy, also for melee units
  * - lowestHpAlly: living ally with the lowest HP ratio, self included
  * - self
  */
@@ -89,7 +91,7 @@ export interface UnitTemplate {
   rules: BehaviorRule[];
 }
 
-/** Hero slots: 0-1 front row, 2-3 back row. */
+/** Hero slots 0-3. The formation says which rank each one stands in. */
 export interface SquadMember {
   templateId: string;
   slot: number;
@@ -125,7 +127,7 @@ export interface Encounter {
 /**
  * A helping hero that fights beside the squad without taking one of its four
  * slots (owner decision D1/D2: one extra hero joins on floor 5).
- * It stands in the back row and is targetable like any ally.
+ * It stands in the rearmost rank and is targetable like any ally.
  */
 export interface HelperSpec {
   member: Omit<SquadMember, "slot">;
@@ -140,6 +142,8 @@ export interface BattleInput {
   heroes: Readonly<Record<string, UnitTemplate>>;
   enemies: Readonly<Record<string, UnitTemplate>>;
   squad: SquadMember[];
+  /** Defaults to 2-2. */
+  formation?: FormationId;
   helper?: HelperSpec;
   encounter: Encounter;
   /**
@@ -173,6 +177,7 @@ export interface BattleHeader {
   seed: number;
   encounterId: string;
   mode: Mode;
+  formation: FormationId;
   ticksPerSecond: number;
   /** Template id of the helper, or null. */
   helperId: string | null;

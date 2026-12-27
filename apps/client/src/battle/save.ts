@@ -18,7 +18,7 @@ import {
   type AutoState,
   type HeroXp,
 } from "@valorspire/game-data";
-import { TICKS_PER_SECOND, type BattleResult, type SquadMember } from "@valorspire/sim";
+import { DEFAULT_FORMATION, TICKS_PER_SECOND, isFormation, type BattleResult, type FormationId, type SquadMember } from "@valorspire/sim";
 
 export interface SavedHero extends HeroXp {
   stars: number;
@@ -55,6 +55,9 @@ interface SaveData {
   /** Placeholder data and rules change often, so a save from another version starts over. */
   version: string;
   heroes: Record<string, SavedHero>;
+  /** The main squad by slot, and how it stands. */
+  lineup: string[];
+  formation: FormationId;
   cleared: number[];
   gold: number;
   auto: AutoRun | null;
@@ -62,11 +65,16 @@ interface SaveData {
 
 const KEY = "valorspire.prototype";
 const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
-const SQUAD = placeholderData.starterSquad;
+/** Formations changed no hero, floor or reward, so progress from the version before them is kept. */
+const BEFORE_FORMATIONS = "0.0.6-placeholder/0.6.0/3";
+const STARTERS = placeholderData.starterSquad;
+const startLineup = () => [...STARTERS].sort((a, b) => a.slot - b.slot).map((m) => m.templateId);
 
 const fresh = (): SaveData => ({
   version: VERSION,
-  heroes: Object.fromEntries(SQUAD.map((m) => [m.templateId, { level: m.level, xp: 0, stars: m.stars, souls: 0 }])),
+  heroes: Object.fromEntries(STARTERS.map((m) => [m.templateId, { level: m.level, xp: 0, stars: m.stars, souls: 0 }])),
+  lineup: startLineup(),
+  formation: DEFAULT_FORMATION,
   cleared: [],
   gold: 0,
   auto: null,
@@ -89,6 +97,7 @@ export class Save {
   private read(): SaveData | null {
     try {
       const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
+      if (data?.version === BEFORE_FORMATIONS) return { ...data, version: VERSION, lineup: startLineup(), formation: DEFAULT_FORMATION, auto: null };
       return data?.version === VERSION ? data : null;
     } catch {
       return null;
@@ -121,7 +130,7 @@ export class Save {
 
   /** Nobody could gain anything, so a batch would only waste time. The server refuses it too. */
   get reservesFull(): boolean {
-    return SQUAD.every((m) => reserveFull(this.hero(m.templateId), this.hero(m.templateId).stars));
+    return this.lineup.every((id) => reserveFull(this.hero(id), this.hero(id).stars));
   }
 
   isCleared(floor: number): boolean {
@@ -134,10 +143,34 @@ export class Save {
 
   /** The main squad at its current levels and stars. */
   get squad(): SquadMember[] {
-    return SQUAD.map(({ templateId, slot }) => {
+    return this.lineup.map((templateId, slot) => {
       const { level, stars } = this.hero(templateId);
       return { templateId, slot, level, stars };
     });
+  }
+
+  /** Hero ids by slot. */
+  get lineup(): readonly string[] {
+    return this.data.lineup;
+  }
+
+  get formation(): FormationId {
+    return this.data.formation;
+  }
+
+  /** Heroes who stay home. They earn nothing from battles. */
+  get reserve(): string[] {
+    return Object.keys(this.data.heroes).filter((id) => !this.lineup.includes(id));
+  }
+
+  /** Same rules as the server: four different heroes the player owns, and no change while a batch runs. */
+  setLineup(lineup: readonly string[], formation: FormationId): boolean {
+    const valid = lineup.length === STARTERS.length && new Set(lineup).size === lineup.length && lineup.every((id) => Object.hasOwn(this.data.heroes, id));
+    if (this.autoActive || !valid || !isFormation(formation)) return false;
+    this.data.lineup = [...lineup];
+    this.data.formation = formation;
+    this.write();
+    return true;
   }
 
   canAscend(templateId: string): boolean {
@@ -167,7 +200,7 @@ export class Save {
       for (const [id, count] of Object.entries(souls)) this.data.heroes[id] = { ...this.hero(id), souls: this.hero(id).souls + count };
       // Floor 5 cannot be shown yet, so Rhea joining is only on the server for now.
     }
-    const gains = SQUAD.map(({ templateId }): HeroGain => {
+    const gains = this.lineup.map((templateId): HeroGain => {
       const before = this.hero(templateId);
       const share = first ? "firstClear" : outcome === "win" ? "repeatClear" : "loss";
       const { level, xp, credited } = gainXp(before, towerXp(floor.xp, share, before.level, floor.xpReferenceLevel), before.stars);
@@ -182,10 +215,10 @@ export class Save {
   planAuto(floorNumber: number, requested: number, seed: number): { plan: AutoPlan; squad: AutoHero[]; samples: number[] } {
     const { dataVersion, heroes, enemies, floors } = placeholderData;
     const floor = floors[floorNumber - 1]!;
-    const battle = { dataVersion, heroes, enemies, encounter: floor.encounter };
-    const squad = SQUAD.map((m): AutoHero => {
-      const { level, xp, stars } = this.hero(m.templateId);
-      return { id: m.templateId, slot: m.slot, level, xp, stars };
+    const battle = { dataVersion, heroes, enemies, encounter: floor.encounter, formation: this.formation };
+    const squad = this.lineup.map((id, slot): AutoHero => {
+      const { level, xp, stars } = this.hero(id);
+      return { id, slot, level, xp, stars };
     });
     const samples = sampleBattleTicks({ battle }, squad);
     return { squad, samples, plan: { rules: AUTO_RULES, floor: floorNumber, requested, seed, battle, floorXp: floor.xp, referenceLevel: floor.xpReferenceLevel, regroupTicks: REGROUP_TICKS, typicalTicks: samples[samples.length >> 1]! } };

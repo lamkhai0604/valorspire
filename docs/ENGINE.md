@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.6.0)
+# Battle simulator contract (engine 0.7.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -30,15 +30,24 @@ A unit killed earlier in the same tick does not act. Because the end check (4) r
 
 ## Formation
 
-- Heroes: slots 0-1 front row, 2-3 back row.
-- Enemies: slots 0-2 front row, 3-5 back row.
-- Melee units (range 1) can only hit the front row while any front-row unit is alive.
-- Ranged units (range 2-3) can hit any row.
-- `backRowFirst` targets the back row when it has anyone alive, ignoring the melee rule. This is the assassin's role.
+- Heroes stand in ranks, counted from the enemy. `formation` in the input decides the rank of slots 0-3 (`formation.ts`):
+
+  | Formation | Slots by rank, front to rear |
+  | --- | --- |
+  | `3-1` | 0 1 2, then 3 |
+  | `1-2-1` | 0, then 1 2, then 3 |
+  | `1-3` | 0, then 1 2 3 |
+  | `2-2` (default) | 0 1, then 2 3 |
+
+- The helper stands in the rearmost rank. Nobody moves up when a rank falls.
+- Enemies: slots 0-2 front rank, 3-5 rear rank.
+- Melee units (range 1) can only hit the nearest rank that has a living unit. `backRowFirst` picks the farthest one, also for melee units. This is the assassin's role.
+- Ranged units (range 2-3) can hit any rank.
+- Known limit: "nearest" always takes the lowest slot it can reach. So `3-1` and `1-2-1` play out the same with the same hero order, and the choice changes nothing on floors 1 to 3. A new targeting rule is a separate decision.
 
 ## Helper ally (owner decisions D1/D2)
 
-Floor 5 adds one helping hero beside the four-hero squad. It does not use a squad slot. It joins at `joinAtTick`, stands in the back row (slot 4) and can be targeted like any ally. Its id and join tick are recorded in the log header.
+Floor 5 adds one helping hero beside the four-hero squad. It does not use a squad slot. It joins at `joinAtTick`, stands in the rearmost rank (slot 4) and can be targeted like any ally. Its id and join tick are recorded in the log header.
 
 Owner decision (2026-12-25 Pacific): if every squad member falls but the helper finishes the battle and meets the floor's goal (clears the waves, or lasts until the time limit in survival), it is a win. This is the default. A squad wiped out before the helper joins is a loss, because no ally is standing at that moment. `requireSquadSurvivor: true` keeps the stricter rule (squad down is a loss) available if a floor ever needs it.
 

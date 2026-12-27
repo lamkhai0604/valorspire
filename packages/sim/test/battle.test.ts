@@ -40,6 +40,7 @@ describe("determinism", () => {
       seed: 9,
       encounterId: "test-normal",
       mode: "normal",
+      formation: "2-2",
       ticksPerSecond: 10,
       helperId: null,
       helperJoinAtTick: null,
@@ -51,8 +52,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.6.0",
-        "hash": "1712580b3e9d3e",
+        "engine": "0.7.0",
+        "hash": "1d5b328318898e",
         "outcome": "win",
         "ticks": 50,
       }

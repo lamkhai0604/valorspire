@@ -22,7 +22,7 @@ export class BaseScreen implements Screen {
   /** The view is gliding back to the plaza. */
   private recentering = false;
 
-  constructor(stage: Stage, world: BaseWorld, save: Save, go: { fight(floor: number): void; watch(): void }) {
+  constructor(stage: Stage, world: BaseWorld, save: Save, go: { prepare(floor: number | null): void; watch(): void }) {
     const { app } = stage;
     this.world = world;
     this.save = save;
@@ -39,7 +39,8 @@ export class BaseScreen implements Screen {
           world.selected = id;
           this.following = true;
         },
-        enterTower: go.fight,
+        enterTower: go.prepare,
+        editFormation: () => go.prepare(null),
         repeat: (floor, battles) => {
           save.startAuto(floor, battles, crypto.getRandomValues(new Uint32Array(1))[0]!, Date.now());
           this.closePanel();

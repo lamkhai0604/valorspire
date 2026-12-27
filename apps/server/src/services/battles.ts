@@ -122,13 +122,14 @@ export class BattleService {
       const heroes = await readySquad(tx, accountId, now);
 
       const seed = this.deps.seed();
-      const { heroes: templates, squad } = squadInput(data, heroes);
+      const { heroes: templates, squad, formation } = squadInput(data, player, heroes);
       const input: BattleInput = {
         seed,
         dataVersion: data.dataVersion,
         heroes: { ...data.heroes, ...templates },
         enemies: data.enemies,
         squad,
+        formation,
         encounter: spec.encounter,
         ...(spec.helper ? { helper: spec.helper } : {}),
       };

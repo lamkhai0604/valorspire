@@ -23,7 +23,7 @@ Send `Authorization: Bearer <token>` on every other route. Sessions last `SESSIO
 | Method and path | Result |
 | --- | --- |
 | `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (at the level cap, the size of the reserve), `stars`, `souls`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
-| `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }] }`. Replaces the squad. Availability is checked when a battle starts. |
+| `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }], formation? }`. Replaces the squad. `formation` is `3-1`, `1-2-1`, `1-3` or `2-2` ([ranks](ENGINE.md#formation)); left out, the current one stays. `GET /me` returns it. A battle or Auto Repeat keeps the formation it started with. Availability is checked when a battle starts. |
 
 ## Battles
 

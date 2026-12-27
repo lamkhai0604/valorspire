@@ -115,17 +115,17 @@ export class AutoService {
     this.deps = deps;
   }
 
-  private planFor(floorNumber: number, requested: number, heroes: Hero[], seed: number): StoredPlan {
+  private planFor(player: Player, floorNumber: number, requested: number, heroes: Hero[], seed: number): StoredPlan {
     const { data } = this.deps;
     const floor = data.floors.find((f) => f.floor === floorNumber);
     if (!floor) throw new AppError("NOT_FOUND", `Floor ${floorNumber} does not exist in this build.`);
-    const { heroes: templates, squad: members } = squadInput(data, heroes);
+    const { heroes: templates, ...lineup } = squadInput(data, player, heroes);
     const input: BattleInput = {
       seed: 0,
       dataVersion: data.dataVersion,
       heroes: { ...data.heroes, ...templates },
       enemies: data.enemies,
-      squad: members,
+      ...lineup,
       // The story guest came for the first clear only.
       encounter: floor.encounter,
     };
@@ -147,7 +147,7 @@ export class AutoService {
       const now = clock.now();
       await settleAuto(tx, player, now);
       this.requireCleared(player, floor);
-      const { plan, squad } = this.planFor(floor, 1, await readySquad(tx, accountId, now), 0);
+      const { plan, squad } = this.planFor(player, floor, 1, await readySquad(tx, accountId, now), 0);
       const samples = sampleBattleTicks(plan, squad);
       return {
         floor,
@@ -177,7 +177,7 @@ export class AutoService {
       this.requireCleared(player, floor);
       const heroes = await readySquad(tx, accountId, now);
       if (heroes.every((h) => reserveFull(h, h.stars))) throw new AppError("RESERVES_FULL", "Every hero has reached its experience limit.");
-      const stored = this.planFor(floor, requested, heroes, this.deps.seed());
+      const stored = this.planFor(player, floor, requested, heroes, this.deps.seed());
       const batch = await tx.autoBatch.create({
         data: { accountId, idempotencyKey, plan: json(stored), state: json(newAutoState(stored.squad)), startedAt: now },
       });

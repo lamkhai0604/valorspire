@@ -9,10 +9,8 @@ export const PLAY_AREA = { left: 190, right: 1290 } as const;
 /** Body height of a hero in arena pixels, larger than in the base so attacks read well. */
 export const BATTLE_HERO_HEIGHT = 158;
 
-const HOME = {
-  ally: [{ x: 520, y: 450 }, { x: 490, y: 650 }, { x: 325, y: 400 }, { x: 290, y: 690 }],
-  enemy: [{ x: 1150, y: 460 }, { x: 1180, y: 650 }, { x: 1130, y: 555 }, { x: 1350, y: 430 }, { x: 1370, y: 670 }, { x: 1360, y: 550 }],
-} as const satisfies Record<UnitInfo["side"], readonly Point[]>;
+/** The front of each side before the lines meet. */
+const LINE_X = { ally: 520, enemy: 1150 } as const;
 /** Where melee units meet. */
 const FRONT_X = { ally: 745, enemy: 945 } as const;
 const ADVANCE = { from: 0.05, to: 0.9 } as const;
@@ -44,9 +42,9 @@ const ease = (k: number) => {
   return c * c * (3 - 2 * c);
 };
 
-export const homeOf = (unit: UnitInfo): Point => HOME[unit.side][unit.slot]!;
+export const homeOf = (unit: UnitInfo): Point => unit.home;
 /** Where a unit fights from once the lines have met. */
-export const postOf = (unit: UnitInfo): Point => (unit.melee ? { x: FRONT_X[unit.side] + (homeOf(unit).x - HOME[unit.side][0]!.x), y: homeOf(unit).y } : homeOf(unit));
+export const postOf = (unit: UnitInfo): Point => (unit.melee ? { x: FRONT_X[unit.side] + (homeOf(unit).x - LINE_X[unit.side]), y: homeOf(unit).y } : homeOf(unit));
 
 const still = (at: Point): Pose => ({ ...at, lift: 0, tilt: 0, stretchX: 1, stretchY: 1, clip: "stand", progress: 0, alpha: 1 });
 

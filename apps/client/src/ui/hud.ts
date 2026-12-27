@@ -18,6 +18,7 @@ export interface HudActions {
   closePanel(): void;
   enterTower(floor: number): void;
   repeat(floor: number, battles: number): void;
+  editFormation(): void;
   watch(): void;
   recenter(): void;
 }
@@ -181,7 +182,7 @@ export class Hud {
   }
 
   private openTower(): void {
-    const body = towerPanel(this.save, { enter: (floor) => this.actions.enterTower(floor), repeat: (floor, battles) => this.actions.repeat(floor, battles) });
+    const body = towerPanel(this.save, { enter: (floor) => this.actions.enterTower(floor), repeat: (floor, battles) => this.actions.repeat(floor, battles), editFormation: () => this.actions.editFormation() });
     this.show({ kind: "tower" }, BUILDING_TEXT.tower_gate.name, [body, this.closeButton()], "right");
   }
 
@@ -218,7 +219,11 @@ export class Hud {
       list.append(row);
     }
     const state = el("p", "panel-note", this.save.autoActive ? STRINGS.squadAway : STRINGS.squadReady);
-    this.show({ kind: "heroes" }, STRINGS.heroes, [state, list, this.closeButton()], "right");
+    const edit = press("panel-main", STRINGS.editFormation, () => this.actions.editFormation());
+    edit.disabled = this.save.autoActive;
+    const buttons = el("div", "panel-buttons");
+    buttons.append(edit, this.closeButton());
+    this.show({ kind: "heroes" }, STRINGS.heroes, [state, list, buttons], "right");
   }
 
   openSummary(): void {

@@ -1,4 +1,5 @@
 import { ROLE_TO_CLASS, gainXp, levelCap, nextStar, trainingBudget, xpToNext, type GameData } from "@valorspire/game-data";
+import type { FormationId } from "@valorspire/sim";
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db.ts";
 import { AppError } from "../errors.ts";
@@ -44,6 +45,7 @@ export class PlayerService {
       tower: { highestFloor: player.highestFloor, nextFloor: Math.min(player.highestFloor + 1, data.floors.length), floors: data.floors.length },
       gachaUnlocked: player.gachaUnlocked,
       infirmaryLevel: player.infirmaryLevel,
+      formation: player.formation,
       heroes: heroes.map((h) => {
         const s = heroStatus(h, now);
         const def = data.heroes[h.templateId];
@@ -104,8 +106,8 @@ export class PlayerService {
     return this.state(accountId);
   }
 
-  /** Replaces the squad. Availability is checked when a battle starts, not here. */
-  async setSquad(accountId: string, slots: Array<{ slot: number; heroId: string }>) {
+  /** Replaces the squad, and the formation if one is given. Availability is checked when a battle starts, not here. */
+  async setSquad(accountId: string, slots: Array<{ slot: number; heroId: string }>, formation?: FormationId) {
     const { db, clock } = this.deps;
     if (slots.length < 1 || slots.length > REQUIRED_SQUAD_SIZE) throw new AppError("SQUAD_INVALID", `A squad has 1-${REQUIRED_SQUAD_SIZE} heroes.`);
     if (new Set(slots.map((s) => s.slot)).size !== slots.length) throw new AppError("SQUAD_INVALID", "Each slot can hold one hero.");
@@ -116,6 +118,7 @@ export class PlayerService {
       const owned = await tx.hero.count({ where: { accountId, id: { in: slots.map((s) => s.heroId) } } });
       if (owned !== slots.length) throw new AppError("SQUAD_INVALID", "Every hero in the squad must belong to this account.");
       await tx.hero.updateMany({ where: { accountId }, data: { squadSlot: null } });
+      if (formation) await tx.player.update({ where: { accountId }, data: { formation } });
       for (const s of slots) await tx.hero.update({ where: { id: s.heroId }, data: { squadSlot: s.slot } });
     });
     return this.state(accountId);

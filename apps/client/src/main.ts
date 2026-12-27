@@ -11,6 +11,7 @@ import { loadBattleArt, type BattleArt } from "./scene/battle-scene.ts";
 import { AutoWatchScreen } from "./screens/auto-watch-screen.ts";
 import { BaseScreen } from "./screens/base-screen.ts";
 import { BattleScreen } from "./screens/battle-screen.ts";
+import { FormationScreen } from "./screens/formation-screen.ts";
 import type { Screen, Stage } from "./screens/screen.ts";
 import type { Speed } from "./ui/battle-hud.ts";
 import { showNotice } from "./ui/hud.ts";
@@ -71,10 +72,13 @@ async function start(): Promise<void> {
     document.title = `${STRINGS.title} · ${place}`;
     screen = open();
   };
-  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { fight: (floor) => fight(floor, 1), watch: showAuto }));
+  const showBase = () => show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: showAuto }));
+  /** Choosing a floor never starts a battle by itself: the player sees the squad first. Without a floor it only edits the squad. */
+  const prepare = (floor: number | null, speed: Speed) =>
+    show(STRINGS.formation, () => new FormationScreen(context, save, floor, { leave: showBase, fight: () => fight(floor!, speed) }));
   const showAuto = () => show(STRINGS.autoRepeat, () => new AutoWatchScreen(context, battleArt, save, showBase));
   const showBattle = (floor: number, speed: Speed) =>
-    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, { leave: showBase, again: (next) => fight(floor, next) }));
+    show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, { leave: showBase, again: (next) => prepare(floor, next) }));
   /** A cleared floor is a batch of one, on the same clock as every repeat. */
   const fight = (floor: number, speed: Speed) => {
     if (!save.isCleared(floor)) return showBattle(floor, speed);
