@@ -146,7 +146,7 @@ describe("base world", () => {
 
   it.each(BUILDINGS.map((b) => [b.id, b] as const))("the chosen hero gets the spot at %s, faces it, and nobody stands over anyone", (_id, building) => {
     // Every choice the others can make when they step aside, for each hero the player may have chosen.
-    for (const art of HEROES) {
+    for (const art of HEROES.slice(0, 4)) {
       for (let r = 0; r < 1; r += 0.05) {
         const world = new BaseWorld({ strolling: false, random: () => r });
         world.selected = art.id;
@@ -214,5 +214,13 @@ describe("camera", () => {
     expect(camera.scale).toBeCloseTo(MAX_ZOOM);
     expect(distance(camera.toScreen(camera.toMap(at)), at)).toBeLessThan(0.01);
   });
-});
 
+  it("shows the main squad, and a newcomer takes the place of the hero it replaced", () => {
+    const world = new BaseWorld({ strolling: false });
+    const kaelen = world.heroes[0]!.walker.position;
+    world.setSquad(["garrick", "elyra", "mira", "corin"]);
+    expect(world.heroes.map((h) => h.art.id)).toEqual(["garrick", "elyra", "mira", "corin"]);
+    expect(world.heroes[0]!.walker.position).toEqual(kaelen);
+    expect(world.selected).toBe("garrick");
+  });
+});

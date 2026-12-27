@@ -158,3 +158,62 @@ describe("hero kits: healing", () => {
     expect(run(100)).toEqual(["attack", "attack", "ultimate"]);
   });
 });
+
+describe("hero kits: speed, guarding and striking back", () => {
+  const acts = (log: BattleEvent[], src: string) => log.filter((e) => (e.type === "cast" || e.type === "attack") && e.src === src).map((e) => e.t);
+  const tempo = (pct: number): KitAction => ({ ...poke, id: "A", cooldownTicks: 1000, effects: [{ type: "tempo", pct, ticks: 400 }] });
+
+  it("speed keeps the fraction, so 15% faster is 15% more actions over time", () => {
+    const { log } = fight([hero("h", { a: tempo(15) }), hero("friend", {})], [dummy("x")], 410);
+    // The first action, at tick 10, starts the effect. 400 ticks at 115 make 46 actions instead of 40.
+    expect(new Set(acts(log, "A1").filter((t) => t > 10 && t <= 410)).size).toBe(46);
+    // The enemy's own first action was due at tick 10 as well, and slips to 11.
+    expect(acts(log, "E0-0").slice(0, 3)).toEqual([11, 22, 34]);
+    expect(acts(log, "E0-0").filter((t) => t <= 410)).toHaveLength(35);
+    expect(of(log, "status").map((e) => [e.dst, e.status])).toEqual([["A0", "haste"], ["A1", "haste"], ["E0-0", "slow"]]);
+  });
+
+  it("a speed change of zero changes nothing", () => {
+    const plain = fight([hero("h", { a: { ...tempo(0), effects: [{ type: "fortify", pct: 0, ticks: 1 }] } })], [dummy("x")], 300);
+    const zero = fight([hero("h", { a: tempo(0) })], [dummy("x")], 300);
+    expect(acts(zero.log, "A0")).toEqual(acts(plain.log, "A0"));
+  });
+
+  it("fortify belongs to the caster, once, and lowers what it takes", () => {
+    const b: KitAction = { ...poke, id: "B", cooldownTicks: 1000, target: { pick: "nearestRank" }, effects: [{ type: "damage", damageType: "physical", scale: { atk: 1 } }, { type: "fortify", pct: 50, ticks: 30 }] };
+    const { log } = fight([hero("h", { b })], [dummy("x", { atk: 200, attackIntervalTicks: 11 }), dummy("y")], 60);
+    expect(of(log, "status").map((e) => [e.dst, e.status])).toEqual([["A0", "fortify"]]);
+    const taken = of(log, "attack").filter((e) => e.src === "E0-0").map((e) => e.value);
+    near(taken[0]!, 100);
+    near(taken.at(-1)!, 200);
+  });
+
+  it("nearestRank reaches the front rank and nobody behind it", () => {
+    const a: KitAction = { ...poke, id: "A", cooldownTicks: 1000, target: { pick: "nearestRank" } };
+    const enemies = Object.fromEntries([dummy("x")].map((t) => [t.id, t]));
+    const { log } = fight([hero("h", { a })], [dummy("x")], 10, { enemies, encounter: { ...normal([["x", 0], ["x", 1], ["x", 4]]), timeLimitTicks: 10 } });
+    expect(of(log, "skill").map((e) => e.dst)).toEqual(["E0-0", "E0-1"]);
+  });
+
+  it("a last stand shields once per battle, below its limit", () => {
+    const passive: KitPassive = { id: "P", name: "P", type: "lastStand", belowPct: 40, maxHpPct: 12, ticks: 50 };
+    const { log } = fight([hero("h", { passive })], [dummy("x", { atk: 130 })], 90);
+    expect(of(log, "shield")).toHaveLength(1);
+    expect(of(log, "shield")[0]).toMatchObject({ src: "A0", dst: "A0", value: 120 });
+  });
+
+  it("strikes back only while shielded, only at close range, and not more often than allowed", () => {
+    const passive: KitPassive = { id: "P-P", name: "P", type: "counter", defPct: 50, cooldownTicks: 25 };
+    const a: KitAction = { ...poke, id: "A", cooldownTicks: 1000, target: { pick: "self" }, effects: [{ type: "shield", maxHpPct: 100, ticks: 60 }] };
+    const run = (range: number) => of(fight([hero("h", { a, passive }, { def: 100 })], [dummy("x", { atk: 10, range })], 120).log, "skill").filter((e) => e.skill === "P-P");
+    // The shield stands from tick 10 to 69, and blows land every 10 ticks.
+    expect(run(1).map((e) => e.t)).toEqual([10, 40]);
+    near(run(1)[0]!.value, 50);
+    expect(run(3)).toHaveLength(0);
+  });
+
+  it("a sturdy hero gets more from every shield", () => {
+    const a: KitAction = { ...poke, id: "A", cooldownTicks: 1000, target: { pick: "self" }, effects: [{ type: "shield", maxHpPct: 10, ticks: 60 }] };
+    expect(of(fight([hero("h", { a, talent: { id: "T", name: "T", type: "sturdyShield", pct: 15 } })], [dummy("x")], 10).log, "shield")[0]!.value).toBe(115);
+  });
+});

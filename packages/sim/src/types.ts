@@ -180,7 +180,7 @@ export type BattleEvent =
   | { t: number; type: "death"; unit: string }
   | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
 
-export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard";
+export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard" | "fortify" | "haste" | "slow";
 
 export type Outcome = "win" | "loss" | "timeout";
 

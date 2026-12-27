@@ -1,22 +1,22 @@
 /**
  * PLACEHOLDER CONTENT. Not game design.
  *
- * IDs H01 to H05 match the owner's hero registry (ai-workspace,
+ * Hero IDs match the owner's hero registry (ai-workspace,
  * valorspire/Art/Concepts/Hero/HERO-REGISTRY.md), and so do their roles. The
- * registry leaves stats and rarity unset, so those stay stand-ins. The four
- * starters use the kits in kits.ts.
+ * registry leaves stats and rarity unset, so those stay stand-ins. Every
+ * hero uses a kit from kits.ts. H06, H07, H09 and H10 follow when their art is done.
  *
  * Names are role labels on purpose: heroes, story, enemies and balance are
  * owned by the creative and systems leads. This file exists so the engine,
  * server and client can be built and tested before real content lands.
  * Replace the whole file when approved content arrives and bump DATA_VERSION.
  */
-import { CORIN, ELYRA, KAELEN, MIRA } from "./kits.ts";
+import { CORIN, ELYRA, GARRICK, KAELEN, MIRA, RHEA } from "./kits.ts";
 import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.9-placeholder";
+export const DATA_VERSION = "0.0.10-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -58,27 +58,12 @@ const heroList: HeroDef[] = [
   {
     id: "H05", name: "Warrior (placeholder)", role: "warrior", rarity: "epic", damageType: "physical",
     stats: s(300, 26, 16, 0, 10, 11, 1, 80),
-    // STAND-IN: stronger than her planned Cleave, to keep up with the four kits until she has her own.
-    skill: { id: "H05-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 145, cooldownTicks: 70, target: "nearest" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 2 }], do: { type: "useSkill" } }],
+    kit: RHEA, rules: [],
   },
   {
-    id: "H06", name: "Assassin (placeholder)", role: "assassin", rarity: "rare", damageType: "physical",
-    stats: s(220, 34, 8, 0, 8, 9, 1, 200),
-    skill: { id: "H06-S", name: "Backstab", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 60, target: "backRowFirst" },
-    rules: [...skillFirst, { when: [], do: { type: "basicAttack" }, target: "backRowFirst" }],
-  },
-  {
-    id: "H07", name: "Tank B (placeholder)", role: "tank", rarity: "epic", damageType: "physical",
-    stats: s(520, 16, 36, 0, 28, 14, 1, BASE_CRIT),
-    skill: { id: "H07-S", name: "Rally", effect: "heal", damageType: "magic", powerPct: 100, cooldownTicks: 90, target: "self" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "selfHpBelowPct", pct: 50 }], do: { type: "useSkill" } }],
-  },
-  {
-    id: "H08", name: "Archer B (placeholder)", role: "archer", rarity: "rare", damageType: "physical",
-    stats: s(210, 22, 6, 0, 8, 8, 3, 150),
-    skill: { id: "H08-S", name: "Volley", effect: "aoeDamage", damageType: "physical", powerPct: 60, cooldownTicks: 70, target: "nearest" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 3 }], do: { type: "useSkill" } }],
+    id: "H08", name: "Tank B (placeholder)", role: "tank", rarity: "common", damageType: "physical",
+    stats: s(410, 12, 27, 0, 12, 15, 1, BASE_CRIT),
+    kit: GARRICK, rules: [],
   },
 ];
 

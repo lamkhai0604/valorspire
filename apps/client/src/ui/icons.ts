@@ -60,6 +60,8 @@ const SKILL_ICONS = {
   echo: '<path d="M8 15v-4a4 4 0 0 1 8 0v4l1.500 1.500h-11zM11 19h2"/><path d="M4 7c-1.500 3-1.500 7 0 10M20 7c1.500 3 1.500 7 0 10"/>',
   quill: '<path d="M20 3C11 4 7 9 6 17l-2 4M6 17c7 0 11-4 14-14M10 13l5-5"/>',
   seal: '<circle cx="12" cy="10" r="6.500"/><path d="M9 16l-2 6 5-3 5 3-2-6M9.500 10l2 2 3-4"/>',
+  hammer: '<path d="M12 6l6 6 3-3-6-6zM14 9 4 19l2 2 10-10"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3M12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21"/>',
   talent: '<path d="M12 3l2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.400 6.700 19.400l1.200-6L3.400 9.300l6-.7z"/>',
 } as const;
 export type SkillIcon = keyof typeof SKILL_ICONS;

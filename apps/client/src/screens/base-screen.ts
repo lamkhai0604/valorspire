@@ -1,5 +1,6 @@
 import { BaseScene } from "../scene/base-scene.ts";
 import { attachInput } from "../scene/input.ts";
+import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import type { Save } from "../battle/save.ts";
 import { Hud } from "../ui/hud.ts";
 import { MAP_SIZE, NODES, type Building } from "../world/base-map.ts";
@@ -27,6 +28,7 @@ export class BaseScreen implements Screen {
     const { app } = stage;
     this.world = world;
     this.save = save;
+    world.setSquad(save.lineup.map((id) => HERO_FOR_TEMPLATE[id]!));
     this.camera = new Camera(MAP_SIZE, { width: app.screen.width, height: app.screen.height }, NODES.plaza);
     this.scene = new BaseScene(app, stage.art, world, stage.calm);
     this.hud = new Hud(

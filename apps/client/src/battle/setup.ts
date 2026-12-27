@@ -24,8 +24,8 @@ export interface Battle {
   units: UnitInfo[];
 }
 
-/** Hero IDs from the owner's registry: Kaelen tank, Elyra archer, Mira healer, Corin mage. */
-export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin" };
+/** Hero IDs from the owner's registry. Others follow when their art is done. */
+export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin", H05: "rhea", H08: "garrick" };
 
 export const PLAYABLE_FLOORS: readonly number[] = [1, 2, 3];
 

@@ -1,7 +1,7 @@
 import { lerp, type Point } from "../world/geometry.ts";
 import { MONSTERS } from "./monsters.ts";
 import type { UnitInfo } from "./setup.ts";
-import type { Cue, Timeline } from "./timeline.ts";
+import { isCloseMove, type Cue, type Timeline } from "./timeline.ts";
 
 /** F01 Starfall Meadow, 1672 x 941. Party on the left, enemies on the right, the middle kept clear for attacks. */
 export const ARENA_SIZE = { width: 1672, height: 941 } as const;
@@ -111,10 +111,14 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
   const base = still(from);
   const dir = unit.side === "ally" ? 1 : -1;
 
-  const closeRange = cue.move === "strike" || (cue.hero === "kaelen" && (cue.move === "attack" || cue.move === "a"));
+  const closeRange = cue.move === "strike" || isCloseMove(cue);
   if (!closeRange) {
     // The moving picture does the work; casters only rise a little.
-    const raise = cue.hero === "kaelen" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
+    if (cue.move === "ultimate" && (cue.hero === "garrick" || cue.hero === "rhea")) {
+      // A leap that lands with the blow.
+      return { ...base, clip: "act", lift: Math.sin(clamp01((windUp - 0.35) / 0.65) * Math.PI) * 74 * (t < cue.impact ? 1 : 0) };
+    }
+    const raise = cue.hero === "kaelen" || cue.hero === "garrick" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
     return { ...base, clip: "act", lift: raise * 8 };
   }
 
@@ -141,7 +145,7 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
     const clip = after < (monster.mark === "claws" ? 0.2 : 0.75) ? "leap" : "crouch";
     return { ...base, ...lerp(reach, from, ease(after)), clip, lift: monster.leapCentre * (1 - after) + Math.sin(after * Math.PI) * (monster.mark === "claws" ? 10 : 30) };
   }
-  // Kaelen: his own arms show the wind-up, so the body only travels.
+  // The hero's own arms show the wind-up, so the body only travels.
   if (windUp < 0.4) return { ...base, clip: "act" };
   if (t < cue.impact) {
     const k = (windUp - 0.4) / 0.6;

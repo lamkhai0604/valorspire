@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fightFloor, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
 import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../src/battle/stage.ts";
-import { bannerAt, Timeline } from "../src/battle/timeline.ts";
+import { bannerAt, isCloseMove, Timeline } from "../src/battle/timeline.ts";
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919);
 const BOTH = SEEDS.flatMap((seed) => PLAYABLE_FLOORS.map((floor) => [seed, floor] as const));
+/** Every other seed brings the two heroes who join later. */
+const NEWCOMERS = ["H08", "H05", "H04", "H03"].map((templateId, slot) => ({ templateId, slot, level: 2, stars: 1 }));
 const replay = (seed: number, floor = 1) => {
-  const battle = fightFloor(floor, seed);
+  const battle = fightFloor(floor, seed, seed % 2 ? NEWCOMERS : undefined);
   return { ...battle, timeline: new Timeline(battle.result, battle.units) };
 };
 
@@ -113,7 +115,7 @@ describe("battle staging", () => {
   it("puts a striking unit next to its target when the blow lands", () => {
     const { timeline, units } = replay(5, 2);
     const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
-    for (const cue of timeline.cues.filter((c) => (c.move === "strike" && units.find((u) => u.uid === c.unit)!.melee) || (c.hero === "kaelen" && (c.move === "attack" || c.move === "a")))) {
+    for (const cue of timeline.cues.filter((c) => (c.move === "strike" && units.find((u) => u.uid === c.unit)!.melee) || (isCloseMove(c)))) {
       if (cue.impact >= (timeline.deaths.get(cue.unit) ?? Infinity)) continue;
       const pose = fightPose(units.find((u) => u.uid === cue.unit)!, timeline, posts, cue.impact, 0)!;
       expect(Math.abs(pose.x - posts(cue.target).x)).toBeLessThan(125);

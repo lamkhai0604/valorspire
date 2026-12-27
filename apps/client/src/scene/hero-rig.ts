@@ -4,7 +4,7 @@ import { Brush, TAU, clamp01, ease } from "./brush.ts";
 
 /** What a hero is doing: seconds since the move began, and when it lands or lets go. */
 export interface RigAction {
-  move: Exclude<Move, "strike">;
+  move: Exclude<Move, "strike"> | "counter" | "hurt" | "guard";
   age: number;
   /** Seconds from the start to the release (or the blow, at close range). */
   cue: number;
@@ -12,11 +12,11 @@ export interface RigAction {
 }
 
 /** Room around the 512 px art for raised staffs and swung swords. */
-export const RIG = { left: 60, top: 120, width: 640, height: 640 } as const;
+export const RIG = { left: 110, top: 150, width: 760, height: 690 } as const;
 /** Canvas pixels per art pixel. */
 export const RIG_DENSITY = 0.75;
 /** Ground contact between the boots. */
-export const RIG_FEET: Record<HeroId, { x: number; y: number }> = { kaelen: { x: 258, y: 440 }, elyra: { x: 263, y: 457 }, corin: { x: 263, y: 457 }, mira: { x: 260, y: 466 } };
+export const RIG_FEET: Record<HeroId, { x: number; y: number }> = { kaelen: { x: 258, y: 440 }, elyra: { x: 263, y: 457 }, corin: { x: 263, y: 457 }, mira: { x: 260, y: 466 }, rhea: { x: 264, y: 474 }, garrick: { x: 256, y: 440 } };
 
 const PARTS = ["body", "head", "arm", "sword", "shield", "foot", "scarf"] as const;
 type Part = (typeof PARTS)[number];
@@ -37,7 +37,9 @@ export function drawRig(brush: Brush, hero: HeroId, art: CanvasImageSource, acti
   if (hero === "kaelen") {
     g.translate(RIG_FEET.kaelen.x, RIG_FEET.kaelen.y);
     drawKaelen(brush, art, action, clock);
-  } else drawCut(brush, hero, art, action, clock, phase);
+  } else if (hero === "rhea") drawRhea(brush, art, action, clock);
+  else if (hero === "garrick") drawGarrick(brush, art, action, clock);
+  else drawCut(brush, hero, art, action, clock, phase);
   g.restore();
 }
 
@@ -110,9 +112,83 @@ function drawKaelen(brush: Brush, art: CanvasImageSource, action: RigAction | nu
   });
 }
 
+/** Turns a value between marks: [time, value] pairs in order, eased. */
+function track(t: number, marks: ReadonlyArray<readonly [number, number]>): number {
+  let before = marks[0]!;
+  for (const mark of marks) {
+    if (t < mark[0]) return before[1] + (mark[1] - before[1]) * ease((t - before[0]) / Math.max(0.001, mark[0] - before[0]));
+    before = mark;
+  }
+  return before[1];
+}
+
+/** Rhea: her standing picture with the sword arm cut free, so it swings around the shoulder like a clock hand. */
+function drawRhea(brush: Brush, art: CanvasImageSource, action: RigAction | null, clock: number): void {
+  const { g } = brush;
+  const { move, age = 0, cue = 1, length = 2 } = action ?? {};
+  let arm = Math.sin(clock * 2) * 1.5;
+  let lean = 0;
+  let sink = 0;
+  if (move === "attack" || move === "a") {
+    // From behind her back to the front, wider for Cleave.
+    const back = move === "a" ? 118 : 92;
+    const front = move === "a" ? -88 : -58;
+    arm = track(age, [[0, 0], [cue * 0.62, back], [cue, -8], [cue + 0.07, front], [cue + 0.18, front], [length, 0]]);
+    lean = track(age, [[0, 0], [cue * 0.62, -9], [cue, 11], [cue + 0.18, 9], [length, 0]]);
+  } else if (move === "b") {
+    // Overhead, then straight down with her weight behind it.
+    arm = track(age, [[0, 0], [cue * 0.66, -168], [cue * 0.8, -174], [cue, -30], [cue + 0.06, 6], [length, 0]]);
+    lean = track(age, [[0, 0], [cue * 0.7, -8], [cue, 14], [cue + 0.2, 10], [length, 0]]);
+    sink = track(age, [[0, 0], [cue, 0], [cue + 0.05, 12], [cue + 0.2, 8], [length, 0]]);
+  } else if (move === "ultimate") {
+    // One full turn of the hour hand.
+    arm = track(age, [[0, 0], [cue * 0.45, 70], [cue, -290], [cue + 0.1, -360], [length, -360]]);
+    lean = track(age, [[0, 0], [cue * 0.45, -8], [cue, 12], [cue + 0.15, 8], [length, 0]]);
+    sink = track(age, [[0, 0], [cue, 0], [cue + 0.05, 16], [cue + 0.2, 10], [length, 0]]);
+  } else if (move === "hurt") lean = -7 * (1 - age / length);
+  const feet = RIG_FEET.rhea;
+  g.translate(feet.x, feet.y + sink);
+  g.rotate((lean * Math.PI) / 180);
+  g.scale(1, 1 - sink * 0.004);
+  g.translate(-feet.x, -feet.y);
+  g.drawImage(art, 0, 0, 512, 512, 0, 0, 512, 512);
+  g.translate(206, 230);
+  g.rotate((arm * Math.PI) / 180);
+  g.drawImage(art, 512, 0, 512, 512, -206, -230, 512, 512);
+}
+
+/** Garrick's painted poses, one 512 px cell each. */
+const POSES = { rest: 0, swing: 1, brace: 2, recoil: 3, counterblow: 4, slam: 5, recovery: 6 } as const;
+
+/** Garrick changes between seven painted poses. A little stretch in each change makes them one movement. */
+function drawGarrick(brush: Brush, art: CanvasImageSource, action: RigAction | null, clock: number): void {
+  const { g } = brush;
+  const { move, age = 0, cue = 1, length = 2 } = action ?? {};
+  type Step = readonly [from: number, pose: keyof typeof POSES];
+  let steps: readonly Step[] = [[-1, "rest"]];
+  if (move === "attack") steps = [[0, "rest"], [0.06, "swing"], [cue - 0.07, "counterblow"], [length - 0.12, "rest"]];
+  else if (move === "a" || move === "guard") steps = [[0, "brace"]];
+  else if (move === "b") steps = [[0, "rest"], [0.05, "swing"], [cue - 0.06, "slam"], [length - 0.13, "rest"]];
+  else if (move === "ultimate") steps = [[0, "brace"], [cue * 0.32, "swing"], [cue - 0.06, "slam"], [cue + 0.42, "recovery"]];
+  else if (move === "counter") steps = [[0, "counterblow"]];
+  else if (move === "hurt") steps = [[0, "recoil"]];
+  const [from, pose] = steps.filter(([start]) => age >= start).at(-1) ?? steps[0]!;
+  const since = age - from;
+  const pop = since < 0.13 ? 1 - since / 0.13 : 0;
+  const tall = pose === "swing" ? 0.09 : pose === "slam" || pose === "brace" ? -0.1 : 0.03;
+  const breath = move ? 0 : Math.sin(clock * 2.4) * 0.008;
+  // Winding up, he leans a little further back until the blow.
+  const strain = pose === "swing" ? Math.min(1, since / Math.max(0.1, cue - 0.12)) * -5 : 0;
+  const feet = RIG_FEET.garrick;
+  g.translate(feet.x, feet.y);
+  g.rotate((strain * Math.PI) / 180);
+  g.scale(1 - tall * pop * 0.8, 1 + tall * pop + breath);
+  g.drawImage(art, POSES[pose] * 512, 0, 512, 512, -256, -446, 512, 512);
+}
+
 type Loop = readonly number[];
 
-function drawCut(brush: Brush, hero: Exclude<HeroId, "kaelen">, art: CanvasImageSource, action: RigAction | null, clock: number, phase: number): void {
+function drawCut(brush: Brush, hero: "elyra" | "mira" | "corin", art: CanvasImageSource, action: RigAction | null, clock: number, phase: number): void {
   const { g } = brush;
   const move = action?.move ?? "attack";
   const age = action?.age ?? 0;

@@ -41,13 +41,13 @@ Tower Gate, then **Enter floor**. The simulator runs first and returns its log; 
 
 - **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. `src/battle/save.ts` stands in for the server: it keeps levels, gold and the running batch in this browser's storage and applies the rules from `packages/game-data`. In the real game all of this is on the server. A new data or engine version starts the save over.
 - 1x shows the battle at 75% of its true pace, so every skill can be read. 2x is 1.5 times the true pace.
-- **Moving heroes** (`src/scene/hero-rig.ts`): each hero is drawn from parts on a small canvas on every frame. Kaelen's parts are painted. The other three are cut from their standing picture, with arms, bow and book drawn in code until painted parts exist.
+- **Moving heroes** (`src/scene/hero-rig.ts`): each hero is drawn from parts on a small canvas on every frame. Kaelen's parts are painted. Garrick changes between seven painted poses. Rhea is her standing picture with the sword arm cut free. The other three are cut from their standing picture, with arms, bow and book drawn in code until painted parts exist.
 - **Skill effects** (`src/scene/skill-effects.ts`): built once from the timeline and drawn on two canvases, one under the units and one over them. Marks that stay (shields, stun, taunt, weakening, the compass) follow the state of the log at that moment.
 - The blue bar on a party card is energy. At 100 the card glows, and the ultimate is announced with a banner. With reduced motion set, the banner does not slide and the field does not shake.
 - Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`.
 - Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
 - Only floors 1 to 3 have art. Other floors are refused.
-- Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04). Stats are still placeholders.
+- Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04), Rhea warrior (H05) and Garrick tank (H08). Only the main squad walks around the base. Stats are still placeholders.
 
 ## Structure
 

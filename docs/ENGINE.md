@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.10.0)
+# Battle simulator contract (engine 0.11.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -15,7 +15,7 @@ Given the same `BattleInput`, `runBattle` returns an identical result, log and h
 ## Time
 
 - 10 ticks per second (`TICKS_PER_SECOND`).
-- Every unit has `attackIntervalTicks`. Its action timer starts at that value, counts down once per tick, and the unit acts when it reaches zero.
+- Every unit has `attackIntervalTicks`. Its action timer starts at that value, counts down once per tick at normal speed (see Speed below), and the unit acts when it reaches zero.
 - Skill cooldown counts down once per tick and starts full.
 
 ## Order within a tick
@@ -57,7 +57,7 @@ The helper never appears in `fallenHeroIds`, so it is never sent to the infirmar
 
 ## Hero kits
 
-A template with a `kit` (`packages/sim/src/kit.ts`) uses it instead of `skill` and `rules`. The four starters have kits, in `packages/game-data/src/kits.ts`. The guest Rhea (H05) and all enemies still use the behaviour rules below.
+A template with a `kit` (`packages/sim/src/kit.ts`) uses it instead of `skill` and `rules`. Every hero has one, in `packages/game-data/src/kits.ts`. Enemies use the behaviour rules below.
 
 A kit has a basic attack, skills A and B, an ultimate, a passive and a talent. On its turn a hero uses the first of these that has a valid target and whose condition holds: ultimate at 100 energy, A, B, basic attack. Two rules are special:
 
@@ -68,7 +68,13 @@ A kit has a basic attack, skills A and B, an ultimate, a passive and a talent. O
 
 **Shields.** Damage goes to shields first, the one that ends soonest before the others. The same skill keeps the larger value and starts its time again; different skills add up.
 
-**Effects.** `stun`, `taunt`, `mark`, `weakenAtk` and `weakenMdef` are harmful and can be cleansed. `guard` is helpful. An effect of the same kind replaces the old one. `until` is the first tick on which it no longer counts. A taunt redirects attacks on one target, from any rank, while the taunter lives; it does not change attacks that hit everyone.
+**Effects.** `stun`, `taunt`, `mark`, `weakenAtk` and `weakenMdef` are harmful and can be cleansed. `slow` is harmful too. `guard`, `haste` and `fortify` are helpful. An effect of the same kind replaces the old one. `until` is the first tick on which it no longer counts. A taunt redirects attacks on one target, from any rank, while the taunter lives; it does not change attacks that hit everyone.
+
+**Speed.** A unit has 100 speed, plus `haste` and minus `slow`, between 50 and 150. Each tick takes its speed in hundredths off the wait for the next action. What is left over counts towards the action after it, so 15% faster gives 15% more actions over time. Skill cooldowns, waves and effect times do not change. At speed 100 nothing differs from earlier engines.
+
+**Fortify** lowers the damage its owner takes from hits. It counts before shields.
+
+**Striking back.** Garrick's Counterblow answers a hit from a melee unit while he holds a shield. It costs no action, a stun stops it, and it cannot answer another counter.
 
 **Guard.** The guardian takes a share of what the target still suffers after shields. That damage can meet the guardian's own shields, but it is never passed on again.
 

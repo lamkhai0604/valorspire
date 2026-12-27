@@ -29,6 +29,9 @@ export interface Places {
 const SLASH = new Path2D("M-130 -155 Q236 -96 110 118 Q190 -68 -130 -155");
 const SLASH_EDGE = new Path2D("M-130 -155 Q236 -96 110 118");
 
+const BRONZE = "#f0b768";
+const ease01 = (k: number): number => k * k * (3 - 2 * k);
+
 /** Repeatable scatter, so a paused or reloaded battle looks the same. */
 const scatter = (i: number, salt = 0): number => {
   const x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
@@ -86,7 +89,203 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     });
   };
 
+  /** A crescent on the target, turned and sized for the blow. */
+  const crescent = (cue: Cue, target: string, colour: string, size: number, turn: number, length = 0.34) =>
+    add(cue.impact, length, ({ g }, k) => {
+      const p = body(target);
+      g.save();
+      g.translate(p.x - 26, p.y);
+      g.rotate(turn + k * 0.9);
+      g.scale(size, size);
+      g.globalAlpha = 1 - k;
+      g.fillStyle = colour;
+      g.fill(SLASH);
+      g.strokeStyle = "#ffffff";
+      g.lineWidth = 5;
+      g.stroke(SLASH_EDGE);
+      g.restore();
+    });
+  /** Broken ground around a point: jagged lines that open and fade. */
+  const cracks = (at: number, where: () => Point, size: number, length: number) =>
+    add(at, length, ({ g }, k) => {
+      const p = where();
+      g.save();
+      g.globalAlpha = 1 - k ** 3;
+      g.fillStyle = "#5b4634";
+      const reach = Math.min(1, k * 7) * size;
+      const at = (a: number, r: number) => ({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.4 });
+      // Wedges, wide in the middle and thin at the end, so they read as splits in the ground.
+      for (let i = 0; i < 13; i++) {
+        const a = (i / 13) * TAU + scatter(i) * 0.4;
+        const far = reach * (0.45 + 0.55 * scatter(i, 5));
+        const bend = a + (scatter(i, 6) - 0.5) * 0.5;
+        const points = [at(a - 0.16, size * 0.12), at(bend - 0.035, far * 0.55), at(a, far), at(bend + 0.05, far * 0.52), at(a + 0.16, size * 0.12)];
+        g.beginPath();
+        for (const q of points) g.lineTo(q.x, q.y);
+        g.fill();
+      }
+      g.beginPath();
+      g.ellipse(p.x, p.y, size * 0.16, size * 0.07, 0, 0, TAU);
+      g.fill();
+      g.restore();
+    }, true);
+  /** Rock that bursts out of the ground and drops back. */
+  const rocks = (at: number, where: () => Point, height: number) =>
+    add(at, 0.75, ({ g }, k) => {
+      const p = where();
+      const up = Math.min(1, k * 6) * (1 - Math.max(0, (k - 0.6) / 0.4));
+      for (let i = 0; i < 5; i++) {
+        const x = p.x + (i - 2) * 22;
+        const h = height * up * (1 - Math.abs(i - 2) * 0.24);
+        const y = p.y + 6 + (i % 2) * 8;
+        g.fillStyle = i % 2 ? "#7a6a58" : "#978470";
+        g.beginPath();
+        g.moveTo(x - 15, y);
+        g.lineTo(x - 4 + (i - 2) * 5, y - h);
+        g.lineTo(x + 15, y);
+        g.fill();
+        g.strokeStyle = "#3a2e24";
+        g.lineWidth = 2.5;
+        g.stroke();
+      }
+    });
+  const dust = (at: number, where: () => Point, size: number) =>
+    add(at, 0.7, (b, k) => {
+      const p = where();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * TAU;
+        b.glow({ x: p.x + Math.cos(a) * size * Math.sqrt(k), y: p.y + Math.sin(a) * size * 0.35 * Math.sqrt(k) - 12 * k }, 26 * (1 - k * 0.5), "214,190,150", 0.6 * (1 - k));
+      }
+    });
+
   const show: Record<string, (cue: Cue) => void> = {
+    "rhea.attack": (cue) => {
+      crescent(cue, cue.target, BRONZE, 0.56, 0.2);
+      burst(cue.impact, () => body(cue.target), "#ffffff", 8);
+    },
+    "rhea.a": (cue) => {
+      shake(cue.impact, 6);
+      const spots = () => cue.targets.map(body);
+      add(cue.impact - 0.04, 0.42, ({ g }, k) => {
+        const all = spots();
+        const c = middle(all);
+        const tall = Math.max(120, ...all.map((p) => Math.abs(p.y - c.y) + 90));
+        const sweep = Math.min(1, k * 2.4);
+        g.save();
+        g.translate(c.x - 74, c.y);
+        g.lineCap = "round";
+        for (const [w, colour, alpha] of [[34, BRONZE, 0.45], [14, "#ffe9c4", 0.9], [4, "#ffffff", 1]] as const) {
+          g.globalAlpha = alpha * (1 - k);
+          g.strokeStyle = colour;
+          g.lineWidth = w * (1 - k * 0.5);
+          g.beginPath();
+          g.ellipse(0, 0, 104, tall, 0, -1.25, -1.25 + 2.5 * sweep);
+          g.stroke();
+        }
+        g.restore();
+      });
+      for (const uid of cue.targets) burst(cue.impact, () => body(uid), WARM, 9);
+    },
+    "rhea.b": (cue) => {
+      shake(cue.impact, 8);
+      crescent(cue, cue.target, "#ffe0ae", 0.72, 0.75, 0.38);
+      cracks(cue.impact, () => feet(cue.target), 90, 1);
+      dust(cue.impact, () => feet(cue.target), 80);
+      burst(cue.impact, () => body(cue.target), WARM, 13);
+    },
+    "rhea.ultimate": (cue) => {
+      const post = places.post(cue.unit);
+      const centre = () => middle([post, ...cue.targets.map(places.post)]);
+      const face = (from: number, length: number, alphaAt: (k: number) => number, hand: (k: number) => number) =>
+        add(from, length, ({ g }, k) => {
+          const p = centre();
+          g.save();
+          g.translate(p.x, p.y);
+          g.scale(1, 0.4);
+          g.globalAlpha = alphaAt(k);
+          g.strokeStyle = BRONZE;
+          for (const [r, w] of [[330, 8], [306, 3], [120, 3]] as const) {
+            g.lineWidth = w;
+            g.beginPath();
+            g.arc(0, 0, r, 0, TAU);
+            g.stroke();
+          }
+          for (let i = 0; i < 12; i++) {
+            g.save();
+            g.rotate((i / 12) * TAU);
+            g.fillStyle = i % 3 ? BRONZE : "#fff1cf";
+            g.fillRect(-(i % 3 ? 4 : 8), -298, i % 3 ? 8 : 16, i % 3 ? 26 : 44);
+            g.restore();
+          }
+          const turn = hand(k);
+          g.fillStyle = "rgba(255,214,140,.22)";
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.arc(0, 0, 300, turn - Math.PI / 2 - Math.min(1.1, Math.max(0, turn)), turn - Math.PI / 2);
+          g.fill();
+          g.rotate(turn);
+          g.fillStyle = "#fff1cf";
+          g.beginPath();
+          g.moveTo(-13, 26);
+          g.lineTo(-9, -236);
+          g.lineTo(0, -286);
+          g.lineTo(9, -236);
+          g.lineTo(13, 26);
+          g.fill();
+          g.restore();
+        }, true);
+      const wind = cue.impact - cue.start;
+      face(cue.start, wind, (k) => Math.min(1, k * 2.5) * 0.9, (k) => ease01(k) * TAU);
+      // It stays while time runs unevenly, one tick after another.
+      face(cue.impact, 5, (k) => 0.55 * Math.min(1, (1 - k) * 6), (k) => (Math.floor(k * 10) / 12) * TAU);
+      shake(cue.impact, 13);
+      add(cue.impact, 0.6, (b, k) => {
+        const p = feet(cue.unit);
+        b.ring(p, 40 + 420 * k, BRONZE, 18 * (1 - k), 1 - k, 0.4);
+        b.glow({ x: p.x, y: p.y - 40 }, 260 * (1 - k), "255,214,140", 0.7 * (1 - k));
+      }, true);
+      cue.targets.forEach((uid, i) => {
+        crescent(cue, uid, "#ffe0ae", 0.7, -0.5 + i * 0.6, 0.42);
+        burst(cue.impact + i * 0.04, () => body(uid), WARM, 12);
+      });
+    },
+    "garrick.attack": (cue) => {
+      shake(cue.impact, 4);
+      add(cue.impact, 0.34, (b, k) => b.ring(body(cue.target), 18 + 66 * k, "#ffe9c4", 12 * (1 - k), 1 - k, 0.85));
+      burst(cue.impact, () => body(cue.target), "#ffffff", 9);
+    },
+    "garrick.a": (cue) => {
+      add(cue.impact, 0.6, (b, k) => {
+        const p = feet(cue.unit);
+        b.crest({ x: p.x + 20, y: p.y - 66 }, 0.9 + 0.5 * k, 1 - k, "rgba(96,122,74,.75)");
+        b.ring(p, 30 + 70 * k, "#a9c77c", 8 * (1 - k), 1 - k, 0.4);
+      });
+    },
+    "garrick.b": (cue) => {
+      shake(cue.impact, 8);
+      cracks(cue.impact, () => feet(cue.target), 110, 1.3);
+      rocks(cue.impact, () => feet(cue.target), 58);
+      dust(cue.impact, () => feet(cue.target), 90);
+      burst(cue.impact, () => body(cue.target), WARM, 12);
+    },
+    "garrick.ultimate": (cue) => {
+      shake(cue.impact, 16);
+      const ground = () => {
+        const p = feet(cue.unit);
+        return { x: p.x + 14, y: p.y + 4 };
+      };
+      cracks(cue.impact, ground, 230, 2.2);
+      dust(cue.impact, ground, 170);
+      for (let i = 0; i < 3; i++) add(cue.impact + i * 0.09, 0.8, (b, k) => b.ring(ground(), 40 + 620 * k, i % 2 ? "#ffe9c4" : "#c8a878", 18 * (1 - k), 1 - k, 0.38), true);
+      add(cue.impact, 0.3, (b, k) => b.glow(ground(), 220 * (1 - k), "255,232,190", 0.9 * (1 - k)));
+      cue.targets.forEach((uid, i) => {
+        const at = cue.impact + 0.05 + i * 0.05;
+        rocks(at, () => feet(uid), 118);
+        cracks(at, () => feet(uid), 100, 1.6);
+        dust(at, () => feet(uid), 100);
+        burst(at, () => body(uid), WARM, 13);
+      });
+    },
     "kaelen.attack": (cue) => {
       add(cue.impact, 0.37, ({ g }, k) => {
         const p = feet(cue.unit);
@@ -453,7 +652,21 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     });
   }
   for (const { at, from, to } of timeline.transfers) add(at, 0.35, (b, k) => b.line(body(from), body(to), GOLD, 5 * (1 - k), 1 - k));
+  for (const { at, from, to } of timeline.counters) {
+    add(at, 0.3, (b, k) => {
+      const p = body(from);
+      b.crest({ x: p.x + 40, y: p.y }, 0.4 + 0.3 * k, 1 - k, "rgba(96,122,74,.8)");
+      b.ring(body(to), 16 + 50 * k, WARM, 9 * (1 - k), 1 - k, 0.85);
+    });
+    burst(at, () => body(to), WARM, 9);
+  }
   for (const { at, from, to } of timeline.rescues) {
+    if (from === to) {
+      // A last stand: the light closes around the hero.
+      add(at, 0.6, (b, k) => b.ring(body(to), 130 - 80 * k, BRONZE, 4 + 10 * k, 1 - k));
+      burst(at, () => body(to), BRONZE, 12);
+      continue;
+    }
     add(at, 0.65, ({ g }, k) => {
       const p = body(from);
       const q = body(to);
@@ -518,6 +731,9 @@ export function drawStatuses(b: Brush, timeline: Timeline, places: Places, unit:
   const weakAtk = timeline.statusAt(uid, "weakenAtk", t);
   if (weakAtk) badge("#3f8a3a", "↓");
   if (timeline.statusAt(uid, "weakenMdef", t)) badge("#6a3fc0", "↓");
+  if (timeline.statusAt(uid, "haste", t)) badge("#1f8f7a", "»");
+  if (timeline.statusAt(uid, "slow", t)) badge("#56627f", "«");
+  if (timeline.statusAt(uid, "fortify", t)) badge("#9a6a2c", "◆");
   if (stunned) {
     for (let i = 0; i < 4; i++) {
       const a = clock * 5 + (i * TAU) / 4;
