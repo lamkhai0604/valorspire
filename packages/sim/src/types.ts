@@ -1,4 +1,5 @@
 import type { FormationId } from "./formation.ts";
+import type { HeroKit, KitSlot } from "./kit.ts";
 
 /**
  * Data contracts for the battle simulator.
@@ -91,6 +92,8 @@ export interface UnitTemplate {
   stats: Stats;
   skill?: SkillDef;
   rules: BehaviorRule[];
+  /** Heroes with a full kit. It replaces `skill` and `rules`. */
+  kit?: HeroKit;
 }
 
 /** Hero slots 0-3. The formation says which rank each one stands in. */
@@ -159,11 +162,23 @@ export interface BattleInput {
 export type BattleEvent =
   | { t: number; type: "spawn"; wave: number; units: string[] }
   | { t: number; type: "join"; unit: string; templateId: string }
-  | { t: number; type: "attack"; src: string; dst: string; value: number; crit: boolean; hp: number }
-  | { t: number; type: "skill"; src: string; skill: string; dst: string; value: number; crit: boolean; hp: number }
+  /** One action of a hero with a kit, before its hits. `energy` is what the hero has afterwards. */
+  | { t: number; type: "cast"; src: string; skill: string; slot: KitSlot; energy: number }
+  /** `value` is what reached the target's health. `absorbed` is what its shields took, left out when nothing. */
+  | { t: number; type: "attack"; src: string; dst: string; value: number; crit: boolean; hp: number; absorbed?: number }
+  | { t: number; type: "skill"; src: string; skill: string; dst: string; value: number; crit: boolean; hp: number; absorbed?: number }
+  /** Part of a hit on `from`, taken by the guardian `dst`. */
+  | { t: number; type: "transfer"; from: string; dst: string; value: number; hp: number; absorbed?: number }
+  /** `total` is everything `dst` has afterwards from this skill. It ends at tick `until`. */
+  | { t: number; type: "shield"; src: string; skill: string; dst: string; value: number; total: number; until: number }
+  | { t: number; type: "status"; src: string; skill: string; dst: string; status: StatusId; until: number }
+  /** A harmful or helpful effect removed before its time. */
+  | { t: number; type: "remove"; src: string; dst: string; status: StatusId | "shield" }
   | { t: number; type: "heal"; src: string; skill: string; dst: string; value: number; overheal: number; hp: number }
   | { t: number; type: "death"; unit: string }
   | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
+
+export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard";
 
 export type Outcome = "win" | "loss" | "timeout";
 

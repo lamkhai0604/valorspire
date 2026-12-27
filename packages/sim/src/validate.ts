@@ -41,6 +41,13 @@ export function validateTemplate(t: UnitTemplate, where: string): void {
     if (!inRange(t.skill.cooldownTicks, 1, 6000)) fail(`${where} ${t.id}: skill cooldown must be 1-6000`);
     if (!inRange(t.skill.powerPct, 0, 10_000)) fail(`${where} ${t.id}: skill powerPct must be 0-10000`);
   }
+  if (t.kit) {
+    for (const [slot, action] of Object.entries({ attack: t.kit.attack, a: t.kit.a, b: t.kit.b, ultimate: t.kit.ultimate })) {
+      if (!inRange(action.cooldownTicks, 0, 6000)) fail(`${where} ${t.id}: ${slot} cooldown must be 0-6000`);
+      if (!inRange(action.energy, 0, 100)) fail(`${where} ${t.id}: ${slot} energy must be 0-100`);
+      if (!Array.isArray(action.effects) || action.effects.length === 0) fail(`${where} ${t.id}: ${slot} has no effects`);
+    }
+  }
   for (const rule of t.rules) {
     if (rule.do.type === "useSkill" && !t.skill) fail(`${where} ${t.id}: rule uses a skill the unit does not have`);
   }

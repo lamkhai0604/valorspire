@@ -4,3 +4,4 @@ export { GameDataError, validateGameData } from "./validate.ts";
 export * from "./progression.ts";
 export * from "./xp.ts";
 export * from "./auto.ts";
+export * from "./kits.ts";
