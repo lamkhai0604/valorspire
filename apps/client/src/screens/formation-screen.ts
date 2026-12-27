@@ -1,19 +1,17 @@
 import { placeholderData } from "@valorspire/game-data";
 import { FORMATION_IDS, formationRanks, type FormationId } from "@valorspire/sim";
 import type { Save } from "../battle/save.ts";
-import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
-import { SLIME } from "../scene/battle-scene.ts";
+import { MONSTERS, MONSTER_FOR_TEMPLATE } from "../battle/monsters.ts";
+import { HERO_FOR_TEMPLATE, arenaFile } from "../battle/setup.ts";
 import { el, picture, press, setText } from "../ui/dom.ts";
 import { formationCells } from "../ui/formation-grid.ts";
 import { firstName, heroArt } from "../ui/gains.ts";
-import { HERO_CLASS_TEXT, MONSTER_NAMES, STRINGS } from "../ui/strings.ts";
+import { HERO_CLASS_TEXT, STRINGS } from "../ui/strings.ts";
 import { CELL } from "../world/heroes.ts";
 import type { Screen, Stage } from "./screen.ts";
 
-/** Standing pictures of the monsters that have art, cut from their sheets. */
-const MONSTER_PICTURES: Record<string, { file: string; sheet: { width: number; height: number }; frame: { x: number; y: number; width: number; height: number } }> = {
-  E01: { file: "slime.webp", sheet: { width: 2048, height: 877 }, frame: SLIME.stand },
-};
+const flanks = (templateId: string) => placeholderData.enemies[templateId]!.skill?.target === "flank";
+
 /** Heroes made to take hits. Anyone else in the front rank gets a warning, never a ban. */
 const STURDY = new Set(["tank", "warrior"]);
 
@@ -32,6 +30,8 @@ export class FormationScreen implements Screen {
   private readonly listeners = new AbortController();
   /** Squad by slot, then the reserve. Changing places swaps two entries. */
   private readonly order: string[];
+  /** Some enemy on this floor goes for the end of the front rank. */
+  private readonly flanked: boolean;
   private shape: FormationId;
   private chosen: number | null = null;
 
@@ -40,8 +40,9 @@ export class FormationScreen implements Screen {
     this.artUrl = stage.artUrl;
     this.order = [...save.lineup, ...save.reserve.filter((id) => id in HERO_FOR_TEMPLATE)];
     this.shape = save.formation;
+    this.flanked = floor !== null && placeholderData.floors[floor - 1]!.encounter.waves.some((w) => w.enemies.some((e) => flanks(e.templateId)));
 
-    this.root.style.backgroundImage = `url("${stage.artUrl("floor-1.png")}")`;
+    this.root.style.backgroundImage = `url("${stage.artUrl(arenaFile(floor ?? 1))}")`;
     const header = el("header", "formation-title");
     header.append(el("h1", "masthead-title", STRINGS.formation), el("p", "masthead-place", floor === null ? STRINGS.mainSquad : STRINGS.floor(floor)));
     this.shapes.setAttribute("role", "group");
@@ -84,11 +85,13 @@ export class FormationScreen implements Screen {
     const field = el("div", "foes");
     field.setAttribute("aria-hidden", "true");
     for (const e of [...placeholderData.floors[floor - 1]!.encounter.waves[0]!.enemies].sort((a, b) => a.slot - b.slot)) {
-      const cut = MONSTER_PICTURES[e.templateId];
-      if (!cut) continue;
-      const { file, sheet, frame } = cut;
+      const monster = MONSTER_FOR_TEMPLATE[e.templateId];
+      if (!monster) continue;
+      const { file, sheet, frames, scale } = MONSTERS[monster];
+      const frame = frames.stand;
       const foe = el("div", "foe");
       const body = el("span", "foe-figure");
+      body.style.width = `calc(var(--cell) * ${((frame.width * scale) / 134).toFixed(3)})`;
       body.style.aspectRatio = `${frame.width} / ${frame.height}`;
       body.style.backgroundImage = `url("${this.artUrl(file)}")`;
       body.style.backgroundSize = `${(sheet.width / frame.width) * 100}% ${(sheet.height / frame.height) * 100}%`;
@@ -102,17 +105,18 @@ export class FormationScreen implements Screen {
   private enemyCard(floor: number): HTMLElement {
     const card = el("section", "enemy-card");
     const list = el("ul", "enemy-list");
-    const groups = new Map<string, { name: string; line: string; count: number }>();
+    const groups = new Map<string, { name: string; line: string; note: string; count: number }>();
     for (const e of placeholderData.floors[floor - 1]!.encounter.waves.flatMap((w) => w.enemies)) {
       const template = placeholderData.enemies[e.templateId]!;
       const key = `${e.templateId}/${e.level}`;
-      const group = groups.get(key) ?? { name: MONSTER_NAMES[e.templateId] ?? template.name, line: STRINGS.enemyLine(e.level, template.stats.range === 1), count: 0 };
+      const group = groups.get(key) ?? { name: template.name, line: STRINGS.enemyLine(e.level, template.stats.range === 1), note: flanks(e.templateId) ? STRINGS.pounceNote : "", count: 0 };
       group.count += 1;
       groups.set(key, group);
     }
-    for (const { name, line, count } of groups.values()) {
+    for (const { name, line, note, count } of groups.values()) {
       const row = el("li", "enemy-row");
       row.append(el("span", "enemy-name", `${count} × ${name}`), el("span", "enemy-line", line));
+      if (note) row.append(el("span", "enemy-note", note));
       list.append(row);
     }
     card.append(el("h2", "panel-title", STRINGS.enemies), list);
@@ -178,6 +182,7 @@ export class FormationScreen implements Screen {
 
     const names = [...STRINGS.ranks].reverse();
     this.board.replaceChildren(...names.map((name, column) => el("span", column === 2 ? "board-rank is-front" : "board-rank", name)));
+    const target = this.flanked ? formationRanks(this.shape)[0]!.at(-1) : undefined;
     for (let i = 0; i < 9; i++) {
       const slot = cells.findIndex((c) => c.row * 3 + c.column === i);
       if (slot < 0) {
@@ -186,7 +191,9 @@ export class FormationScreen implements Screen {
       }
       const id = this.order[slot]!;
       const label = el("span", "board-label", `${firstName(id)} · ${STRINGS.level(this.save.hero(id).level)}`);
-      this.board.append(heroButton(slot, "board-cell is-open", [this.figure(id), label], names[cells[slot]!.column]!));
+      const place = names[cells[slot]!.column]!;
+      if (slot === target) this.board.append(heroButton(slot, "board-cell is-open", [this.figure(id), el("span", "board-threat", STRINGS.pounceHere), label], `${place}, ${STRINGS.pounceHere}`));
+      else this.board.append(heroButton(slot, "board-cell is-open", [this.figure(id), label], place));
     }
 
     const size = this.save.lineup.length;

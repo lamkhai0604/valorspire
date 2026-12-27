@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.7.0)
+# Battle simulator contract (engine 0.8.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -43,7 +43,8 @@ A unit killed earlier in the same tick does not act. Because the end check (4) r
 - Enemies: slots 0-2 front rank, 3-5 rear rank.
 - Melee units (range 1) can only hit the nearest rank that has a living unit. `backRowFirst` picks the farthest one, also for melee units. This is the assassin's role.
 - Ranged units (range 2-3) can hit any rank.
-- Known limit: "nearest" always takes the lowest slot it can reach. So `3-1` and `1-2-1` play out the same with the same hero order, and the choice changes nothing on floors 1 to 3. A new targeting rule is a separate decision.
+- `flank` takes the last slot of the nearest rank. Trail Wolves pounce this way, so floor 2 is the first floor where the formation matters.
+- Known limit: "nearest" always takes the lowest slot it can reach. Without rear hunters or flankers, every formation plays out the same.
 
 ## Helper ally (owner decisions D1/D2)
 

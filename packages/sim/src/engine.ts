@@ -140,7 +140,7 @@ class Battle {
   private reachable(u: Unit, policy: TargetPolicy): Unit[] {
     const foes = this.living(this.opponentsOf(u)).sort(bySlot);
     if (policy === "backRowFirst") return inRank(foes, Math.max(...foes.map((f) => f.rank)));
-    if (u.stats.range <= 1) return inRank(foes, Math.min(...foes.map((f) => f.rank)));
+    if (u.stats.range <= 1 || policy === "flank") return inRank(foes, Math.min(...foes.map((f) => f.rank)));
     return foes;
   }
 
@@ -159,6 +159,8 @@ class Battle {
       case "nearest":
       case "backRowFirst":
         return pool[0];
+      case "flank":
+        return pool.at(-1);
     }
   }
 

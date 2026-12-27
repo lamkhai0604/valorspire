@@ -72,6 +72,8 @@ describe("prototype save", () => {
     const save = new Save(store);
     expect([save.hero("H01"), save.gold, save.isCleared(1), save.formation]).toEqual([hero, 100, true, "2-2"]);
     expect(save.squad).toHaveLength(4);
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.6-placeholder/0.7.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, lineup: ["H03", "H01", "H02", "H04"], formation: "1-3", cleared: [1], gold: 100, auto: null }));
+    expect([new Save(store).lineup, new Save(store).formation]).toEqual([["H03", "H01", "H02", "H04"], "1-3"]);
   });
 
   it("only repeats cleared floors, one batch at a time", () => {

@@ -34,6 +34,7 @@ export interface Stats {
  * - nearest: lowest slot among reachable enemies
  * - lowestHp / highestAtk: among reachable enemies
  * - backRowFirst: the farthest rank with a living enemy, also for melee units
+ * - flank: the last slot of the nearest rank, for ranged units too
  * - lowestHpAlly: living ally with the lowest HP ratio, self included
  * - self
  */
@@ -42,6 +43,7 @@ export type TargetPolicy =
   | "lowestHp"
   | "highestAtk"
   | "backRowFirst"
+  | "flank"
   | "lowestHpAlly"
   | "self";
 

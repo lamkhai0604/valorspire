@@ -14,7 +14,7 @@ import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.6-placeholder";
+export const DATA_VERSION = "0.0.7-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -84,6 +84,15 @@ const heroList: HeroDef[] = [
 ];
 
 const enemyList: UnitTemplate[] = [
+  // Tower monsters with approved art. PROVISIONAL numbers.
+  { id: "M01", name: "Starshard Slime", role: "warrior", damageType: "physical", stats: s(140, 12, 6, 0, 4, 12, 1), rules: [] },
+  {
+    // Leaps past the leader at the last hero of the front rank, so a fragile second hero there is a risk.
+    id: "M02", name: "Trail Wolf", role: "assassin", damageType: "physical", stats: s(190, 26, 4, 0, 4, 10, 1, 50),
+    skill: { id: "M02-S", name: "Pounce", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 20, target: "flank" },
+    rules: skillFirst,
+  },
+  // Stand-ins for the floors and dungeons that have no monsters yet.
   { id: "E01", name: "Grunt (placeholder)", role: "warrior", damageType: "physical", stats: s(140, 12, 6, 0, 4, 12, 1), rules: [] },
   { id: "E02", name: "Brute (placeholder)", role: "tank", damageType: "physical", stats: s(300, 16, 18, 0, 8, 16, 1), rules: [] },
   { id: "E03", name: "Slinger (placeholder)", role: "archer", damageType: "physical", stats: s(110, 14, 4, 0, 4, 12, 3, 60), rules: [] },
@@ -116,8 +125,8 @@ const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: numbe
 });
 
 const floors: FloorDef[] = [
-  normalFloor(1, [e("E01", 0, 1), e("E01", 1, 1)], 100, "H01"),
-  normalFloor(2, [e("E01", 0, 2), e("E01", 1, 2), e("E03", 3, 1)], 120, "H02"),
+  normalFloor(1, [e("M01", 0, 1), e("M01", 1, 1)], 100, "H01"),
+  normalFloor(2, [e("M02", 0, 2), e("M02", 1, 2), e("M01", 3, 1)], 120, "H02"),
   normalFloor(3, [e("E02", 1, 5), e("E01", 0, 5), e("E03", 4, 5)], 140, "H03"),
   normalFloor(4, [e("E02", 1, 9), e("E05", 0, 9), e("E04", 3, 9), e("E03", 5, 9)], 160, "H04"),
   {

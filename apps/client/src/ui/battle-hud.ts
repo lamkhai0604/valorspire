@@ -4,7 +4,7 @@ import type { Timeline } from "../battle/timeline.ts";
 import { HEROES } from "../world/heroes.ts";
 import { el, portrait, setText } from "./dom.ts";
 import { gainList, rewardText } from "./gains.ts";
-import { STRINGS } from "./strings.ts";
+import { STRINGS, floorName } from "./strings.ts";
 
 export type Speed = 1 | 2;
 
@@ -32,7 +32,7 @@ export class BattleHud {
     this.mode = mode;
     this.artUrl = artUrl;
     const header = el("header", "masthead");
-    header.append(el("h1", "masthead-title", STRINGS.floor(floor)), el("p", "masthead-place", STRINGS.floorNames[floor] ?? ""));
+    header.append(el("h1", "masthead-title", STRINGS.floor(floor)), el("p", "masthead-place", floorName(floor)));
 
     const party = el("div", "party");
     party.setAttribute("role", "group");

@@ -4,15 +4,16 @@ import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../s
 import { Timeline } from "../src/battle/timeline.ts";
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919);
-const replay = (seed: number) => {
-  const battle = fightFloor(1, seed);
+const BOTH = SEEDS.flatMap((seed) => PLAYABLE_FLOORS.map((floor) => [seed, floor] as const));
+const replay = (seed: number, floor = 1) => {
+  const battle = fightFloor(floor, seed);
   return { ...battle, timeline: new Timeline(battle.result, battle.units) };
 };
 
 describe("battle replay", () => {
   it("ends with exactly the health and deaths the simulator reported", () => {
-    for (const seed of SEEDS) {
-      const { result, timeline } = replay(seed);
+    for (const [seed, floor] of BOTH) {
+      const { result, timeline } = replay(seed, floor);
       for (const ally of result.allies) expect(timeline.hpAt(ally.uid, timeline.duration)).toBe(ally.hp);
       const fallen = result.log.flatMap((e) => (e.type === "death" ? [e.unit] : []));
       expect([...timeline.deaths.keys()]).toEqual(fallen);
@@ -38,11 +39,13 @@ describe("battle replay", () => {
   });
 
   it("gives each unit one action at a time, starting after the fight begins", () => {
-    for (const seed of SEEDS) {
-      const { timeline, units } = replay(seed);
+    for (const [seed, floor] of BOTH) {
+      const { timeline, units } = replay(seed, floor);
       for (const { uid } of units) {
         const mine = timeline.cues.filter((c) => c.unit === uid);
         for (const [i, cue] of mine.entries()) {
+          // A spell that hits everyone is one action with several targets.
+          if (i > 0 && mine[i - 1]!.impact === cue.impact) continue;
           expect(cue.start).toBeGreaterThanOrEqual(i === 0 ? 0 : mine[i - 1]!.end - 1e-9);
           expect(cue.start < cue.release && cue.release <= cue.impact && cue.impact < cue.end).toBe(true);
         }
@@ -51,15 +54,15 @@ describe("battle replay", () => {
   });
 
   it("refuses floors that have no art yet", () => {
-    expect(PLAYABLE_FLOORS).toEqual([1]);
-    expect(() => fightFloor(2, 1)).toThrow(/cannot be shown/);
+    expect(PLAYABLE_FLOORS).toEqual([1, 2]);
+    expect(() => fightFloor(3, 1)).toThrow(/cannot be shown/);
   });
 });
 
 describe("battle staging", () => {
   it("keeps every pose finite, inside the arena and free of jumps, at any moment", () => {
-    for (const seed of SEEDS.slice(0, 8)) {
-      const { timeline, units } = replay(seed);
+    for (const [seed, floor] of BOTH.slice(0, 16)) {
+      const { timeline, units } = replay(seed, floor);
       const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
       for (const unit of units) {
         let before = homeOf(unit);
@@ -81,7 +84,7 @@ describe("battle staging", () => {
   });
 
   it("puts a striking unit next to its target when the blow lands", () => {
-    const { timeline, units } = replay(5);
+    const { timeline, units } = replay(5, 2);
     const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
     for (const cue of timeline.cues.filter((c) => c.style === "strike")) {
       if (cue.impact >= (timeline.deaths.get(cue.unit) ?? Infinity)) continue;
