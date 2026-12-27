@@ -7,13 +7,18 @@ import { CELL, WALK_CELL, WALK_FRAMES } from "../world/heroes.ts";
  * the single-file build cannot do where a page may not make requests, such as
  * a file preview.
  */
-export async function loadTexture(url: string): Promise<Texture> {
+export async function loadImage(url: string): Promise<HTMLImageElement> {
   const image = new Image();
   await new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
     image.onerror = () => reject(new Error("image did not load"));
     image.src = url;
   });
+  return image;
+}
+
+export async function loadTexture(url: string): Promise<Texture> {
+  const image = await loadImage(url);
   // Mipmaps keep the large frames clean when they are drawn much smaller.
   return new Texture({ source: new ImageSource({ resource: image, autoGenerateMipmaps: true }) });
 }

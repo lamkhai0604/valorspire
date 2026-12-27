@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fightFloor, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
 import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../src/battle/stage.ts";
-import { Timeline } from "../src/battle/timeline.ts";
+import { bannerAt, Timeline } from "../src/battle/timeline.ts";
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919);
 const BOTH = SEEDS.flatMap((seed) => PLAYABLE_FLOORS.map((floor) => [seed, floor] as const));
@@ -25,15 +25,16 @@ describe("battle replay", () => {
     const { result, units } = replay(1);
     for (const ally of result.allies) expect(units.find((u) => u.uid === ally.uid)!.maxHp).toBe(ally.maxHp);
     for (const enemy of units.filter((u) => u.side === "enemy")) {
-      const first = result.log.find((e) => e.type === "attack" && e.dst === enemy.uid);
-      expect(first?.type === "attack" && first.hp + first.value).toBe(enemy.maxHp);
+      const first = result.log.find((e) => (e.type === "attack" || e.type === "skill") && e.dst === enemy.uid);
+      expect((first?.type === "attack" || first?.type === "skill") && first.hp + first.value).toBe(enemy.maxHp);
     }
   });
 
   it("lands every blow on its log tick, and health does not move before it", () => {
     const { result, timeline } = replay(3);
-    const blows = result.log.filter((e) => e.type === "attack" || e.type === "skill" || e.type === "heal");
-    expect(timeline.cues.map((c) => c.impact)).toEqual(blows.map((e) => e.t / 10));
+    // Heroes announce every action with a cast; a monster's blow is its own action.
+    const actions = result.log.filter((e) => e.type === "cast" || (e.type === "attack" && e.src.startsWith("E")));
+    expect(timeline.cues.map((c) => c.impact)).toEqual(actions.map((e) => e.t / 10));
     const first = timeline.hits[0]!;
     expect(timeline.hpAt(first.target, first.at - 0.001)).toBeGreaterThan(timeline.hpAt(first.target, first.at));
   });
@@ -44,13 +45,39 @@ describe("battle replay", () => {
       for (const { uid } of units) {
         const mine = timeline.cues.filter((c) => c.unit === uid);
         for (const [i, cue] of mine.entries()) {
-          // A spell that hits everyone is one action with several targets.
-          if (i > 0 && mine[i - 1]!.impact === cue.impact) continue;
           expect(cue.start).toBeGreaterThanOrEqual(i === 0 ? 0 : mine[i - 1]!.end - 1e-9);
           expect(cue.start < cue.release && cue.release <= cue.impact && cue.impact < cue.end).toBe(true);
         }
       }
     }
+  });
+
+  it("follows energy, shields and effects as the log gives them", () => {
+    for (const [seed, floor] of BOTH) {
+      const { result, timeline } = replay(seed, floor);
+      for (const e of result.log) {
+        const at = e.t / 10;
+        if (e.type === "cast") expect(timeline.energyAt(e.src, at)).toBe(e.energy);
+        if (e.type === "status" && !timeline.deaths.has(e.dst)) expect(timeline.statusAt(e.dst, e.status, at + 0.001)?.src).toBe(e.src);
+        if (e.type === "status") expect(timeline.statusAt(e.dst, e.status, e.until / 10)).toBeNull();
+        if (e.type === "shield") expect(timeline.shieldAt(e.dst, e.until / 10 + 60)).toBeNull();
+      }
+      // A shield never holds more than was given and not yet absorbed.
+      for (const { uid } of result.allies) {
+        const given = timeline.hits.filter((h) => h.target === uid && h.kind === "shield").reduce((s, h) => s + h.value, 0);
+        const taken = timeline.hits.filter((h) => h.target === uid && h.kind === "block").reduce((s, h) => s + h.value, 0);
+        expect(taken).toBeLessThanOrEqual(given);
+        expect(timeline.shieldAt(uid, timeline.duration)?.value ?? 0).toBeLessThanOrEqual(given - taken);
+      }
+    }
+  });
+
+  it("announces every ultimate before it lands", () => {
+    const { timeline } = replay(3, 2);
+    const ultimates = timeline.cues.filter((c) => c.move === "ultimate" && c.impact < (timeline.deaths.get(c.unit) ?? Infinity));
+    expect(ultimates.length).toBeGreaterThan(0);
+    for (const cue of ultimates) expect(bannerAt(timeline, cue.impact - 0.01)).not.toBeNull();
+    expect(bannerAt(timeline, 0)).toBeNull();
   });
 
   it("refuses floors that have no art yet", () => {
@@ -86,7 +113,7 @@ describe("battle staging", () => {
   it("puts a striking unit next to its target when the blow lands", () => {
     const { timeline, units } = replay(5, 2);
     const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
-    for (const cue of timeline.cues.filter((c) => c.style === "strike")) {
+    for (const cue of timeline.cues.filter((c) => c.move === "strike" || (c.hero === "kaelen" && (c.move === "attack" || c.move === "a")))) {
       if (cue.impact >= (timeline.deaths.get(cue.unit) ?? Infinity)) continue;
       const pose = fightPose(units.find((u) => u.uid === cue.unit)!, timeline, posts, cue.impact, 0)!;
       expect(Math.abs(pose.x - posts(cue.target).x)).toBeLessThan(125);

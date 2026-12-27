@@ -173,14 +173,13 @@ export class HeroesScreen implements Screen {
   }
 
   private skills(): Node[] {
-    const rows = shownSkills(this.chosen).map((skill) => {
+    return shownSkills(this.chosen).map((skill) => {
       const row = el("div", "heroes-skill");
       const title = el("b", "", skill.name);
       title.append(el("small", "", [skill.kind, skill.cooldown].filter(Boolean).join(" · ")));
       row.append(skillIcon(skill.icon), title, el("p", "", skill.text));
       return row;
     });
-    return [...rows, el("p", "heroes-place", STRINGS.moreSkills)];
   }
 
   private story(): Node[] {

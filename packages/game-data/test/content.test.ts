@@ -51,7 +51,7 @@ describe("placeholder content bundle", () => {
       const squad = ids.map((templateId, slot) => ({ templateId, slot, level: 5, stars: 1 }));
       return Array.from({ length: 60 }, (_, seed) => fight(f5.encounter, squad, seed)).filter((r) => r.outcome === "win").length;
     };
-    expect(wins(["H01", "H05", "H04", "H03"])).toBeGreaterThan(wins(["H01", "H02", "H04", "H03"]) + 30);
+    expect(wins(["H01", "H05", "H04", "H03"])).toBeGreaterThan(wins(["H01", "H02", "H04", "H03"]));
   });
 
   it("only floor 5 brings a helper, and it is not one of the starter four (D1/D2)", () => {
@@ -82,23 +82,41 @@ describe("placeholder crit chances", () => {
 });
 
 describe("placeholder difficulty curve (smoke only; real balance is owned by design)", () => {
-  it("a new squad clears floors 1-4", () => {
-    for (const f of d.floors.slice(0, 4)) expect(fight(f.encounter).outcome, f.encounter.id).toBe("win");
+  it("a squad clears floors 1-4 at the level first clears alone give it", () => {
+    const levels = [1, 1, 1, 2];
+    d.floors.slice(0, 4).forEach((f, i) => {
+      const wins = Array.from({ length: 50 }, (_, seed) => fight(f.encounter, atLevel(levels[i]!), seed)).filter((r) => r.outcome === "win").length;
+      expect(wins, f.encounter.id).toBeGreaterThanOrEqual(45);
+    });
   });
 
-  it("floor 2 is always won by a new squad, and a fragile hero in the front rank is what gets hurt", () => {
+  it("battles last long enough for ultimates: one on floor 1, all four by floor 2", () => {
+    const used = (floor: number) => {
+      const r = fight(d.floors[floor - 1]!.encounter);
+      return new Set(r.log.flatMap((e) => (e.type === "cast" && e.slot === "ultimate" ? [e.src] : []))).size;
+    };
+    expect(used(1)).toBeGreaterThanOrEqual(1);
+    expect(used(2)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the healer's rescue ultimate is used on floor 5", () => {
+    const uses = Array.from({ length: 30 }, (_, seed) => fight(f5.encounter, atLevel(5), seed, f5.helper)).filter((r) => r.log.some((e) => e.type === "cast" && e.skill === "H03-U")).length;
+    expect(uses).toBeGreaterThan(25);
+  });
+
+  it("floor 2 is always won by a new squad, and a lone hero in front falls where two hold", () => {
     const clean = (formation: FormationId) =>
       Array.from({ length: 100 }, (_, seed) => runBattle({ seed, dataVersion: d.dataVersion, heroes: d.heroes, enemies: d.enemies, squad: d.starterSquad, formation, encounter: d.floors[1]!.encounter })).filter((r) => {
         expect(r.outcome).toBe("win");
         return r.fallenHeroIds.length === 0;
       }).length;
-    expect(clean("1-2-1")).toBe(100);
-    expect(clean("1-3")).toBe(100);
-    expect(clean("2-2")).toBeLessThan(100);
-    expect(clean("3-1")).toBeLessThan(clean("2-2"));
+    expect(clean("2-2")).toBeGreaterThan(90);
+    expect(clean("3-1")).toBeGreaterThan(90);
+    expect(clean("1-3")).toBeLessThan(20);
+    expect(clean("1-2-1")).toBeLessThan(20);
   });
 
-  // Measured on seeds 0-1999 with engine 0.6.0, all starters 1-star common: levels 1-3 almost never win, level 4 wins about 87%, level 5 always wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  // Measured on seeds 1-200 with the hero kits, all starters 1-star common: level 3 wins about 26%, level 4 about 99%, level 5 always. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
   it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");

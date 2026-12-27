@@ -3,18 +3,20 @@
  *
  * IDs H01 to H05 match the owner's hero registry (ai-workspace,
  * valorspire/Art/Concepts/Hero/HERO-REGISTRY.md), and so do their roles. The
- * registry leaves stats, rarity and talents unset, so those stay stand-ins.
+ * registry leaves stats and rarity unset, so those stay stand-ins. The four
+ * starters use the kits in kits.ts.
  *
  * Names are role labels on purpose: heroes, story, enemies and balance are
  * owned by the creative and systems leads. This file exists so the engine,
  * server and client can be built and tested before real content lands.
  * Replace the whole file when approved content arrives and bump DATA_VERSION.
  */
+import { CORIN, ELYRA, KAELEN, MIRA } from "./kits.ts";
 import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.7-placeholder";
+export const DATA_VERSION = "0.0.8-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -36,31 +38,28 @@ const heroList: HeroDef[] = [
   {
     id: "H01", name: "Tank (placeholder)", role: "tank", rarity: "common", damageType: "physical",
     stats: s(420, 14, 30, 0, 20, 14, 1, BASE_CRIT),
-    skill: { id: "H01-S", name: "Shield bash", effect: "damage", damageType: "physical", powerPct: 160, cooldownTicks: 60, target: "nearest" },
-    rules: skillFirst,
+    kit: KAELEN, rules: [],
   },
   {
     id: "H02", name: "Archer (placeholder)", role: "archer", rarity: "common", damageType: "physical",
     stats: s(200, 24, 6, 0, 6, 10, 3, 120),
-    skill: { id: "H02-S", name: "Aimed shot", effect: "damage", damageType: "physical", powerPct: 200, cooldownTicks: 50, target: "lowestHp" },
-    rules: skillFirst,
+    kit: ELYRA, rules: [],
   },
   {
     id: "H03", name: "Healer (placeholder)", role: "healer", rarity: "common", damageType: "magic",
     stats: s(190, 6, 6, 26, 16, 12, 3, BASE_CRIT),
-    skill: { id: "H03-S", name: "Mend", effect: "heal", damageType: "magic", powerPct: 150, cooldownTicks: 40, target: "lowestHpAlly" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 80 }], do: { type: "useSkill" } }],
+    kit: MIRA, rules: [],
   },
   {
     id: "H04", name: "Mage (placeholder)", role: "mage", rarity: "common", damageType: "magic",
     stats: s(180, 6, 5, 30, 18, 13, 3, BASE_CRIT),
-    skill: { id: "H04-S", name: "Fire burst", effect: "aoeDamage", damageType: "magic", powerPct: 90, cooldownTicks: 60, target: "nearest" },
-    rules: skillFirst,
+    kit: CORIN, rules: [],
   },
   {
     id: "H05", name: "Warrior (placeholder)", role: "warrior", rarity: "epic", damageType: "physical",
     stats: s(300, 26, 16, 0, 10, 11, 1, 80),
-    skill: { id: "H05-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 70, cooldownTicks: 70, target: "nearest" },
+    // STAND-IN: stronger than her planned Cleave, to keep up with the four kits until she has her own.
+    skill: { id: "H05-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 145, cooldownTicks: 70, target: "nearest" },
     rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 2 }], do: { type: "useSkill" } }],
   },
   {
@@ -84,29 +83,29 @@ const heroList: HeroDef[] = [
 ];
 
 const enemyList: UnitTemplate[] = [
-  // Tower monsters with approved art. PROVISIONAL numbers.
-  { id: "M01", name: "Starshard Slime", role: "warrior", damageType: "physical", stats: s(140, 12, 6, 0, 4, 12, 1), rules: [] },
+  // Tower monsters with approved art. PROVISIONAL numbers, set so that a battle is long enough for ultimates (100 energy takes about 11 seconds).
+  { id: "M01", name: "Starshard Slime", role: "warrior", damageType: "physical", stats: s(460, 12, 6, 0, 4, 12, 1), rules: [] },
   {
     // Leaps past the leader at the last hero of the front rank, so a fragile second hero there is a risk.
-    id: "M02", name: "Trail Wolf", role: "assassin", damageType: "physical", stats: s(190, 26, 4, 0, 4, 10, 1, 50),
+    id: "M02", name: "Trail Wolf", role: "assassin", damageType: "physical", stats: s(480, 28, 4, 0, 4, 10, 1, 50),
     skill: { id: "M02-S", name: "Pounce", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 20, target: "flank" },
     rules: skillFirst,
   },
-  // Stand-ins for the floors and dungeons that have no monsters yet.
-  { id: "E01", name: "Grunt (placeholder)", role: "warrior", damageType: "physical", stats: s(140, 12, 6, 0, 4, 12, 1), rules: [] },
-  { id: "E02", name: "Brute (placeholder)", role: "tank", damageType: "physical", stats: s(300, 16, 18, 0, 8, 16, 1), rules: [] },
-  { id: "E03", name: "Slinger (placeholder)", role: "archer", damageType: "physical", stats: s(110, 14, 4, 0, 4, 12, 3, 60), rules: [] },
+  // Stand-ins for the floors and dungeons that have no monsters yet. Raised by half in health and 15% in attack when the hero kits arrived.
+  { id: "E01", name: "Grunt (placeholder)", role: "warrior", damageType: "physical", stats: s(210, 14, 6, 0, 4, 12, 1), rules: [] },
+  { id: "E02", name: "Brute (placeholder)", role: "tank", damageType: "physical", stats: s(450, 18, 18, 0, 8, 16, 1), rules: [] },
+  { id: "E03", name: "Slinger (placeholder)", role: "archer", damageType: "physical", stats: s(165, 16, 4, 0, 4, 12, 3, 60), rules: [] },
   {
-    id: "E04", name: "Hexer (placeholder)", role: "mage", damageType: "magic", stats: s(120, 4, 4, 18, 12, 14, 3),
+    id: "E04", name: "Hexer (placeholder)", role: "mage", damageType: "magic", stats: s(180, 5, 4, 21, 12, 14, 3),
     skill: { id: "E04-S", name: "Hex", effect: "damage", damageType: "magic", powerPct: 150, cooldownTicks: 60, target: "lowestHp" },
     rules: skillFirst,
   },
   {
-    id: "E05", name: "Stalker (placeholder)", role: "assassin", damageType: "physical", stats: s(130, 20, 6, 0, 6, 10, 1, 150),
+    id: "E05", name: "Stalker (placeholder)", role: "assassin", damageType: "physical", stats: s(195, 23, 6, 0, 6, 10, 1, 150),
     rules: [{ when: [], do: { type: "basicAttack" }, target: "backRowFirst" }],
   },
   {
-    id: "E06", name: "Mender (placeholder)", role: "healer", damageType: "magic", stats: s(120, 4, 5, 16, 10, 14, 3),
+    id: "E06", name: "Mender (placeholder)", role: "healer", damageType: "magic", stats: s(180, 5, 5, 18, 10, 14, 3),
     skill: { id: "E06-S", name: "Patch", effect: "heal", damageType: "magic", powerPct: 140, cooldownTicks: 50, target: "lowestHpAlly" },
     rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 70 }], do: { type: "useSkill" } }],
   },

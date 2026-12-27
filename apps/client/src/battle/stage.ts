@@ -18,7 +18,8 @@ const MELEE_LANE = [-14, 22] as const;
 export const ENTRANCE_SECONDS = 2;
 const ENTRANCE_DISTANCE = 520;
 
-export type Clip = "stand" | "walk" | "shoot" | "crouch" | "leap";
+/** "act" is a hero's own moving picture, see hero-rig.ts. */
+export type Clip = "stand" | "walk" | "act" | "crouch" | "leap";
 
 export interface Pose {
   x: number;
@@ -75,7 +76,11 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
   const at = lerp(home, post, advance);
 
   const died = timeline.deaths.get(unit.uid);
-  if (died !== undefined && t >= died) return fall(unit, still(at), (t - died) / 0.45);
+  if (died !== undefined && t >= died) {
+    // It falls where it was, even if that was in the middle of a leap.
+    const last = fightPose(unit, timeline, positions, died - 1e-6, clock)!;
+    return fall(unit, { ...still(last), lift: last.lift * (1 - clamp01((t - died) / 0.15)) }, (t - died) / 0.45);
+  }
 
   const cue = timeline.cueAt(unit.uid, t);
   let pose: Pose;
@@ -105,35 +110,34 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
   const base = still(from);
   const dir = unit.side === "ally" ? 1 : -1;
 
-  if (cue.style === "shot") return { ...base, clip: "shoot", progress: clamp01((t - cue.start) / (cue.end - cue.start)) };
-  if (cue.style === "cast") {
-    const raise = t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
-    return { ...base, lift: raise * 12, tilt: -0.06 * raise, stretchY: 1 + 0.03 * raise };
+  const closeRange = cue.move === "strike" || (cue.hero === "kaelen" && (cue.move === "attack" || cue.move === "a"));
+  if (!closeRange) {
+    // The moving picture does the work; casters only rise a little.
+    const raise = cue.hero === "kaelen" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
+    return { ...base, clip: "act", lift: raise * 8 };
   }
 
   // Strike: lean back, dash in, land on the exact tick, step back.
   const monster = unit.look.type === "monster" ? MONSTERS[unit.look.monster] : null;
-  const reach = { x: target.x - dir * (monster?.reach ?? 104), y: target.y + (monster?.lanes ?? MELEE_LANE)[unit.slot % 2]! };
+  const reach = { x: target.x - dir * (monster?.reach ?? 94), y: target.y + (monster?.lanes ?? MELEE_LANE)[unit.slot % 2]! };
   if (monster) {
-    if (windUp < 0.5) return { ...base, clip: "crouch", stretchY: 1 - 0.12 * ease(windUp * 2), stretchX: 1 + 0.08 * ease(windUp * 2) };
+    if (windUp < 0.4) return { ...base, clip: "crouch", stretchY: 1 - 0.12 * ease(windUp * 2.5), stretchX: 1 + 0.08 * ease(windUp * 2.5) };
     if (t < cue.impact) {
-      const k = (windUp - 0.5) * 2;
+      const k = (windUp - 0.4) / 0.6;
       return { ...base, ...lerp(from, reach, k), clip: "leap", lift: Math.sin(k * Math.PI) * monster.strikeLift + k * monster.leapCentre };
     }
     // A wolf lands on its paws and backs off low; a slime bounces home.
     const clip = after < (monster.claws ? 0.2 : 0.75) ? "leap" : "crouch";
     return { ...base, ...lerp(reach, from, ease(after)), clip, lift: monster.leapCentre * (1 - after) + Math.sin(after * Math.PI) * (monster.claws ? 10 : 30) };
   }
-  if (windUp < 0.45) {
-    const k = ease(windUp / 0.45);
-    return { ...base, x: from.x - 16 * k, tilt: -0.13 * k };
-  }
+  // Kaelen: his own arms show the wind-up, so the body only travels.
+  if (windUp < 0.4) return { ...base, clip: "act" };
   if (t < cue.impact) {
-    const k = ease((windUp - 0.45) / 0.55);
-    return { ...base, ...lerp({ x: from.x - 16, y: from.y }, reach, k), tilt: -0.13 + 0.36 * k, lift: Math.sin(k * Math.PI) * 16 };
+    const k = (windUp - 0.4) / 0.6;
+    return { ...base, clip: "act", ...lerp(from, reach, ease(k)), lift: Math.sin(k * Math.PI) * 14 };
   }
-  const k = ease((after - 0.25) / 0.75);
-  return { ...base, ...lerp(reach, from, k), tilt: 0.23 * (1 - k), lift: Math.sin(k * Math.PI) * 14 };
+  const k = clamp01((t - cue.impact - 0.08) / 0.32);
+  return { ...base, clip: "act", ...lerp(reach, from, ease(k)), lift: Math.sin(k * Math.PI) * 12 };
 }
 
 function fall(unit: UnitInfo, pose: Pose, k: number): Pose | null {

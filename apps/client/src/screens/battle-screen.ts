@@ -8,11 +8,8 @@ import { STRINGS, floorName } from "../ui/strings.ts";
 import { resultPanel, type Result, type ResultActions } from "../ui/result-panel.ts";
 import type { Screen, Stage } from "./screen.ts";
 
-/**
- * Battle seconds shown per real second at 1x. Half speed, because floor 1 lasts
- * about four battle seconds with the placeholder numbers. 2x is the true pace.
- */
-const PACE = 0.5;
+/** Battle seconds shown per real second at 1x, a little slower than the true pace so every skill can be read. */
+const PACE = 0.75;
 /** Real seconds of cheering before the result appears. */
 export const OUTRO_SECONDS = 1.4;
 
@@ -49,7 +46,7 @@ export class BattleScreen implements Screen {
         this.entered = ENTRANCE_SECONDS;
         this.t = this.timeline.duration;
       },
-    }, { leave: () => actions(this.speed).leave() });
+    }, stage.calm, { leave: () => actions(this.speed).leave() });
     this.showResult = (result) => this.hud.showResult(resultPanel(save, result, stage.artUrl, actions(this.speed)));
     stage.app.canvas.style.cursor = "default";
   }

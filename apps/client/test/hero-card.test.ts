@@ -2,7 +2,7 @@ import { placeholderData } from "@valorspire/game-data";
 import { scaleStats } from "@valorspire/sim";
 import { describe, expect, it } from "vitest";
 import { HERO_FOR_TEMPLATE, fightFloor } from "../src/battle/setup.ts";
-import { HERO_PROFILES, shownSkills, shownStats } from "../src/ui/hero-card.ts";
+import { HERO_PROFILES, shownSkills, shownStats, ultimateName } from "../src/ui/hero-card.ts";
 
 const ids = Object.keys(HERO_FOR_TEMPLATE);
 
@@ -20,13 +20,13 @@ describe("hero card", () => {
 
   it("describes every hero from battle data and has a profile for it", () => {
     for (const id of ids) {
-      const { skill } = placeholderData.heroes[id]!;
+      const kit = placeholderData.heroes[id]!.kit!;
       const shown = shownSkills(id);
-      expect(shown).toHaveLength(2);
-      expect(shown[1]!.text).toContain(`${skill!.powerPct}%`);
-      expect(shown[1]!.cooldown).toBe(`${skill!.cooldownTicks / 10} s`);
+      expect(shown.map((s) => s.name)).toEqual([kit.ultimate, kit.a, kit.b, kit.passive, kit.attack, kit.talent].map((s) => s.name));
+      expect(shown.map((s) => s.text).join(" ")).not.toMatch(/undefined|NaN|\[object/);
+      expect(ultimateName(kit.ultimate.id)).toBe(kit.ultimate.name);
       expect(HERO_PROFILES[HERO_FOR_TEMPLATE[id]!].story.length).toBeGreaterThan(0);
     }
-    expect(shownSkills("H04")[1]).toMatchObject({ name: "Fire Burst", text: "Hits every enemy for 90% of magic." });
+    expect(shownSkills("H04")[1]).toMatchObject({ name: "Fire Burst", cooldown: "6 s", text: "Hits every enemy for 85% of magic. Used against two or more." });
   });
 });
