@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.8.0)
+# Battle simulator contract (engine 0.9.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -54,9 +54,30 @@ Owner decision (2026-12-25 Pacific): if every squad member falls but the helper 
 
 The helper never appears in `fallenHeroIds`, so it is never sent to the infirmary.
 
+## Hero kits
+
+A template with a `kit` (`packages/sim/src/kit.ts`) uses it instead of `skill` and `rules`. The four starters have kits, in `packages/game-data/src/kits.ts`. The guest Rhea (H05) and all enemies still use the behaviour rules below.
+
+A kit has a basic attack, skills A and B, an ultimate, a passive and a talent. On its turn a hero uses the first of these that has a valid target and whose condition holds: ultimate at 100 energy, A, B, basic attack. Two rules are special:
+
+- Mira keeps her ultimate when one ally in danger is the only reason for it and Mend alone would bring that ally above 70% health.
+- A stunned unit loses its action. The action does not come back later.
+
+**Energy.** Each action gives a fixed amount once, however many targets it reaches. The limit is 100 and the ultimate spends all of it. Being hit gives none, and energy starts at 0 in every battle.
+
+**Shields.** Damage goes to shields first, the one that ends soonest before the others. The same skill keeps the larger value and starts its time again; different skills add up.
+
+**Effects.** `stun`, `taunt`, `mark`, `weakenAtk` and `weakenMdef` are harmful and can be cleansed. `guard` is helpful. An effect of the same kind replaces the old one. `until` is the first tick on which it no longer counts. A taunt redirects attacks on one target, from any rank, while the taunter lives; it does not change attacks that hit everyone.
+
+**Guard.** The guardian takes a share of what the target still suffers after shields. That damage can meet the guardian's own shields, but it is never passed on again.
+
+**Dispel** removes the shield with the most time left, the only helpful effect that can be removed so far. **Cleanse** removes the harmful effect with the most time left.
+
+**The Last Line** (Kaelen's passive) is checked after every hit on the squad. It costs no action, and a stun does not stop it.
+
 ## Behaviour rules
 
-Each unit has an ordered list of rules. When it acts, the first rule whose conditions all hold and whose action finds a valid target runs. If no rule runs, the unit makes a basic attack on the nearest reachable enemy.
+Each unit without a kit has an ordered list of rules. When it acts, the first rule whose conditions all hold and whose action finds a valid target runs. If no rule runs, the unit makes a basic attack on the nearest reachable enemy.
 
 Conditions: `always`, `skillReady`, `selfHpBelowPct`, `allyHpBelowPct`, `enemyCountAtLeast`.
 Actions: `basicAttack`, `useSkill`.
@@ -94,9 +115,14 @@ Log events, in resolution order (array order within a tick is the order things h
 | --- | --- |
 | `spawn` | tick, wave index, unit ids |
 | `join` | tick, helper unit id, template id |
-| `attack` | tick, source, target, damage, crit, target HP afterwards |
-| `skill` | tick, source, skill id, target, damage, crit, target HP afterwards (one event per target for area skills) |
+| `cast` | tick, source, skill id, slot (`attack`, `a`, `b`, `ultimate`), energy afterwards. Heroes with kits only; comes before everything the action does |
+| `attack` | tick, source, target, damage, crit, target HP afterwards, `absorbed` by shields if any |
+| `skill` | tick, source, skill id, target, damage, crit, target HP afterwards, `absorbed` if any (one event per target for area skills) |
 | `heal` | tick, source, skill id, target, amount, overheal, target HP afterwards |
+| `transfer` | tick, unit hit, guardian, damage the guardian takes, guardian HP afterwards, `absorbed` if any |
+| `shield` | tick, source, skill id, target, amount given, amount this skill now holds, end tick |
+| `status` | tick, source, skill id, target, effect, end tick |
+| `remove` | tick, source, target, effect removed (or `shield`) |
 | `death` | tick, unit id; always directly after the hit that caused it |
 | `end` | tick, outcome, reason |
 
@@ -106,4 +132,4 @@ Log events, in resolution order (array order within a tick is the order things h
 
 ## Performance
 
-`npm run bench` on the floor 5 placeholder: about 0.18 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate thousands of battles per second.
+`npm run bench` on the floor 5 placeholder: about 0.4 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate about two thousand of battles per second.

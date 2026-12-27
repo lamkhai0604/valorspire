@@ -92,7 +92,7 @@ describe("prototype save", () => {
       let save = new Save(store);
       save.settle(1, "win");
       save.startAuto(1, 10, 42, 1000);
-      for (let t = 1000; t < 150_000; t += 700) {
+      for (let t = 1000; t < 400_000; t += 700) {
         if (reload && t % 4900 < 700) save = new Save(store);
         save.tickAuto(t);
       }

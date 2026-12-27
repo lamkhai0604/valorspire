@@ -76,7 +76,6 @@ export const STRINGS = {
   rarity: { common: "Common", rare: "Rare", epic: "Epic" },
   heroTabs: { stats: "Stats", skills: "Skills", story: "Story" },
   findOnMap: "Find on map",
-  moreSkills: "More skills, an ultimate and a talent are on the way.",
   carries: "Carries",
   heroClass: "Class",
   cancel: "Cancel",

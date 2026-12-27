@@ -50,9 +50,21 @@ const SKILL_ICONS = {
   bow: '<path d="M8 3c8 2 13 7 13 13"/><path d="M8 3l13 13" stroke-width="1.2"/><path d="M3 21 17 7M3 21v-4M3 21h4"/>',
   book: '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/>',
   bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4M12 3v2"/>',
+  shout: '<path d="M4 10v4h4l6 5V5L8 10zM17 9c1.500 2 1.500 4 0 6M20 6c3 4 3 8 0 12"/>',
+  oath: '<path d="M12 5l5 2v4c0 4-2 6-5 8-3-2-5-4-5-8V7z"/><path d="M12 1v1M2.500 9H4M20 9h1.500M4.500 3.500l1 1M19.500 3.500l-1 1M12 9v6M9.500 11h5"/>',
+  guard: '<path d="M4 19c0-9 3-14 8-14s8 5 8 14z"/><path d="M9 14h6M12 11v6"/>',
+  aim: '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
+  vine: '<path d="M12 3v11M9 11l3 4 3-4"/><path d="M4 20c2-5 5-1 8-1s6-4 8 1M6 15c0-2 2-3 3-3M18 15c0-2-2-3-3-3"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500 13.500 13.500 8.500 15.500 10.500 10.500z"/>',
+  finish: '<path d="M5 19 16 8M13 5l6 6M16 8l4-4M4 15l5 5"/><path d="M4 5l2 2M8 3v2M3 9h2"/>',
+  echo: '<path d="M8 15v-4a4 4 0 0 1 8 0v4l1.500 1.500h-11zM11 19h2"/><path d="M4 7c-1.500 3-1.500 7 0 10M20 7c1.500 3 1.500 7 0 10"/>',
+  quill: '<path d="M20 3C11 4 7 9 6 17l-2 4M6 17c7 0 11-4 14-14M10 13l5-5"/>',
+  seal: '<circle cx="12" cy="10" r="6.500"/><path d="M9 16l-2 6 5-3 5 3-2-6M9.500 10l2 2 3-4"/>',
+  talent: '<path d="M12 3l2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.400 6.700 19.400l1.200-6L3.400 9.300l6-.7z"/>',
 } as const;
+export type SkillIcon = keyof typeof SKILL_ICONS;
 
-export function skillIcon(name: keyof typeof SKILL_ICONS): HTMLElement {
+export function skillIcon(name: SkillIcon): HTMLElement {
   const span = document.createElement("span");
   span.className = "skill-icon";
   span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${SKILL_ICONS[name]}</svg>`;

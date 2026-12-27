@@ -1,0 +1,489 @@
+import type { UnitInfo } from "../battle/setup.ts";
+import type { Cue, Timeline } from "../battle/timeline.ts";
+import type { Point } from "../world/geometry.ts";
+import { CYAN, GOLD, GREEN, RED, TAU, TEAL, VIOLET, WARM, clamp01, type Brush } from "./brush.ts";
+
+/**
+ * Skill effects, from the approved sample (ai-workspace, Skill-Effects-v0.1).
+ * They are worked out once from the timeline, and each can be drawn at any
+ * moment, so skipping and live battles need no special care. Sizes are in the
+ * sample's units, where a hero is 138 tall.
+ */
+export interface Effect {
+  from: number;
+  length: number;
+  /** On the ground, behind the units. */
+  under?: boolean;
+  draw(brush: Brush, k: number): void;
+}
+
+export interface Places {
+  /** Feet of a unit where it stands right now. */
+  feet(uid: string): Point;
+  body(uid: string): Point;
+  /** Where a unit stands during the fight, for things that must not move with it. */
+  post(uid: string): Point;
+}
+
+const SLASH = new Path2D("M-130 -155 Q236 -96 110 118 Q190 -68 -130 -155");
+const SLASH_EDGE = new Path2D("M-130 -155 Q236 -96 110 118");
+
+/** Repeatable scatter, so a paused or reloaded battle looks the same. */
+const scatter = (i: number, salt = 0): number => {
+  const x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+const along = (p: Point, q: Point, k: number, arc = 0): Point => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k - Math.sin(k * Math.PI) * arc });
+const middle = (points: Point[]): Point => ({ x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length });
+
+export interface Shake {
+  at: number;
+  power: number;
+}
+
+export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], places: Places): { effects: Effect[]; shakes: Shake[] } {
+  const effects: Effect[] = [];
+  const shakes: Shake[] = [];
+  const { feet, body } = places;
+  const allies = units.filter((u) => u.side === "ally").map((u) => u.uid);
+  const add = (from: number, length: number, draw: Effect["draw"], under = false) => effects.push({ from, length, draw, under });
+  const shake = (at: number, power: number) => shakes.push({ at, power });
+  const burst = (at: number, where: () => Point, colour: string, rays: number) => {
+    const turn = scatter(effects.length) * 6;
+    add(at, 0.45, (b, k) => b.burst(where(), colour, rays, k, turn));
+  };
+  const hand = (uid: string, dx: number, dy: number) => (): Point => {
+    const p = feet(uid);
+    return { x: p.x + dx, y: p.y + dy };
+  };
+
+  const flyingArrow = (cue: Cue, look: { size?: number; head?: string; trail?: { colour: string; width: number; rgb: string } }) => {
+    const bow = hand(cue.unit, 46, -62);
+    add(cue.release, cue.impact - cue.release, (b, k) => {
+      const p = bow();
+      const q = body(cue.target);
+      const now = along(p, q, k);
+      if (look.trail) {
+        b.line(along(p, q, Math.max(0, k - 0.35)), now, look.trail.colour, look.trail.width, 0.75);
+        b.glow(now, look.trail.width * 5, look.trail.rgb, 0.8);
+      }
+      b.arrow(now, Math.atan2(q.y - p.y, q.x - p.x), look.size ?? 0.8, look.head ?? "#d6d9e4");
+    });
+  };
+  const orb = (cue: Cue, target: string, rgb: string, size: number, from = cue.release) => {
+    const start = hand(cue.unit, 30, -72);
+    add(from, cue.impact - from, (b, k) => {
+      for (let i = 4; i >= 0; i--) {
+        const now = along(start(), body(target), Math.max(0, k - i * 0.07), 36);
+        b.glow(now, size * (2.2 - i * 0.3), rgb, 0.55);
+        if (i > 0) continue;
+        b.g.fillStyle = "#ffffff";
+        b.g.beginPath();
+        b.g.arc(now.x, now.y, size * 0.4, 0, TAU);
+        b.g.fill();
+      }
+    });
+  };
+
+  const show: Record<string, (cue: Cue) => void> = {
+    "kaelen.attack": (cue) => {
+      add(cue.impact, 0.37, ({ g }, k) => {
+        const p = feet(cue.unit);
+        g.save();
+        g.translate(p.x + 14, p.y - 74);
+        g.rotate(k * 1.03);
+        g.scale(0.645, 0.645);
+        g.globalAlpha = 1 - k;
+        g.fillStyle = GOLD;
+        g.fill(SLASH);
+        g.strokeStyle = "#ffffff";
+        g.lineWidth = 5;
+        g.stroke(SLASH_EDGE);
+        g.restore();
+      });
+      burst(cue.impact, () => body(cue.target), "#ffffff", 8);
+    },
+    "kaelen.a": (cue) => {
+      shake(cue.impact, 7);
+      add(cue.impact, 0.55, (b, k) => {
+        const p = body(cue.target);
+        b.crest({ x: p.x - 20 + k * 46, y: p.y }, 0.75 + k * 0.7, 1 - k, "rgba(233,185,73,.75)");
+        b.ring(p, 30 + 110 * k, GOLD, 12 * (1 - k), 1 - k, 0.8);
+        b.ring(p, 20 + 70 * k, "#ffffff", 6 * (1 - k), 1 - k, 0.8);
+      });
+      burst(cue.impact, () => body(cue.target), WARM, 12);
+    },
+    "kaelen.b": (cue) => {
+      shake(cue.impact, 4);
+      const shield = hand(cue.unit, 22, -46);
+      burst(cue.impact, shield, WARM, 14);
+      add(cue.impact, 0.22, (b, k) => b.glow(shield(), 70 * (1 - k) + 20, "255,254,224", 1 - k));
+      add(cue.impact, 1, (b, k) => {
+        b.ring(feet(cue.unit), 60 + 620 * k, RED, 12 * (1 - k), (1 - k) * 0.9, 0.36);
+        b.ring(feet(cue.unit), 30 + 480 * k, GOLD, 7 * (1 - k), 1 - k, 0.36);
+      }, true);
+      add(cue.impact, 0.8, (b, k) => {
+        const p = feet(cue.unit);
+        b.crest({ x: p.x, y: p.y - 172 - 20 * k }, 0.55 + 0.15 * k, 1 - k * k, "rgba(200,60,44,.9)");
+      });
+    },
+    "kaelen.ultimate": (cue) => {
+      shake(cue.impact, 10);
+      // The ring lasts as long as the shields do.
+      const length = Math.max(1, (timeline.statusAt(cue.targets.find((t) => t !== cue.unit) ?? cue.unit, "guard", cue.impact)?.until ?? cue.impact + 6) - cue.start);
+      add(cue.start, length, ({ g }, k) => {
+        const p = feet(cue.unit);
+        g.save();
+        g.translate(p.x, p.y + 2);
+        g.scale(0.62, 0.2);
+        g.globalAlpha = Math.min(1, k * 8, (1 - k) * 8);
+        g.strokeStyle = GOLD;
+        g.lineWidth = 5;
+        for (const r of [118, 129, 175]) {
+          g.beginPath();
+          g.arc(0, 0, r, 0, TAU);
+          g.stroke();
+        }
+        g.fillStyle = "#fffee0";
+        for (let i = 0; i < 12; i++) {
+          g.save();
+          g.rotate(((k * length * 40 + i * 30) * Math.PI) / 180);
+          g.beginPath();
+          g.moveTo(-10, 146);
+          g.lineTo(0, 130);
+          g.lineTo(10, 146);
+          g.lineTo(0, 173);
+          g.fill();
+          g.restore();
+        }
+        g.restore();
+      }, true);
+      add(cue.impact, 1.5, (b, k) => {
+        const p = feet(cue.unit);
+        b.ring(p, 40 + 440 * k, GOLD, 16 * (1 - k), 1 - k, 0.36);
+        b.glow({ x: p.x, y: p.y - 50 }, 300 * (1 - k) + 60, "255,217,130", 0.5 * (1 - k));
+      }, true);
+      // Gone quickly, so it does not hide the squad.
+      add(cue.impact, 0.75, (b, k) => {
+        const p = middle(allies.map(feet));
+        b.crest({ x: p.x, y: p.y - 50 }, 1.6 + 1.5 * Math.min(1, k * 2), Math.sin(k * Math.PI) * 0.5, "rgba(233,185,73,.55)");
+      });
+      add(cue.impact, 1.3, (b, k) => {
+        const p = feet(cue.unit);
+        for (let i = 0; i < 24; i++) {
+          const x = p.x - 330 + ((i * 127) % 470);
+          b.line({ x, y: p.y + 40 - ((i * 37) % 90) }, { x, y: p.y - 60 - ((i * 61) % 150) }, GOLD, 2.5 * (1 - k), (1 - k) * 0.75);
+        }
+      });
+      cue.targets.forEach((uid, i) => burst(cue.impact + i * 0.1, () => body(uid), GOLD, 9));
+    },
+    "elyra.attack": (cue) => {
+      flyingArrow(cue, {});
+      burst(cue.impact, () => body(cue.target), "#ffffff", 6);
+    },
+    "elyra.a": (cue) => {
+      const bow = hand(cue.unit, 46, -62);
+      add(cue.start, cue.release - cue.start, (b, k) => {
+        const p = bow();
+        b.line(p, body(cue.target), TEAL, 1.5 + k, 0.25 + 0.5 * k);
+        b.glow(p, 26 + 44 * k, "127,240,228", 0.7 * k);
+        for (let i = 0; i < 6; i++) {
+          const a = i + k * 5;
+          const r = 54 * (1 - k) + 8;
+          b.star(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 6, "#d8fffa", k);
+        }
+      });
+      flyingArrow(cue, { size: 1.3, head: "#d8fffa", trail: { colour: TEAL, width: 12, rgb: "127,240,228" } });
+      shake(cue.impact, 6);
+      add(cue.impact, 0.4, (b, k) => {
+        const p = body(cue.target);
+        b.ring(p, 20 + 90 * k, TEAL, 10 * (1 - k), 1 - k);
+        b.star(p.x, p.y, 90 * (1 - k), "#ffffff", 1 - k, 0.4);
+      });
+      burst(cue.impact, () => body(cue.target), TEAL, 12);
+    },
+    "elyra.b": (cue) => {
+      flyingArrow(cue, { trail: { colour: GREEN, width: 6, rgb: "150,235,140" } });
+      burst(cue.impact, () => body(cue.target), GREEN, 8);
+    },
+    "elyra.ultimate": (cue) => {
+      add(cue.release, cue.impact - cue.release, (b, k) => b.compass(feet(cue.target), 92, k, k * 2), true);
+      for (let i = 0; i < 9; i++) {
+        const land = cue.impact - 0.12 + i * 0.03;
+        const side = (scatter(i, 1) - 0.5) * 150;
+        add(land - 0.26, 0.26, (b, k) => {
+          const p = body(cue.target);
+          const now = { x: p.x + (side + 70) * (1 - k) + side * 0.2 * k, y: p.y - 420 * (1 - k) };
+          b.line({ x: now.x + 22, y: now.y - 90 }, now, WARM, 5, 0.8);
+          b.star(now.x, now.y, 15, "#ffffff", 1, k * 3);
+        });
+      }
+      shake(cue.impact, 12);
+      add(cue.impact, 0.6, (b, k) => {
+        const p = body(cue.target);
+        b.ring(p, 30 + 190 * k, GOLD, 18 * (1 - k), 1 - k);
+        b.star(p.x, p.y, 170 * (1 - k), "#fff8dc", 1 - k, 0.2);
+        b.glow(p, 220 * (1 - k), "255,217,130", 0.8 * (1 - k));
+      });
+    },
+    "corin.attack": (cue) => {
+      orb(cue, cue.target, "143,92,240", 15);
+      burst(cue.impact, () => body(cue.target), VIOLET, 7);
+    },
+    "corin.a": (cue) => {
+      const palm = hand(cue.unit, 40, -78);
+      add(cue.start, cue.release - cue.start, (b, k) => b.glow(palm(), 30 + 50 * k, "255,150,60", 0.8 * k));
+      shake(cue.impact, 7);
+      cue.targets.forEach((uid, i) => {
+        orb(cue, uid, "255,150,60", 18);
+        add(cue.impact, 0.6, (b, k) => {
+          const p = body(uid);
+          b.glow({ x: p.x, y: p.y - 16 * k }, 36 + 100 * Math.sqrt(k), "255,120,40", 0.95 * (1 - k));
+          b.glow(p, 60 * (1 - k) + 10, "255,240,190", 1 - k);
+          b.ring(p, 24 + 86 * k, "#ffb04a", 9 * (1 - k), 1 - k, 0.7);
+          for (let j = 0; j < 8; j++) {
+            const a = j * 0.8 + i;
+            b.glow({ x: p.x + Math.cos(a) * 70 * k, y: p.y + Math.sin(a) * 40 * k - 60 * k }, 13 * (1 - k), "255,170,70", 1 - k);
+          }
+        });
+      });
+    },
+    "corin.b": (cue) => {
+      add(cue.release, cue.impact - cue.release, (b, k) => {
+        const p = body(cue.target);
+        b.waxSeal({ x: p.x, y: p.y - 150 * (1 - k) }, 46 * (1 + 2.4 * (1 - k) ** 2), Math.min(1, k * 2));
+      });
+      shake(cue.impact, 7);
+      add(cue.impact, 0.7, (b, k) => {
+        const p = body(cue.target);
+        b.waxSeal(p, 46, 1 - k);
+        b.ring(p, 46 + 70 * k, "#d0503c", 8 * (1 - k), 1 - k);
+      });
+      burst(cue.impact, () => body(cue.target), VIOLET, 10);
+    },
+    "corin.ultimate": (cue) => {
+      const over = hand(cue.unit, 20, -196);
+      const length = cue.impact - cue.start + 0.55;
+      add(cue.start, length, (b, k) => {
+        const { g } = b;
+        const { x, y } = over();
+        const alpha = Math.sin(Math.min(1, k * 1.1) * Math.PI);
+        b.glow({ x, y }, 120, "169,123,255", 0.7 * alpha);
+        for (const side of [-1, 1]) {
+          g.save();
+          g.translate(x, y);
+          g.globalAlpha = Math.max(0, alpha);
+          g.fillStyle = "#fbf3dc";
+          g.strokeStyle = "#5a3fa0";
+          g.lineWidth = 3;
+          g.beginPath();
+          g.moveTo(0, -26);
+          g.quadraticCurveTo(side * 34, -46, side * 66, -30);
+          g.lineTo(side * 66, 28);
+          g.quadraticCurveTo(side * 34, 12, 0, 32);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.lineWidth = 2;
+          for (let i = 0; i < 4; i++) {
+            g.beginPath();
+            g.moveTo(side * 10, -16 + i * 11);
+            g.lineTo(side * 54, -22 + i * 11);
+            g.stroke();
+          }
+          g.restore();
+        }
+        for (let i = 0; i < 34; i++) {
+          const q = k * 1.5 - 0.15 - i * 0.018;
+          if (q <= 0 || q >= 1) continue;
+          const to = body(cue.targets[i % cue.targets.length] ?? cue.target);
+          const now = along({ x, y }, { x: to.x + (scatter(i, 2) - 0.5) * 120, y: to.y + (scatter(i, 3) - 0.5) * 90 }, q, 70 + i * 3);
+          b.rune(now.x, now.y, i, 9, Math.sin(q * Math.PI));
+        }
+      });
+      shake(cue.impact, 13);
+      add(cue.impact - 0.08, 0.7, ({ g }, k) => {
+        const spots = cue.targets.map(feet);
+        const centre = middle(spots.length > 0 ? spots : [feet(cue.unit)]);
+        const reach = Math.min(1, k * 2.6);
+        for (let i = 0; i < 3; i++) {
+          const x = centre.x - 230;
+          const y = centre.y - 120 + i * 80;
+          g.globalAlpha = 1 - k;
+          g.fillStyle = i % 2 ? "#5a2fb8" : "#2a1a5e";
+          g.beginPath();
+          g.moveTo(x, y);
+          g.quadraticCurveTo(x + 220 * reach, y - 52, x + 440 * reach, y + 8);
+          g.quadraticCurveTo(x + 220 * reach, y - 14, x, y);
+          g.fill();
+          g.globalAlpha = 1;
+        }
+      });
+      cue.targets.forEach((uid, i) => {
+        add(cue.impact, 0.7, (b, k) => {
+          const p = body(uid);
+          b.glow(p, 150 * (1 - k) + 20, "143,92,240", 0.9 * (1 - k));
+          b.ring(p, 24 + 130 * k, VIOLET, 13 * (1 - k), 1 - k, 0.7);
+          for (let j = 0; j < 6; j++) b.rune(p.x + Math.cos(j * 1.05) * 100 * k, p.y + Math.sin(j * 1.05) * 70 * k, j + i, 9, 1 - k);
+        });
+        burst(cue.impact, () => body(uid), "#e2d0ff", 12);
+      });
+    },
+    "mira.attack": (cue) => {
+      orb(cue, cue.target, "255,217,130", 13);
+      add(cue.impact, 0.4, (b, k) => b.ring(body(cue.target), 16 + 60 * k, GOLD, 6 * (1 - k), 1 - k));
+    },
+    "mira.a": (cue) => {
+      for (const uid of cue.targets) {
+        add(cue.impact, 0.7, (b, k) => {
+          for (const q of [k, k - 0.18]) if (q > 0) b.ring(feet(uid), 22 + 70 * q, GREEN, 6 * (1 - q), 1 - q, 0.4);
+        }, true);
+      }
+    },
+    "mira.b": (cue) => {
+      add(cue.impact, 0.8, (b, k) => {
+        const p = feet(cue.target);
+        b.bell(p.x, p.y - 190 - 14 * k, 0.62, 1 - k * k, Math.sin(k * 18) * 0.25);
+        b.ring(p, 30 + 90 * k, GOLD, 7 * (1 - k), 1 - k, 0.4);
+      });
+    },
+    "mira.ultimate": (cue) => {
+      const squad = () => middle(allies.map(places.post));
+      add(cue.release, cue.impact - cue.release + 1.1, (b, k) => {
+        const p = squad();
+        const alpha = Math.sin(Math.min(1, k * 1.05) * Math.PI);
+        b.glow({ x: p.x, y: p.y - 170 }, 260, "255,226,150", 0.55 * alpha);
+        b.bell(p.x, p.y - 200, 1.6, alpha, Math.sin(k * 13) * 0.2 * (1 - k * 0.5));
+      });
+      for (let i = 0; i < 4; i++) {
+        const from = cue.impact - 0.1 + i * 0.22;
+        shake(from, 3);
+        add(from, 1.1, (b, k) => b.ring(squad(), 40 + 420 * k, i % 2 ? GREEN : GOLD, 12 * (1 - k), (1 - k) * 0.9, 0.4), true);
+      }
+    },
+  };
+
+  for (const cue of timeline.cues) {
+    const fallen = timeline.deaths.get(cue.unit) ?? Infinity;
+    if (fallen < cue.impact) continue;
+    if (cue.hero && cue.move !== "strike") {
+      show[`${cue.hero}.${cue.move}`]!(cue);
+      continue;
+    }
+    const monster = units.find((u) => u.uid === cue.unit)!;
+    burst(cue.impact, () => body(cue.target), "#ffffff", 6);
+    if (monster.look.type === "monster" && monster.look.monster === "wolf") {
+      add(cue.impact, 0.25, (b, k) => {
+        const p = body(cue.target);
+        const drop = 60 * Math.min(1, k * 2.5);
+        for (let i = -1; i <= 1; i++) b.line({ x: p.x + i * 16 + 14, y: p.y - 30 }, { x: p.x + i * 16 + 14 - drop / 2, y: p.y - 30 + drop }, TEAL, 7 * (1 - k), 1 - k);
+      });
+    }
+  }
+  for (const hit of timeline.hits) {
+    if (hit.kind !== "heal") continue;
+    add(hit.at, 0.9, (b, k) => {
+      const p = feet(hit.target);
+      const alpha = Math.sin(k * Math.PI);
+      b.column(p, 64, "255,226,150", alpha * 0.75);
+      for (let i = 0; i < 7; i++) b.plus(p.x + Math.sin(i * 2.4) * 40, p.y - 10 - ((k + i / 7) % 1) * 130, 6, alpha);
+    });
+  }
+  for (const { at, from, to } of timeline.transfers) add(at, 0.35, (b, k) => b.line(body(from), body(to), GOLD, 5 * (1 - k), 1 - k));
+  for (const { at, from, to } of timeline.rescues) {
+    add(at, 0.65, ({ g }, k) => {
+      const p = body(from);
+      const q = body(to);
+      g.globalAlpha = 1 - k;
+      g.strokeStyle = CYAN;
+      g.lineWidth = 6;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(p.x, p.y);
+      g.quadraticCurveTo((p.x + q.x) / 2, Math.min(p.y, q.y) - 120, q.x, q.y);
+      g.stroke();
+      g.globalAlpha = 1;
+    });
+    burst(at, () => body(to), CYAN, 12);
+  }
+  return { effects, shakes };
+}
+
+/** Marks that stay on a unit while an effect holds. `top` is the height of its health bar above the feet. */
+export function drawStatuses(b: Brush, timeline: Timeline, places: Places, unit: UnitInfo, top: number, t: number, clock: number): void {
+  const { uid } = unit;
+  const { g } = b;
+  const p = places.feet(uid);
+  const bar = p.y - top;
+  const shield = timeline.shieldAt(uid, t);
+  if (shield) {
+    const alpha = Math.min(1, (shield.until - t) * 2) * (0.75 + 0.12 * Math.sin(clock * 5));
+    const passive = shield.skill.endsWith("-P");
+    const ward = shield.skill === "H03-B";
+    b.bubble(p, passive ? "120,245,255" : ward ? "255,217,130" : "255,205,96", alpha, ward);
+  }
+  const guard = timeline.statusAt(uid, "guard", t);
+  if (guard && guard.src !== uid) {
+    g.setLineDash([7, 9]);
+    g.lineDashOffset = -clock * 40;
+    b.line(places.body(uid), places.body(guard.src), GOLD, 2.5, 0.55);
+    g.setLineDash([]);
+  }
+  const stunned = timeline.statusAt(uid, "stun", t);
+  const taunt = timeline.statusAt(uid, "taunt", t);
+  if (taunt && !stunned) {
+    const from = places.body(uid);
+    const to = places.body(taunt.src);
+    b.line({ x: from.x - 30, y: from.y }, { x: to.x + 44, y: to.y }, RED, 2, 0.35 + 0.2 * Math.sin(clock * 8));
+  }
+  let x = p.x - 30;
+  const badge = (colour: string, sign: string) => {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.arc(x, bar + 24, 10, 0, TAU);
+    g.fill();
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 1.5;
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.font = '700 15px "Alegreya Sans", sans-serif';
+    g.textAlign = "center";
+    g.fillText(sign, x, bar + 29);
+    x += 24;
+  };
+  if (taunt) badge("#c23a2a", "!");
+  const weakAtk = timeline.statusAt(uid, "weakenAtk", t);
+  if (weakAtk) badge("#3f8a3a", "↓");
+  if (timeline.statusAt(uid, "weakenMdef", t)) badge("#6a3fc0", "↓");
+  if (stunned) {
+    for (let i = 0; i < 4; i++) {
+      const a = clock * 5 + (i * TAU) / 4;
+      b.star(p.x + Math.cos(a) * 34, bar - 4 + Math.sin(a) * 9, 9, "#ffe27a", 1, a, 5);
+    }
+  }
+  if (weakAtk) {
+    // Vines from the pinning arrow.
+    g.strokeStyle = "#4d8a3f";
+    g.lineWidth = 5;
+    g.lineCap = "round";
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(p.x + side * 46, p.y + 4);
+      g.quadraticCurveTo(p.x + side * 50, p.y - 26, p.x + side * 16, p.y - 20);
+      g.quadraticCurveTo(p.x - side * 8, p.y - 14, p.x + side * 4, p.y + 2);
+      g.stroke();
+    }
+  }
+  const mark = timeline.statusAt(uid, "mark", t);
+  if (mark) {
+    const y = bar - 32 + Math.sin(clock * 4) * 5;
+    b.star(p.x, y, 20, GOLD, 1, clock * 1.5);
+    b.star(p.x, y, 11, "#ffffff", 1, clock * 1.5 + 0.78);
+  }
+}
+
+/** Ground marks under a unit. */
+export function drawGroundMarks(b: Brush, timeline: Timeline, places: Places, unit: UnitInfo, t: number, clock: number): void {
+  const mark = timeline.statusAt(unit.uid, "mark", t);
+  if (mark) b.compass(places.feet(unit.uid), 92, clamp01(mark.until - t) * 0.95, clock * 0.9);
+}

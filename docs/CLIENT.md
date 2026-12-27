@@ -1,6 +1,6 @@
 # Web client
 
-Status: **prototype**. The main base, the floor 1 battle and a live view of Auto Repeat, with no server connection. PixiJS 8 and Vite.
+Status: **prototype**. The main base, the battles of floors 1 and 2, and a live view of Auto Repeat, with no server connection. PixiJS 8 and Vite.
 
 ## Run it
 
@@ -27,7 +27,7 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 - Tap a hero, or **Find** in the Heroes panel: choose that hero. The others stroll on their own and make room when needed.
 - Drag to pan, wheel or pinch to zoom. The view follows the chosen hero until it is moved by hand.
 
-- **Adventure** or the Tower Gate: enter floor 1. Once cleared, fight it again or repeat it 5, 10 or 20 times; every repeat takes its real time. The strip at the top left follows the batch, with Watch, Stop and a summary.
+- **Adventure** or the Tower Gate: enter a floor. Once cleared, fight it again or repeat it 5, 10 or 20 times; every repeat takes its real time. The strip at the top left follows the batch, with Watch, Stop and a summary.
 - The Heroes panel shows levels, stars and Hero Souls, and raises a hero when it has enough. Floor 1 gives one Kaelen Soul.
 - The round buttons at the top right center the view and hide the interface. A tap or Escape brings it back.
 
@@ -37,13 +37,16 @@ The interface is HTML buttons, so they work with a keyboard. With reduced motion
 
 ## Battle
 
-Tower Gate, then **Enter floor 1**. The simulator runs first and returns its log; the screen only replays that log. `Timeline` places each wind-up so the blow lands on its exact tick, and every pose is a function of battle time, so skipping and changing speed cannot change a result.
+Tower Gate, then **Enter floor**. The simulator runs first and returns its log; the screen only replays that log. `Timeline` places each wind-up so the blow lands on its exact tick, and every pose is a function of battle time, so skipping and changing speed cannot change a result.
 
 - **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. `src/battle/save.ts` stands in for the server: it keeps levels, gold and the running batch in this browser's storage and applies the rules from `packages/game-data`. In the real game all of this is on the server. A new data or engine version starts the save over.
-- 1x shows the battle at half pace, because floor 1 lasts about four seconds with the placeholder numbers. 2x is the true pace.
+- 1x shows the battle at 75% of its true pace, so every skill can be read. 2x is 1.5 times the true pace.
+- **Moving heroes** (`src/scene/hero-rig.ts`): each hero is drawn from parts on a small canvas on every frame. Kaelen's parts are painted. The other three are cut from their standing picture, with arms, bow and book drawn in code until painted parts exist.
+- **Skill effects** (`src/scene/skill-effects.ts`): built once from the timeline and drawn on two canvases, one under the units and one over them. Marks that stay (shields, stun, taunt, weakening, the compass) follow the state of the log at that moment.
+- The blue bar on a party card is energy. At 100 the card glows, and the ultimate is announced with a banner. With reduced motion set, the banner does not slide and the field does not shake.
 - Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`.
 - Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
-- Only floor 1 has art. Other floors are refused.
+- Only floors 1 and 2 have art. Other floors are refused.
 - Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04). Stats are still placeholders.
 
 ## Structure
@@ -66,5 +69,5 @@ Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 
 - The walk cycles are interim. A script in `ai-workspace` (`Art/Tools/build_walk_sheets.py`) cuts the legs out of the approved idle sheets and swings them. Drawn frames can replace them in the same layout: 8 rows (facings) by 16 frames, 256 px cells.
 - Foot pivots for Elyra, Mira and Corin were measured by hand.
 - Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.
-- Elyra's battle sheet is a test built from separate parts. Her outfit there differs from the approved design. The other heroes have no attack frames, so the client moves their idle picture.
+- Elyra's walk in battle comes from a test sheet whose outfit differs slightly from the approved design.
 - The slime has no face yet; the approved study asks for one before animation.

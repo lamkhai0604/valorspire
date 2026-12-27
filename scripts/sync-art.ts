@@ -15,6 +15,7 @@ const FILES: Record<string, string> = {
   "base-day.png": "Map/MAP-01-Expanded-Clean-Interim.png",
   "kaelen-idle8.png": "Hero/Kaelen/H01-G-atlas.png",
   "kaelen-walk16.webp": "Hero/Kaelen/H01-Walk16-Interim.webp",
+  "kaelen-parts.webp": "Hero/Kaelen/Motion-v0.1/H01-Parts.webp",
   "kaelen-master.webp": "Hero/Kaelen/H01-B_Kaelen-Veyr_Master_v1.webp",
   "kaelen-portrait.webp": "Hero/Kaelen/H01-C_Kaelen-Veyr_Portrait_v1.webp",
   "elyra-idle8.webp": "Hero/Elyra/H02-G_Idle8.webp",
