@@ -3,6 +3,7 @@ import { attachInput } from "../scene/input.ts";
 import type { Save } from "../battle/save.ts";
 import { Hud } from "../ui/hud.ts";
 import { MAP_SIZE, NODES, type Building } from "../world/base-map.ts";
+import type { HeroId } from "../world/heroes.ts";
 import type { BaseWorld } from "../world/base-world.ts";
 import { Camera } from "../world/camera.ts";
 import type { Screen, Stage } from "./screen.ts";
@@ -22,7 +23,7 @@ export class BaseScreen implements Screen {
   /** The view is gliding back to the plaza. */
   private recentering = false;
 
-  constructor(stage: Stage, world: BaseWorld, save: Save, go: { prepare(floor: number | null): void; watch(): void }) {
+  constructor(stage: Stage, world: BaseWorld, save: Save, go: { prepare(floor: number | null): void; watch(): void; heroes(): void }, find: HeroId | null = null) {
     const { app } = stage;
     this.world = world;
     this.save = save;
@@ -35,10 +36,7 @@ export class BaseScreen implements Screen {
       {
         chooseBuilding: (b) => this.chooseBuilding(b),
         closePanel: () => this.closePanel(),
-        chooseHero: (id) => {
-          world.selected = id;
-          this.following = true;
-        },
+        openHeroes: go.heroes,
         enterTower: go.prepare,
         editFormation: () => go.prepare(null),
         repeat: (floor, battles) => {
@@ -53,6 +51,11 @@ export class BaseScreen implements Screen {
       },
       this.listeners.signal,
     );
+
+    if (find) {
+      world.selected = find;
+      this.following = true;
+    }
 
     // Coming back after a batch ended: say what it earned.
     save.tickAuto(Date.now());
