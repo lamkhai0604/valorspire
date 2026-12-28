@@ -270,4 +270,40 @@ describe("prototype save", () => {
     expect(new Set(again.gear.map((g) => g.id)).size).toBe(again.gear.length);
     expect(again.wear(1, "H08")).toBe(true);
   });
+
+  it("Rhea helps on floor 5 only until it is cleared, then joins on the bench once", () => {
+    const store = memory();
+    const save = new Save(store);
+    expect(save.hasGuest(4)).toBe(false);
+    expect(save.hasGuest(5)).toBe(true);
+    expect(save.owns("H05")).toBe(false);
+    expect(save.settle(5, "loss").first).toBeNull();
+    expect(save.owns("H05")).toBe(false);
+    const win = save.settle(5, "win");
+    expect(win.first?.joins).toEqual({ templateId: "H05", level: 4 });
+    expect(save.hero("H05")).toEqual({ level: 4, xp: 0, stars: 1, souls: 0 });
+    expect(save.reserve).toContain("H05");
+    expect(save.hasGuest(5)).toBe(false);
+    expect(new Save(store).owns("H05")).toBe(true);
+  });
+
+  it("a player who already called Rhea keeps her as she is when floor 5 is cleared", () => {
+    const save = new Save(null);
+    save.addTestShards(1000);
+    // Summoning until she comes, the same as a player who called her before floor 5.
+    for (let seed = 1; !save.owns("H05") && seed < 200; seed++) save.summon(10, seed);
+    expect(save.owns("H05")).toBe(true);
+    const before = save.hero("H05");
+    save.settle(5, "win");
+    expect(save.hero("H05")).toEqual(before);
+  });
+
+  it("keeps the progress of a save from the build before floors 4 and 5", () => {
+    const store = memory();
+    const hero = { level: 3, xp: 5, stars: 1, souls: 1 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.12.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, lineup: ["H01", "H02", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3], gold: 360, shards: 9, auto: null }));
+    const save = new Save(store);
+    expect([save.highestFloor, save.gold, save.shards, save.hero("H01")]).toEqual([3, 360, 9, hero]);
+  });
 });
+

@@ -94,7 +94,7 @@ describe("auto repeat", () => {
   });
 
   it("stops after a win in which someone fell", () => {
-    const state = run(plan(4, 20), squad(1));
+    const state = run(plan(4, 20, 2), squad(2));
     expect(state.stop).toBe("casualty");
     expect(state.battles.at(-1)!.outcome).toBe("win");
     expect(state.battles.at(-1)!.fallen).toContain("H01");

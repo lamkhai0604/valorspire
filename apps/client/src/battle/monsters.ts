@@ -1,6 +1,6 @@
 import { BATTLE_HERO_HEIGHT } from "./sizes.ts";
 
-export type MonsterId = "slime" | "wolf" | "goblinWarrior" | "goblinArcher";
+export type MonsterId = "slime" | "wolf" | "goblinWarrior" | "goblinArcher" | "goblinGuard" | "goblinShaman" | "goblinChieftain" | "riftSpawn";
 
 interface Frame {
   x: number;
@@ -38,9 +38,11 @@ export interface MonsterArt {
   mark: "none" | "claws" | "slash";
   /** Runs on two legs instead of leaping. */
   runs: boolean;
+  /** Colour laid over the picture, for creatures that borrow another's sheet. */
+  tint?: number;
 }
 
-export const MONSTERS: Record<MonsterId, MonsterArt> = {
+const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
   slime: {
     name: "Starshard Slime",
     file: "slime.webp",
@@ -132,7 +134,80 @@ export const MONSTERS: Record<MonsterId, MonsterArt> = {
     mark: "none",
     runs: true,
   },
+  // Heights from the monster brief: the Guard is as tall as Kaelen, the Shaman 85%, the Chieftain 130% with his crest.
+  goblinGuard: {
+    name: "Goblin Guard",
+    file: "goblin-guard.webp",
+    sheet: { width: 2048, height: 877 },
+    frames: {
+      stand: { x: 86, y: 94, width: 588, height: 727, pivot: { x: 375, y: 772 } },
+      crouch: { x: 769, y: 197, width: 520, height: 611, pivot: { x: 1105, y: 768 } },
+      leap: { x: 1324, y: 66, width: 685, height: 728, pivot: { x: 1755, y: 768 } },
+    },
+    scale: BATTLE_HERO_HEIGHT / 640,
+    bar: 182,
+    centre: 74,
+    shadow: 56,
+    reach: 104,
+    lanes: [-22, 32],
+    bounds: { count: 4, lift: 6 },
+    strikeLift: 8,
+    leapCentre: 0,
+    wobble: 0.008,
+    mark: "slash",
+    runs: true,
+  },
+  goblinShaman: {
+    name: "Goblin Shaman",
+    file: "goblin-shaman.webp",
+    sheet: { width: 2048, height: 877 },
+    frames: {
+      stand: { x: 57, y: 121, width: 519, height: 714, pivot: { x: 415, y: 800 } },
+      crouch: { x: 692, y: 45, width: 542, height: 791, pivot: { x: 1000, y: 802 } },
+      leap: { x: 1294, y: 256, width: 693, height: 579, pivot: { x: 1765, y: 802 } },
+    },
+    scale: (BATTLE_HERO_HEIGHT * 0.85) / 520,
+    bar: 160,
+    centre: 60,
+    shadow: 44,
+    reach: 0,
+    lanes: [0, 0],
+    bounds: { count: 1, lift: 0 },
+    strikeLift: 0,
+    leapCentre: 0,
+    wobble: 0.012,
+    mark: "none",
+    runs: true,
+  },
+  goblinChieftain: {
+    name: "Goblin Chieftain",
+    file: "goblin-chieftain.webp",
+    sheet: { width: 2048, height: 877 },
+    frames: {
+      stand: { x: 37, y: 47, width: 610, height: 806, pivot: { x: 375, y: 808 } },
+      crouch: { x: 687, y: 44, width: 633, height: 809, pivot: { x: 1053, y: 808 } },
+      leap: { x: 1348, y: 54, width: 665, height: 800, pivot: { x: 1723, y: 808 } },
+    },
+    scale: (BATTLE_HERO_HEIGHT * 1.3) / 750,
+    bar: 226,
+    centre: 92,
+    shadow: 66,
+    reach: 112,
+    lanes: [-26, 36],
+    bounds: { count: 4, lift: 7 },
+    strikeLift: 10,
+    leapCentre: 0,
+    wobble: 0.008,
+    mark: "slash",
+    runs: true,
+  },
 };
 
 /** Enemy templates that have art. Floors with any other enemy cannot be shown yet. */
-export const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { M01: "slime", M02: "wolf", M03: "goblinWarrior", M04: "goblinArcher" };
+export const MONSTERS: Record<MonsterId, MonsterArt> = {
+  ...ART,
+  // PLACEHOLDER: floor 5's rift spawn has no art yet, so it is a small slime in the rift's purple.
+  riftSpawn: { ...ART.slime, name: "Rift Spawn", scale: ART.slime.scale * 0.8, bar: 82, centre: 30, shadow: 40, reach: 56, tint: 0xa98bff },
+};
+
+export const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { M01: "slime", M02: "wolf", M03: "goblinWarrior", M04: "goblinArcher", M05: "goblinGuard", M06: "goblinShaman", M07: "goblinChieftain", E07: "riftSpawn" };

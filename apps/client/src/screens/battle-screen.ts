@@ -1,6 +1,6 @@
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
 import { fightFloor, type Battle } from "../battle/setup.ts";
-import { ENTRANCE_SECONDS } from "../battle/stage.ts";
+import { entranceSeconds, riftOf } from "../battle/rift.ts";
 import { Timeline } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt, type Moment } from "../scene/battle-scene.ts";
 import { BattleHud, type Speed } from "../ui/battle-hud.ts";
@@ -24,16 +24,18 @@ export class BattleScreen implements Screen {
   private readonly showResult: (result: Result) => void;
   private speed: Speed;
   private entered = 0;
+  private readonly entrance: number;
   private t = 0;
   private since = 0;
   private resultShown = false;
 
   constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: (speed: Speed) => ResultActions) {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    this.battle = fightFloor(floor, seed, save.squad, save.formation);
+    this.battle = fightFloor(floor, seed, save.squad, save.formation, save.hasGuest(floor));
     // Settled at once, as the server will do, so leaving early changes nothing.
     ({ gains: this.gains, first: this.first } = save.settle(floor, this.battle.result.outcome));
     this.timeline = new Timeline(this.battle.result, this.battle.units);
+    this.entrance = entranceSeconds(floor);
     this.speed = speed;
     this.scene = new BattleScene(stage.app, { base: stage.art, battle: art }, floor, this.battle.units, this.timeline, stage.calm);
     this.hud = new BattleHud(stage.hudRoot, floor, this.battle.units, stage.artUrl, {
@@ -43,7 +45,7 @@ export class BattleScreen implements Screen {
         this.speed = value;
       },
       skip: () => {
-        this.entered = ENTRANCE_SECONDS;
+        this.entered = this.entrance;
         this.t = this.timeline.duration;
       },
     }, stage.calm, { leave: () => actions(this.speed).leave() });
@@ -57,16 +59,18 @@ export class BattleScreen implements Screen {
 
   update(seconds: number): void {
     let moment: Moment;
-    if (this.entered < ENTRANCE_SECONDS) {
+    if (this.entered < this.entrance) {
       this.entered += seconds * this.speed;
-      moment = { phase: "entrance", k: this.entered / ENTRANCE_SECONDS };
+      moment = { phase: "entrance", k: Math.min(1, this.entered / this.entrance) };
     } else if (this.t < this.timeline.duration) {
       this.t = Math.min(this.timeline.duration, this.t + seconds * PACE * this.speed);
       moment = { phase: "fight", t: this.t };
     } else {
       this.since += seconds;
       moment = { phase: "over", since: this.since, won: this.won };
-      if (this.since >= OUTRO_SECONDS && !this.resultShown) this.finish();
+      // After a win on floor 5 the shadow says its line before the result covers the field.
+      const outro = this.won ? (riftOf(this.battle.floor)?.farewell ?? OUTRO_SECONDS) : OUTRO_SECONDS;
+      if (this.since >= outro && !this.resultShown) this.finish();
     }
     this.scene.update(seconds, moment);
     this.hud.update(this.timeline, this.t);

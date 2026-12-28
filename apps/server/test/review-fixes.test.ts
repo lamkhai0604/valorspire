@@ -37,7 +37,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const stored = row.input as unknown as BattleInput;
     expect(stored.encounter.timeLimitTicks).toBe(1200);
     expect(stored.helper?.member.templateId).toBe("H05");
-    expect(Object.keys(stored.enemies).sort()).toEqual(["E01", "E02", "E03", "E04", "E05", "E06"]);
+    expect(Object.keys(stored.enemies).sort()).toEqual(["E07", "M02", "M03", "M04", "M06", "M07"]);
     expect(Object.keys(stored.heroes)).toContain("H05");
     expect(Object.keys(stored.heroes)).toHaveLength(5);
 

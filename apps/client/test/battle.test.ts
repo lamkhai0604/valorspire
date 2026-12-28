@@ -82,9 +82,9 @@ describe("battle replay", () => {
     expect(bannerAt(timeline, 0)).toBeNull();
   });
 
-  it("refuses floors that have no art yet", () => {
-    expect(PLAYABLE_FLOORS).toEqual([1, 2, 3]);
-    expect(() => fightFloor(4, 1)).toThrow(/cannot be shown/);
+  it("shows floors 1 to 5 and refuses floors that have no art yet", () => {
+    expect(PLAYABLE_FLOORS).toEqual([1, 2, 3, 4, 5]);
+    expect(() => fightFloor(6, 1)).toThrow(/cannot be shown/);
   });
 });
 
@@ -94,13 +94,19 @@ describe("battle staging", () => {
       const { timeline, units } = replay(seed, floor);
       const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
       for (const unit of units) {
-        let before = homeOf(unit);
+        let before: { x: number; y: number } | null = unit.from ?? homeOf(unit);
         for (let t = 0; t <= timeline.duration + 1; t += 1 / 120) {
           const pose = fightPose(unit, timeline, posts, t, t);
+          // A later wave or a guest is not there yet, and comes on from the edge of the field.
+          if (!pose && t < timeline.arrivalOf(unit.uid)) {
+            before = null;
+            continue;
+          }
           if (!pose) {
             expect(timeline.deaths.get(unit.uid)).toBeLessThan(t);
             break;
           }
+          before ??= pose;
           expect(Object.values(pose).every((v) => typeof v !== "number" || Number.isFinite(v))).toBe(true);
           expect(pose.x).toBeGreaterThan(0);
           expect(pose.x).toBeLessThan(ARENA_SIZE.width);
@@ -130,3 +136,38 @@ describe("battle staging", () => {
     expect(x + ARENA_SIZE.width * scale).toBeGreaterThanOrEqual(width - 0.5);
   });
 });
+
+describe("floors 4 and 5", () => {
+  it("floor 5 brings its later waves and the guest on at the times of the log", () => {
+    const battle = fightFloor(5, 3, undefined, undefined, true);
+    const timeline = new Timeline(battle.result, battle.units);
+    const guest = battle.units.find((u) => u.uid === "H")!;
+    expect(guest).toMatchObject({ guest: true, side: "ally", look: { type: "hero", hero: "rhea" }, level: 4 });
+    // Rhea comes with the second wave out of the rift.
+    expect(timeline.arrivalOf("H")).toBe(timeline.waves[1]);
+    expect(timeline.arrivalOf("A0")).toBe(0);
+    expect(timeline.arrivalOf("E0-0")).toBe(0);
+    expect(timeline.waves[0]).toBe(0);
+    for (const [i, at] of timeline.waves.entries()) for (const unit of battle.units.filter((u) => u.uid.startsWith(`E${i}-`))) expect(timeline.arrivalOf(unit.uid)).toBe(at);
+    const posts = (uid: string) => postOf(battle.units.find((u) => u.uid === uid)!);
+    expect(fightPose(guest, timeline, posts, timeline.waves[1]! - 0.1, 0)).toBeNull();
+    expect(fightPose(guest, timeline, posts, timeline.waves[1]! + 0.5, 0)).not.toBeNull();
+    // Everything on floor 5 steps out of the rift, the first wave included.
+    const first = battle.units.find((u) => u.uid === "E0-0")!;
+    expect(fightPose(first, timeline, posts, 0, 0)).toMatchObject(first.from!);
+  });
+
+  it("has no guest on floor 5 unless asked, and none on floor 4", () => {
+    expect(fightFloor(5, 3).units.some((u) => u.guest)).toBe(false);
+    expect(fightFloor(4, 3, undefined, undefined, true).units.some((u) => u.guest)).toBe(false);
+  });
+
+  it("the Goblin Shaman's heal is its own action, aimed at a goblin", () => {
+    const battle = fightFloor(4, 1, NEWCOMERS.map((m) => ({ ...m, level: 2 })));
+    const timeline = new Timeline(battle.result, battle.units);
+    const heals = timeline.cues.filter((c) => c.skill === "M06-S");
+    expect(heals.length).toBeGreaterThan(0);
+    for (const cue of heals) expect(cue.targets.every((uid) => uid.startsWith("E"))).toBe(true);
+  });
+});
+

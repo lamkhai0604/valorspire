@@ -83,6 +83,7 @@ export function validateBattleInput(input: BattleInput): void {
     if (!inRange(h.member.level, 1, MAX_LEVEL)) fail(`helper level must be 1-${MAX_LEVEL}`);
     if (!inRange(h.member.stars, MIN_STARS, MAX_STARS)) fail(`helper stars must be ${MIN_STARS}-${MAX_STARS}`);
     if (!inRange(h.joinAtTick, 0, encounter.timeLimitTicks)) fail("helper joinAtTick is outside the time limit");
+    if (h.joinWithWave !== undefined && (encounter.mode !== "survival" || !inRange(h.joinWithWave, 0, encounter.waves.length - 1))) fail("helper joinWithWave must name a wave of a survival encounter");
     const t = input.heroes[h.member.templateId];
     if (!t) fail(`unknown helper template ${h.member.templateId}`);
     validateTemplate(t, "helper");

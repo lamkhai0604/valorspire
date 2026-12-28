@@ -31,7 +31,7 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 - The Heroes panel shows levels, stars and Hero Souls, and raises a hero when it has enough. Floor 1 gives one Kaelen Soul.
 - The round buttons at the top right center the view and hide the interface. A tap or Escape brings it back.
 
-The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until the floor in `SUMMON_OPENS`. The real game opens it after floor 5, which the server enforces; this prototype opens it after floor 3 because floors 4 and 5 cannot be played here yet. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.
+The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until the floor in `SUMMON_OPENS`: after floor 5, the same rule the server enforces. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.
 
 The interface is HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or breathe and petals are off.
 
@@ -73,3 +73,8 @@ Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 
 - Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.
 - Elyra's walk in battle comes from a test sheet whose outfit differs slightly from the approved design.
 - The slime has no face yet; the approved study asks for one before animation.
+
+## Floors 4 and 5
+
+Floor 4, Rootbound Shrine, brings the Goblin Guard and the Goblin Shaman, whose heal is shown as its own action. Floor 5, Astral Court, is survival: a shadow opens a rift before the fight, the rift releases waves of 5, 7 and 10, and Rhea joins as a guest with the second wave until the floor's first clear. After a win the shadow says one line and fades. The shadow, the rift and the Rift Spawn (a small purple slime) are placeholders drawn in code until they have art; their settings are in `src/battle/rift.ts` and `src/scene/rift-show.ts`. Units that arrive later, from the rift or with a wave, walk on at the time of their log event, and a wave's arrival never changes what the log decided.
+

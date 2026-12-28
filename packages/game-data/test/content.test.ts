@@ -16,13 +16,13 @@ describe("placeholder content bundle", () => {
     expect(() => validateGameData(d)).not.toThrow();
   });
 
-  it("covers the 0.1 scope: 6 heroes over 5 roles, 4 monsters and 6 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
+  it("covers the 0.1 scope: 6 heroes over 5 roles, 7 monsters and 7 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
     const heroes = Object.values(d.heroes);
     expect(heroes).toHaveLength(6);
     expect(new Set(heroes.map((h) => h.role)).size).toBe(5);
     expect(heroes.every((h) => h.kit)).toBe(true);
     expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "epic"]));
-    expect(Object.keys(d.enemies)).toHaveLength(10);
+    expect(Object.keys(d.enemies)).toHaveLength(14);
     expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
     expect(d.floors[4]!.encounter.mode).toBe("survival");
     expect(d.floors.slice(0, 4).every((f) => f.encounter.mode === "normal")).toBe(true);
@@ -117,7 +117,7 @@ describe("placeholder difficulty curve (smoke only; real balance is owned by des
     expect(clean("1-2-1")).toBeLessThan(20);
   });
 
-  // Measured on seeds 1-200 with the hero kits, all starters 1-star common: level 3 wins about 51%, levels 4 and 5 always. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
+  // Measured on seeds 1-200 with the hero kits, all starters 1-star common, Rhea L4 Rhea joining with wave 2: level 3 never wins, level 4 wins about 78%, level 5 always; without her even level 5 never wins. These tests pin one losing and one winning seed so the infirmary loop can be exercised.
   it("seed 1: floor 5 survival beats a new squad even with its helper, so the loss and infirmary loop can be tested", () => {
     const r = fight(f5.encounter, d.starterSquad, 1, f5.helper);
     expect(r.outcome).toBe("loss");
@@ -158,5 +158,31 @@ describe("validateGameData catches broken bundles", () => {
     const g = clone();
     breakIt(g);
     expect(() => validateGameData(g)).toThrow(GameDataError);
+  });
+
+  it("floor 4 shows the Goblin Shaman healing a hurt goblin, and floor 5 brings out the Chieftain's horn", () => {
+    const f4 = d.floors[3]!;
+    const heals = fight(f4.encounter, atLevel(2), 1).log.filter((e) => e.type === "heal" && e.skill === "M06-S");
+    expect(heals.length).toBeGreaterThan(0);
+    const horn = fight(f5.encounter, atLevel(4), 1, f5.helper).log.filter((e) => e.type === "skill" && e.skill === "M07-S");
+    expect(horn.length).toBeGreaterThan(0);
+  });
+
+  it("floor 5: the rift releases waves of 5, 7 and 10, with the Chieftain in the last", () => {
+    expect(f5.encounter.waves.map((w) => w.enemies.length)).toEqual([5, 7, 10]);
+    expect(f5.encounter.waves[2]!.enemies.map((e) => e.templateId)).toContain("M07");
+    const r = fight(f5.encounter, atLevel(5), 1, f5.helper);
+    expect(r.log.filter((e) => e.type === "spawn").map((e) => (e.type === "spawn" ? e.wave : -1))).toEqual([0, 1, 2]);
+    // Rhea comes with the second wave, which the squad cannot hold alone.
+    const second = r.log.find((e) => e.type === "spawn" && e.wave === 1)!;
+    expect(r.log.find((e) => e.type === "join")!.t).toBe(second.t);
+    for (const seed of [1, 2, 3, 4, 5]) expect(fight(f5.encounter, atLevel(5), seed).outcome).toBe("loss");
+  });
+
+  it("D2-a: seed 1 at level 4 is won by Rhea alone after the whole squad fell", () => {
+    const r = fight(f5.encounter, atLevel(4), 1, f5.helper);
+    expect(r.outcome).toBe("win");
+    expect(r.fallenHeroIds).toHaveLength(4);
+    expect(r.helper?.alive).toBe(true);
   });
 });

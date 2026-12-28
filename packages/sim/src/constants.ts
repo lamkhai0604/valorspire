@@ -1,11 +1,11 @@
-export const ENGINE_VERSION = "0.12.0";
+export const ENGINE_VERSION = "0.13.0";
 export const TICKS_PER_SECOND = 10;
 
 export const MAX_SQUAD_SIZE = 4;
 export const HERO_SLOTS = 4;
 /** The helper stands in the rearmost rank. */
 export const HELPER_SLOT = 4;
-export const ENEMY_SLOTS = 6;
+export const ENEMY_SLOTS = 10;
 export const MAX_LEVEL = 100;
 export const MIN_STARS = 1;
 export const MAX_STARS = 6;

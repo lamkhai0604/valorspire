@@ -8,9 +8,5 @@ export const HOME_COUNTERS = {
   gold: true,
 } as const;
 
-/**
- * PROTOTYPE ONLY: the summoning circle opens after floor 5 (owner decision D2),
- * and the server keeps that rule. Floors 4 and 5 cannot be played here yet, so
- * the prototype opens it after floor 3.
- */
-export const SUMMON_OPENS = 3;
+/** The summoning circle opens after floor 5 (owner decision D2). The server keeps the same rule. */
+export const SUMMON_OPENS = 5;
