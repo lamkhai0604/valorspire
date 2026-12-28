@@ -107,11 +107,12 @@ describe("battle staging", () => {
             break;
           }
           before ??= pose;
-          expect(Object.values(pose).every((v) => typeof v !== "number" || Number.isFinite(v))).toBe(true);
-          expect(pose.x).toBeGreaterThan(0);
-          expect(pose.x).toBeLessThan(ARENA_SIZE.width);
+          // Asserting only on a problem keeps this fast: it looks at hundreds of thousands of poses.
+          const finite = Object.values(pose).every((v) => typeof v !== "number" || Number.isFinite(v));
+          const inside = pose.x > 0 && pose.x < ARENA_SIZE.width;
           // A dash covers ground quickly, but a unit must never teleport.
-          expect(Math.hypot(pose.x - before.x, pose.y - before.y), `${unit.uid} at ${t.toFixed(3)}`).toBeLessThan(35);
+          const step = Math.hypot(pose.x - before.x, pose.y - before.y);
+          if (!finite || !inside || !(step < 35)) expect.fail(`seed ${seed}, floor ${floor}: ${unit.uid} at ${t.toFixed(3)} s, step ${step.toFixed(1)}, ${JSON.stringify(pose)}`);
           before = pose;
         }
       }
