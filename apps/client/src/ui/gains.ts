@@ -1,4 +1,5 @@
 import { gearName, levelCap, xpToNext, type GearDrop } from "@valorspire/game-data";
+import type { Rarity } from "@valorspire/sim";
 import type { FirstClear, HeroGain } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { HEROES } from "../world/heroes.ts";
@@ -11,6 +12,9 @@ export const firstName = (templateId: string) => heroArt(templateId).name.split(
 /** Gold, Souls and Name Shards of a first clear in one line. */
 export const rewardText = ({ gold, souls, shards, gear, joins }: FirstClear): string =>
   [...(joins ? [STRINGS.joins(firstName(joins.templateId))] : []), STRINGS.goldReward(gold), ...Object.entries(souls).map(([id, count]) => STRINGS.soulReward(firstName(id), count)), STRINGS.shards(shards), ...gear.map(gearName)].join(", ");
+
+/** The rarity by name and colour: Common light blue, Rare purple, Epic gold (`--common`, `--rare`, `--epic`). */
+export const rarityBadge = (rarity: Rarity): HTMLElement => el("span", `rarity is-${rarity}`, STRINGS.rarity[rarity]);
 
 /** Dropped gear in one line. The same piece found twice is counted. */
 export function foundText(found: readonly GearDrop[]): string {

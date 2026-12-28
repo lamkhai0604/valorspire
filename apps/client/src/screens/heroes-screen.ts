@@ -2,7 +2,7 @@ import { GEAR_SLOTS, gainXp, levelCap, nextStar, placeholderData, xpToNext } fro
 import type { Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { el, picture, press } from "../ui/dom.ts";
-import { firstName, heroArt, xpBar, xpText } from "../ui/gains.ts";
+import { firstName, heroArt, xpBar, xpText, rarityBadge } from "../ui/gains.ts";
 import { HERO_PROFILES, shownSkills, shownStats, type ShownSkill, type ShownStat } from "../ui/hero-card.ts";
 import { gearTile } from "../ui/gear-art.ts";
 import { skillIcon } from "../ui/icons.ts";
@@ -84,7 +84,7 @@ export class HeroesScreen implements Screen {
       const hero = this.save.hero(id);
       const text = el("span", "heroes-card-text");
       text.append(el("b", "", firstName(id)), el("small", "", HERO_CLASS_TEXT[HERO_FOR_TEMPLATE[id]!]), el("small", "", `${STRINGS.level(hero.level)} · ${stars(hero.stars)}`));
-      const card = press("heroes-card", [picture("heroes-face", this.artUrl(heroArt(id).portrait)), text], () => this.change(() => {
+      const card = press("heroes-card", [picture(`heroes-face is-${placeholderData.heroes[id]!.rarity}`, this.artUrl(heroArt(id).portrait)), text], () => this.change(() => {
         this.chosen = id;
         this.preview = false;
       }));
@@ -123,7 +123,8 @@ export class HeroesScreen implements Screen {
         () => art.replaceChildren(picture("heroes-fallback", this.artUrl(heroArt(id).portrait))),
       );
     }
-    const line = el("p", "", `${HERO_CLASS_TEXT[hero]} · ${STRINGS.rarity[placeholderData.heroes[id]!.rarity]} `);
+    const line = el("p", "", `${HERO_CLASS_TEXT[hero]} `);
+    line.append(rarityBadge(placeholderData.heroes[id]!.rarity), " ");
     line.append(el("span", "heroes-stars", stars(shown)));
     const text = el("div", "");
     text.append(el("h2", "heroes-name", heroArt(id).name), line);

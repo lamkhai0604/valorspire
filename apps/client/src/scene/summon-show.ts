@@ -2,7 +2,7 @@ import type { Rarity } from "@valorspire/sim";
 import type { Sound } from "../ui/sound.ts";
 import type { Point } from "../world/geometry.ts";
 
-/** Colours of the light behind the glass, `r,g,b`. It climbs through the rarities, so an Epic keeps the player guessing. */
+/** Same colours as `--common`, `--rare` and `--epic` in style.css. The light behind the glass, `r,g,b`. It climbs through the rarities, so an Epic keeps the player guessing. */
 export const RARITY_LIGHT: Record<Rarity, string> = { common: "143,208,255", rare: "190,140,255", epic: "255,205,90" };
 const ORDER: readonly Rarity[] = ["common", "rare", "epic"];
 const rank = (rarity: Rarity): number => ORDER.indexOf(rarity);
