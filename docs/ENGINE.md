@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.12.0)
+# Battle simulator contract (engine 0.14.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -140,3 +140,9 @@ Log events, in resolution order (array order within a tick is the order things h
 ## Performance
 
 `npm run bench` on the floor 5 placeholder: about 0.4 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate about two thousand of battles per second.
+
+## Quarry, chill and wounded targets (0.14)
+
+- **Quarry:** a mark only its owner can use. An action with `preferQuarry` goes to the owner's living quarry wherever it stands, `quarry` replaces the damage numbers against it, `secondCut` adds one hit for each new quarry, and the `wary` talent lowers what the owner takes from it.
+- **Chill:** does nothing alone. With the `frostBud` passive, a second chill is used up together with the first and stuns. The same target cannot freeze again before `cooldownTicks` have passed; until then a chill only renews its time. The `chilled` talent looks at the target before the new chill. There is no stun immunity yet.
+- **Wounded:** `wounded` replaces the damage numbers against a target that is below `belowPct` before the hit.
