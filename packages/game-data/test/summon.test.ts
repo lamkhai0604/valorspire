@@ -58,7 +58,7 @@ describe("summon", () => {
 
   it("shows honest rates while a rarity has no heroes", () => {
     expect(summonRates(FULL)).toEqual(SUMMON_RATES);
-    expect(summonRates(placeholderData.heroes)).toEqual({ common: 950, rare: 0, epic: 50 });
+    expect(summonRates(placeholderData.heroes)).toEqual({ common: 700, rare: 250, epic: 50 });
     expect(Object.values(summonRates({ C1: { id: "C1", rarity: "common" } })).reduce((a, b) => a + b)).toBe(1000);
   });
 });

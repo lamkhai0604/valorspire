@@ -11,12 +11,12 @@
  * server and client can be built and tested before real content lands.
  * Replace the whole file when approved content arrives and bump DATA_VERSION.
  */
-import { CORIN, ELYRA, GARRICK, KAELEN, MIRA, RHEA } from "./kits.ts";
+import { CORIN, ELYRA, GARRICK, KAELEN, MIRA, RHEA, SERAPHINE, SYLAS } from "./kits.ts";
 import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.12-placeholder";
+export const DATA_VERSION = "0.0.13-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -61,9 +61,20 @@ const heroList: HeroDef[] = [
     kit: RHEA, rules: [],
   },
   {
+    // Fragile in front of anyone who hits back, so he needs a leader beside him.
+    id: "H06", name: "Assassin (placeholder)", role: "assassin", rarity: "rare", damageType: "physical",
+    stats: s(225, 25, 9, 0, 8, 9, 1, 150),
+    kit: SYLAS, rules: [],
+  },
+  {
     id: "H08", name: "Tank B (placeholder)", role: "tank", rarity: "common", damageType: "physical",
     stats: s(410, 12, 27, 0, 12, 15, 1, BASE_CRIT),
     kit: GARRICK, rules: [],
+  },
+  {
+    id: "H09", name: "Mage B (placeholder)", role: "mage", rarity: "rare", damageType: "magic",
+    stats: s(180, 6, 5, 30, 18, 13, 3, BASE_CRIT),
+    kit: SERAPHINE, rules: [],
   },
 ];
 

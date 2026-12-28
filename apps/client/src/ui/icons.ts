@@ -63,6 +63,10 @@ const SKILL_ICONS = {
   seal: '<circle cx="12" cy="10" r="6.500"/><path d="M9 16l-2 6 5-3 5 3-2-6M9.500 10l2 2 3-4"/>',
   hammer: '<path d="M12 6l6 6 3-3-6-6zM14 9 4 19l2 2 10-10"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3M12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21"/>',
+  dagger: '<path d="M20 3c-7 1-11 5-13 10l4 4c5-2 9-6 9-14zM6 12l6 6M8.500 15.500 4 20"/>',
+  moth: '<path d="M12 8v9M12 10C9 4 4 4 3 5c0 5 3 8 9 7M12 10c3-6 8-6 9-5 0 5-3 8-9 7M12 13c-4 0-6 3-5 7 3 0 5-3 5-6M12 13c4 0 6 3 5 7-3 0-5-3-5-6"/>',
+  frost: '<path d="M12 2v20M3.500 7l17 10M20.500 7l-17 10M9 3.500l3 3 3-3M9 20.500l3-3 3 3"/>',
+  prism: '<path d="M12 2l6 6v8l-6 6-6-6V8zM6 8h12M12 2v20"/>',
   talent: '<path d="M12 3l2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.400 6.700 19.400l1.200-6L3.400 9.300l6-.7z"/>',
 } as const;
 export type SkillIcon = keyof typeof SKILL_ICONS;

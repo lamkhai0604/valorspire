@@ -30,6 +30,91 @@ const SLASH = new Path2D("M-130 -155 Q236 -96 110 118 Q190 -68 -130 -155");
 const SLASH_EDGE = new Path2D("M-130 -155 Q236 -96 110 118");
 
 const BRONZE = "#f0b768";
+const MOTH = "#8fe9ee";
+const NIGHT = "#6d4fc4";
+const ICE = "#c9f4ff";
+
+/** A night moth, Sylas's sign. `open` 0..1 spreads its wings. */
+function moth({ g }: Brush, p: Point, size: number, alpha: number, open: number): void {
+  if (alpha <= 0) return;
+  g.save();
+  g.translate(p.x, p.y);
+  g.scale(size, size);
+  g.globalAlpha = Math.min(1, alpha);
+  g.lineWidth = 2.5;
+  for (const side of [-1, 1]) {
+    g.save();
+    g.scale(side * (0.35 + 0.65 * open), 1);
+    g.fillStyle = "#3a2a6e";
+    g.strokeStyle = MOTH;
+    g.beginPath();
+    g.moveTo(0, -4);
+    g.bezierCurveTo(8, -26, 34, -30, 40, -20);
+    g.bezierCurveTo(40, -4, 24, 6, 6, 4);
+    g.bezierCurveTo(22, 8, 24, 24, 15, 32);
+    g.bezierCurveTo(6, 28, 1, 16, 0, 6);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.arc(25, -14, 4, 0, TAU);
+    g.stroke();
+    g.restore();
+  }
+  g.fillStyle = "#efe6ff";
+  g.beginPath();
+  g.ellipse(0, 2, 2.6, 11, 0, 0, TAU);
+  g.fill();
+  g.restore();
+}
+
+/** One crystal standing on `p`, leaning by `lean`. */
+function crystal({ g }: Brush, p: Point, width: number, height: number, lean: number, alpha: number): void {
+  if (height <= 1 || alpha <= 0) return;
+  g.save();
+  g.translate(p.x, p.y);
+  g.rotate(lean);
+  g.globalAlpha = alpha;
+  const shape = (points: ReadonlyArray<readonly [number, number]>, fill: string) => {
+    g.beginPath();
+    for (const [x, y] of points) g.lineTo(x * width, -y * height);
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+  };
+  shape([[-0.5, 0], [-0.42, 0.68], [0, 1], [0.42, 0.68], [0.5, 0]], "#7cc8ee");
+  shape([[-0.5, 0], [-0.42, 0.68], [0, 1], [-0.08, 0.6], [-0.1, 0]], "#e6fbff");
+  shape([[0.2, 0], [0.16, 0.6], [0, 1], [0.42, 0.68], [0.5, 0]], "#4f98d8");
+  g.strokeStyle = "#2f6fae";
+  g.lineWidth = 2;
+  g.lineJoin = "round";
+  g.beginPath();
+  for (const [x, y] of [[-0.5, 0], [-0.42, 0.68], [0, 1], [0.42, 0.68], [0.5, 0]] as const) g.lineTo(x * width, -y * height);
+  g.stroke();
+  g.restore();
+}
+
+/** Six arms with small branches. */
+function flake({ g }: Brush, x: number, y: number, r: number, colour: string, alpha: number, turn: number): void {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.globalAlpha = Math.max(0, Math.min(1, alpha));
+  g.strokeStyle = colour;
+  g.lineWidth = Math.max(1.4, r * 0.16);
+  g.lineCap = "round";
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    g.rotate(TAU / 6);
+    g.moveTo(0, 0);
+    g.lineTo(0, -r);
+    g.moveTo(-r * 0.3, -r * 0.85);
+    g.lineTo(0, -r * 0.55);
+    g.lineTo(r * 0.3, -r * 0.85);
+  }
+  g.stroke();
+  g.restore();
+}
 const ease01 = (k: number): number => k * k * (3 - 2 * k);
 
 /** Repeatable scatter, so a paused or reloaded battle looks the same. */
@@ -158,7 +243,194 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
       }
     });
 
+  /** Two thin crescent cuts that cross. */
+  const crossCut = (at: number, target: string, size: number, turn: number, length = 0.32) => {
+    for (const [i, side] of [1, -1].entries()) {
+      add(at + i * 0.05, length, ({ g }, k) => {
+        const p = body(target);
+        g.save();
+        g.translate(p.x, p.y);
+        g.rotate(turn * side);
+        g.scale(size * side, size);
+        g.lineCap = "round";
+        const swept = Math.min(1, k * 3);
+        for (const [w, colour, alpha] of [[26, NIGHT, 0.55], [12, MOTH, 0.9], [4, "#ffffff", 1]] as const) {
+          g.globalAlpha = alpha * (1 - k);
+          g.strokeStyle = colour;
+          g.lineWidth = w * (1 - k * 0.7);
+          g.beginPath();
+          g.arc(-70, 0, 120, -0.95, -0.95 + 1.9 * swept);
+          g.stroke();
+        }
+        g.restore();
+      });
+    }
+  };
+  /** Shadows he leaves on his way in. */
+  const afterimages = (cue: Cue) => {
+    const post = places.post(cue.unit);
+    for (let i = 0; i < 4; i++) {
+      add(cue.start + (cue.release - cue.start) * (0.42 + i * 0.12), 0.34, (b, k) => {
+        const p = along(post, places.post(cue.target), 0.08 + i * 0.22);
+        b.glow({ x: p.x, y: p.y - 56 }, 58 * (1 - k * 0.4), "72,48,140", 0.6 * (1 - k));
+        moth(b, { x: p.x, y: p.y - 60 - 26 * k }, 0.42, 1 - k, Math.abs(Math.cos(k * 9 + i)));
+      });
+    }
+  };
+  /** Crystals that shoot out of the ground, stand a moment and sink. */
+  const spikes = (at: number, where: () => Point, size: number, count: number, length: number) =>
+    add(at, length, (b, k) => {
+      const p = where();
+      const up = Math.min(1, k * length * 9);
+      const alpha = 0.88 * (1 - clamp01((k - 0.6) / 0.4));
+      for (const i of Array.from({ length: count }, (_, n) => n).sort((x, y) => scatter(x, 8) - scatter(y, 8))) {
+        const side = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
+        const tall = size * (1 - Math.abs(side) * 0.45) * (0.8 + 0.35 * scatter(i, 4));
+        crystal(b, { x: p.x + side * size * 0.52, y: p.y + 10 * scatter(i, 8) }, size * 0.3, tall * up, side * 0.42, alpha);
+      }
+    });
+  const frostBurst = (at: number, target: string, size = 1) =>
+    add(at, 0.55, (b, k) => {
+      const p = body(target);
+      b.glow(p, 90 * size * (1 - k) + 20, "150,225,255", 0.85 * (1 - k));
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + 0.3;
+        const r = (18 + 74 * Math.sqrt(k)) * size;
+        flake(b, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.8 + 24 * k * k, 9 * size, i % 2 ? "#ffffff" : ICE, 1 - k, a + k * 3);
+      }
+    });
+  /** A crystal splinter with a cold tail. */
+  const splinter = (cue: Cue, target: string, size: number, late = 0) => {
+    const palm = hand(cue.unit, 62, -74);
+    add(cue.release + late, cue.impact - cue.release - late, (b, k) => {
+      const p = palm();
+      const q = body(target);
+      const now = along(p, q, k);
+      b.line(along(p, q, Math.max(0, k - 0.4)), now, ICE, 9 * size, 0.55);
+      b.glow(now, 34 * size, "150,225,255", 0.8);
+      b.g.save();
+      b.g.translate(now.x, now.y);
+      b.g.rotate(Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2);
+      crystal(b, { x: 0, y: 18 * size }, 17 * size, 42 * size, 0, 1);
+      b.g.restore();
+    });
+  };
+
   const show: Record<string, (cue: Cue) => void> = {
+    "sylas.attack": (cue) => {
+      crossCut(cue.impact, cue.target, 0.5, 0.5);
+      burst(cue.impact, () => body(cue.target), "#ffffff", 7);
+    },
+    "sylas.a": (cue) => {
+      afterimages(cue);
+      shake(cue.impact, 4);
+      crossCut(cue.impact, cue.target, 0.66, 0.35);
+      add(cue.impact, 0.7, (b, k) => {
+        const p = body(cue.target);
+        moth(b, { x: p.x, y: p.y - 10 * k }, 1.9 - 0.9 * ease01(k), 0.9 * (1 - k * k), 0.6 + 0.4 * Math.cos(k * 16));
+        b.ring(p, 90 - 54 * k, MOTH, 5, 1 - k, 0.8);
+      });
+    },
+    "sylas.b": (cue) => {
+      afterimages(cue);
+      shake(cue.impact, 6);
+      crossCut(cue.impact, cue.target, 0.86, 0.75, 0.38);
+      burst(cue.impact, () => body(cue.target), MOTH, 11);
+    },
+    "sylas.ultimate": (cue) => {
+      afterimages(cue);
+      add(cue.start, cue.impact - cue.start + 0.75, (b, k) => {
+        const p = feet(cue.target);
+        const alpha = Math.sin(Math.min(1, k * 1.05) * Math.PI);
+        b.glow(p, 190, "40,22,92", 0.95 * alpha);
+        b.ring(p, 150, NIGHT, 6, alpha, 0.4);
+        b.ring(p, 132, MOTH, 2, alpha * 0.8, 0.4);
+      }, true);
+      for (let i = 0; i < 6; i++) {
+        const at = cue.impact - 0.05 + i * 0.055;
+        add(at, 0.26, (b, k) => {
+          const p = body(cue.target);
+          const a = scatter(i, 21) * TAU;
+          const r = 190 * Math.min(1, k * 3);
+          const from = { x: p.x - Math.cos(a) * 170, y: p.y - Math.sin(a) * 110 };
+          const to = { x: from.x + Math.cos(a) * r * 1.8, y: from.y + Math.sin(a) * r * 1.16 };
+          b.line(from, to, NIGHT, 16 * (1 - k), 0.7 * (1 - k));
+          b.line(from, to, i % 2 ? MOTH : "#ffffff", 6 * (1 - k), 1 - k);
+        });
+      }
+      shake(cue.impact, 13);
+      add(cue.impact, 1, (b, k) => {
+        const p = body(cue.target);
+        b.glow(p, 170 * (1 - k) + 10, "120,80,220", 0.8 * (1 - k));
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * TAU;
+          const r = 30 + 170 * Math.sqrt(k);
+          moth(b, { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.6 - 70 * k }, 0.4 + 0.25 * scatter(i, 3), 1 - k, Math.abs(Math.cos(k * 14 + i)));
+        }
+      });
+      burst(cue.impact + 0.2, () => body(cue.target), MOTH, 16);
+    },
+    "seraphine.attack": (cue) => {
+      const prism = hand(cue.unit, 52, -86);
+      add(cue.release, cue.impact - cue.release + 0.16, (b, k) => {
+        const p = prism();
+        const q = body(cue.target);
+        const now = along(p, q, Math.min(1, k * 1.7));
+        for (const [i, colour] of ["#b8a4ff", "#7fe3ff", "#ffffff"].entries()) b.line({ x: p.x, y: p.y + (1 - i) * 3 }, { x: now.x, y: now.y + (1 - i) * 7 }, colour, 7 - i * 2, 0.85 * (1 - clamp01((k - 0.6) / 0.4)));
+        b.star(p.x, p.y, 16, "#ffffff", 1 - k, k * 2);
+      });
+      burst(cue.impact, () => body(cue.target), ICE, 7);
+    },
+    "seraphine.a": (cue) => {
+      shake(cue.impact, 5);
+      cue.targets.forEach((uid) => {
+        for (let i = 0; i < 2; i++) splinter(cue, uid, 1.1 - i * 0.35, i * 0.05);
+        frostBurst(cue.impact, uid);
+        spikes(cue.impact, () => feet(uid), 62, 4, 0.8);
+      });
+    },
+    "seraphine.b": (cue) => {
+      add(cue.start, cue.impact - cue.start + 0.5, (b, k) => {
+        const p = feet(cue.target);
+        const alpha = Math.min(1, k * 4, (1 - k) * 4);
+        const { g } = b;
+        b.glow(p, 110, "120,210,255", 0.5 * alpha);
+        b.ring(p, 96, "#ffffff", 3, alpha, 0.4);
+        b.ring(p, 82, "#7fd0ff", 6, alpha, 0.4);
+        g.save();
+        g.translate(p.x, p.y);
+        g.scale(1, 0.4);
+        flake(b, 0, 0, 78, "#e9fbff", alpha, k * 1.6);
+        g.restore();
+      }, true);
+      shake(cue.impact, 7);
+      spikes(cue.impact - 0.03, () => feet(cue.target), 104, 5, 0.8);
+      frostBurst(cue.impact, cue.target, 1.25);
+    },
+    "seraphine.ultimate": (cue) => {
+      const post = () => feet(cue.unit);
+      add(cue.release, 1.5, (b, k) => {
+        const p = post();
+        b.ring(p, 40 + 760 * Math.sqrt(k), "#ffffff", 14 * (1 - k), 1 - k, 0.38);
+        b.glow(p, 520 * Math.sqrt(k), "150,215,255", 0.42 * (1 - k));
+      }, true);
+      shake(cue.impact, 14);
+      cue.targets.forEach((uid, i) => {
+        const at = cue.impact - 0.03 + i * 0.035;
+        spikes(at, () => feet(uid), 108, 5, 1.1);
+        frostBurst(at, uid, 1.35);
+        add(at, 1.4, (b, k) => b.glow(feet(uid), 120, "190,240,255", 0.55 * (1 - k)), true);
+      });
+      // Snow over the enemy's half of the field.
+      add(cue.release, 2.2, (b, k) => {
+        const spot = middle(cue.targets.map(places.post));
+        const alpha = Math.min(1, k * 6, (1 - k) * 3);
+        for (let i = 0; i < 34; i++) {
+          const fall = (scatter(i, 31) + k * (0.7 + 0.5 * scatter(i, 32))) % 1;
+          flake(b, spot.x + (scatter(i, 33) - 0.5) * 620 - 60 * fall, spot.y - 330 + 420 * fall, 5 + 7 * scatter(i, 34), "#ffffff", alpha * Math.sin(fall * Math.PI), k * 4 + i);
+        }
+      });
+    },
     "rhea.attack": (cue) => {
       crescent(cue, cue.target, BRONZE, 0.56, 0.2);
       burst(cue.impact, () => body(cue.target), "#ffffff", 8);
@@ -700,6 +972,11 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     });
   }
   for (const { at, from, to } of timeline.transfers) add(at, 0.35, (b, k) => b.line(body(from), body(to), GOLD, 5 * (1 - k), 1 - k));
+  for (const { at, to } of timeline.cuts) {
+    // A moment after the first cut, so the eye can count two.
+    crossCut(at + 0.13, to, 0.6, 1.2);
+    burst(at + 0.15, () => body(to), "#ffffff", 8);
+  }
   for (const { at, from, to } of timeline.counters) {
     add(at, 0.3, (b, k) => {
       const p = body(from);
@@ -782,7 +1059,41 @@ export function drawStatuses(b: Brush, timeline: Timeline, places: Places, unit:
   if (timeline.statusAt(uid, "haste", t)) badge("#1f8f7a", "»");
   if (timeline.statusAt(uid, "slow", t)) badge("#56627f", "«");
   if (timeline.statusAt(uid, "fortify", t)) badge("#9a6a2c", "◆");
-  if (stunned) {
+  if (timeline.statusAt(uid, "quarry", t)) moth(b, { x: p.x, y: bar - 26 + Math.sin(clock * 3) * 4 }, 0.62, 1, 0.7 + 0.3 * Math.cos(clock * 7));
+  if (timeline.statusAt(uid, "chill", t)) {
+    flake(b, x, bar + 24, 11, "#2f7fb8", 1, 0);
+    flake(b, x, bar + 24, 9, "#e9fbff", 1, 0);
+    x += 24;
+    b.glow({ x: p.x, y: p.y - 6 }, 46, "140,215,255", 0.45);
+  }
+  if (stunned?.skill === "H09-P") {
+    // Frozen in a block of ice.
+    const tall = Math.min(top - 14, 190);
+    const wide = Math.min(74, tall * 0.5);
+    const block = () => {
+      g.beginPath();
+      for (const [dx, dy] of [[-1, 0.04], [-0.9, -0.72], [-0.45, -1], [0.4, -0.96], [0.95, -0.66], [1, 0.04]] as const) g.lineTo(p.x + dx * wide, p.y + dy * tall);
+      g.closePath();
+    };
+    g.globalAlpha = 0.5;
+    g.fillStyle = "#a8e4ff";
+    block();
+    g.fill();
+    g.globalAlpha = 0.9;
+    g.strokeStyle = "#f2fdff";
+    g.lineWidth = 3;
+    block();
+    g.stroke();
+    g.lineWidth = 2;
+    g.globalAlpha = 0.6;
+    g.beginPath();
+    g.moveTo(p.x - wide * 0.45, p.y - tall);
+    g.lineTo(p.x - wide * 0.3, p.y);
+    g.moveTo(p.x + wide * 0.4, p.y - tall * 0.96);
+    g.lineTo(p.x + wide * 0.2, p.y - tall * 0.3);
+    g.stroke();
+    g.globalAlpha = 1;
+  } else if (stunned) {
     for (let i = 0; i < 4; i++) {
       const a = clock * 5 + (i * TAU) / 4;
       b.star(p.x + Math.cos(a) * 34, bar - 4 + Math.sin(a) * 9, 9, "#ffe27a", 1, a, 5);

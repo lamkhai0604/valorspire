@@ -494,3 +494,6 @@ button.summon-chip:hover { background: #26355e; }
   .gear-detail > .gear-tile { width: 62px; height: 62px; }
   .gear-title h2 { font-size: 22px; }
 }
+
+/* The list of heroes grows; the way out stays in view. */
+.heroes-list .heroes-back { position: sticky; bottom: 0; left: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px var(--navy); }

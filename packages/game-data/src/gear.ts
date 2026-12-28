@@ -30,6 +30,7 @@ export const GEAR_LINES = {
   shield: line("weapon", ["tank"], { atk: 5, def: 5 }, "Militia Shield", "Oathkeeper Shield", "Bulwark of Names"),
   greatsword: line("weapon", ["warrior"], { atk: 7 }, "Iron Greatsword", "Duelist's Greatsword", "Midnight Greatsword"),
   bow: line("weapon", ["archer"], { atk: 6 }, "Hunter's Bow", "Wayfinder Bow", "Starfall Bow"),
+  daggers: line("weapon", ["assassin"], { atk: 6 }, "Paired Daggers", "Twilight Daggers", "New Moon Daggers"),
   staff: line("weapon", ["healer"], { matk: 6 }, "Ash Staff", "Lantern Staff", "Staff of First Light"),
   tome: line("weapon", ["mage"], { matk: 7 }, "Worn Spellbook", "Inkbound Grimoire", "Book of Unwritten Names"),
   plate: line("armor", ["tank", "warrior"], { hp: 40, def: 5 }, "Iron Cuirass", "Gatekeeper Plate", "Spireguard Plate"),

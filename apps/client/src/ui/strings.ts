@@ -186,10 +186,12 @@ export const HERO_ANSWER: Record<HeroId, string> = {
   corin: "Who crossed me out? The ink is still wet.",
   rhea: "Three notes. I heard them. I am coming.",
   garrick: "Took you long enough. Now, which wall needs holding?",
+  sylas: "You said it out loud. How careless. I like you.",
+  seraphine: "Late frost. Even forgotten bulbs come up again.",
 };
 
 /** Fixed classes from the hero registry. */
-export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker" };
+export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker", sylas: "Assassin", seraphine: "Mage" };
 
 export interface BuildingText {
   name: string;

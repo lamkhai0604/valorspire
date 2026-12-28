@@ -1,4 +1,4 @@
-export const ENGINE_VERSION = "0.13.0";
+export const ENGINE_VERSION = "0.14.0";
 export const TICKS_PER_SECOND = 10;
 
 export const MAX_SQUAD_SIZE = 4;
