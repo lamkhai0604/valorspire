@@ -1,9 +1,9 @@
 import { EPIC_GUARANTEE, heroesOf, placeholderData, summonRates, type SummonSize, type SummonedHero } from "@valorspire/game-data";
 import type { Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
-import { SummonShow, RARITY_LIGHT, type SummonArt } from "../scene/summon-show.ts";
+import { SummonShow, type SummonArt } from "../scene/summon-show.ts";
 import { el, picture, press, setText } from "../ui/dom.ts";
-import { firstName, heroArt } from "../ui/gains.ts";
+import { firstName, heroArt, rarityBadge } from "../ui/gains.ts";
 import { Sound } from "../ui/sound.ts";
 import { HERO_ANSWER, HERO_CLASS_TEXT, STRINGS } from "../ui/strings.ts";
 import type { Screen, Stage } from "./screen.ts";
@@ -142,7 +142,7 @@ export class SummonScreen implements Screen {
     for (const tier of ["epic", "rare", "common"] as const) {
       if (rates[tier] === 0) continue;
       const row = table.insertRow();
-      row.insertCell().textContent = `${STRINGS.rarity[tier]}: ${heroesOf(POOL, tier).map(firstName).join(", ")}`;
+      row.insertCell().append(rarityBadge(tier), ` ${heroesOf(POOL, tier).map(firstName).join(", ")}`);
       row.insertCell().textContent = STRINGS.percent(rates[tier]);
     }
     this.rates.append(el("h2", "", STRINGS.ratesTitle), table, ...STRINGS.ratesNotes(EPIC_GUARANTEE).map((text) => el("p", "", text)), press("panel-main", STRINGS.close, () => this.rates.close()));
@@ -227,10 +227,8 @@ export class SummonScreen implements Screen {
 
   private oneResult({ heroId, rarity, fresh }: SummonedHero): Node[] {
     const hero = HERO_FOR_TEMPLATE[heroId]!;
-    const badge = el("span", "summon-badge", STRINGS.rarity[rarity]);
-    badge.style.background = `rgb(${RARITY_LIGHT[rarity]})`;
     return [
-      badge,
+      rarityBadge(rarity),
       el("h2", "", heroArt(heroId).name),
       el("p", "summon-class", HERO_CLASS_TEXT[hero]),
       el("q", "", HERO_ANSWER[hero]),
@@ -242,7 +240,6 @@ export class SummonScreen implements Screen {
     const grid = el("ul", "summon-grid");
     results.forEach(({ heroId, rarity, fresh }, i) => {
       const card = el("li", `summon-card is-${rarity}`);
-      card.style.setProperty("--light", `rgb(${RARITY_LIGHT[rarity]})`);
       card.style.animationDelay = `${i * 0.05}s`;
       card.append(picture("", this.stage.artUrl(heroArt(heroId).portrait)), el("b", "", firstName(heroId)), el("small", "", fresh ? STRINGS.rarity[rarity] : STRINGS.oneSoul));
       if (fresh) card.append(el("i", "", STRINGS.fresh));

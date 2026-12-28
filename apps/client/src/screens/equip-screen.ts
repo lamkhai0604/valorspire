@@ -3,7 +3,7 @@ import type { StatBonus } from "@valorspire/sim";
 import type { OwnedGear, Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { el, picture, press } from "../ui/dom.ts";
-import { firstName, heroArt } from "../ui/gains.ts";
+import { firstName, heroArt, rarityBadge } from "../ui/gains.ts";
 import { gearTile } from "../ui/gear-art.ts";
 import { HERO_PROFILES, shownStats } from "../ui/hero-card.ts";
 import { icon } from "../ui/icons.ts";
@@ -96,7 +96,7 @@ export class EquipScreen implements Screen {
       const text = el("span", "heroes-card-text");
       const filled = GEAR_SLOTS.filter((slot) => this.save.worn(id, slot)).length;
       text.append(el("b", "", firstName(id)), el("small", "", HERO_CLASS_TEXT[HERO_FOR_TEMPLATE[id]!]), el("small", "", STRINGS.slotsFilled(filled)));
-      const card = press("heroes-card", [picture("heroes-face", this.artUrl(heroArt(id).portrait)), text], () => this.change(() => {
+      const card = press("heroes-card", [picture(`heroes-face is-${placeholderData.heroes[id]!.rarity}`, this.artUrl(heroArt(id).portrait)), text], () => this.change(() => {
         this.hero = id;
         this.pickDefault();
       }));
@@ -196,7 +196,9 @@ export class EquipScreen implements Screen {
     const away = save.isAway(this.hero) || save.isAway(item.wearer);
     const box = el("section", "gear-detail");
     const title = el("div", "gear-title");
-    title.append(el("h2", "", this.nameOf(item)), el("p", "", `${STRINGS.rarity[item.rarity]} · ${statLine(gearStats(item))}`));
+    const line = el("p", "", "");
+    line.append(rarityBadge(item.rarity), ` ${statLine(gearStats(item))}`);
+    title.append(el("h2", "", this.nameOf(item)), line);
 
     const { level, stars } = save.hero(this.hero);
     const worn = GEAR_SLOTS.flatMap((slot) => save.worn(this.hero, slot) ?? []);
