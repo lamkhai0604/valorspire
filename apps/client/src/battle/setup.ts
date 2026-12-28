@@ -33,7 +33,7 @@ export interface Battle {
 }
 
 /** Hero IDs from the owner's registry. Others follow when their art is done. */
-export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin", H05: "rhea", H08: "garrick" };
+export const HERO_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin", H05: "rhea", H06: "sylas", H08: "garrick", H09: "seraphine" };
 
 export const PLAYABLE_FLOORS: readonly number[] = [1, 2, 3, 4, 5];
 

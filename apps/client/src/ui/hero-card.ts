@@ -130,6 +130,30 @@ const WORDS: Record<HeroId, (kit: HeroKit) => Words> = {
       talent: ["talent", `Shields on him hold ${talentPct(k)}% more.`],
     };
   },
+  sylas: (k) => {
+    const cut = passive(k, "secondCut");
+    const end = part(k.ultimate, "damage");
+    return {
+      attack: ["dagger", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["moth", `Slips to the most hurt enemy in the rearmost rank, hits for ${damage(k.a)} and marks it for ${seconds(part(k.a, "quarry").ticks)}.`],
+      b: ["dagger", `Hits the marked enemy for ${scaled(part(k.b, "damage").quarry!)}, wherever it stands. Without a mark, hits the nearest enemy for ${damage(k.b)}.`],
+      ultimate: ["finish", `Hits the most hurt enemy for ${damage(k.ultimate)}, or ${scaled(end.wounded!.scale)} if it is below ${end.wounded!.belowPct}% health.`],
+      passive: ["dagger", `The first ${k.b.name} on each marked enemy cuts a second time for ${cut.atkPct}% of attack.`],
+      talent: ["moth", `Takes ${talentPct(k)}% less damage from the marked enemy.`],
+    };
+  },
+  seraphine: (k) => {
+    const bud = passive(k, "frostBud");
+    const chill = seconds(part(k.a, "chill").ticks);
+    return {
+      attack: ["prism", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["frost", `Hits everyone in the nearest enemy rank for ${damage(k.a)} and chills them for ${chill}.`],
+      b: ["seal", `Hits a chilled enemy for ${damage(k.b)} and chills it again. Without one, picks the first enemy in front.`],
+      ultimate: ["frost", `Hits every enemy for ${damage(k.ultimate)} and chills them for ${seconds(part(k.ultimate, "chill").ticks)}.`],
+      passive: ["prism", `A second chill freezes the enemy for ${seconds(bud.stunTicks)}. The same enemy can freeze again after ${seconds(bud.cooldownTicks)}.`],
+      talent: ["talent", `Deals ${talentPct(k)}% more to enemies who are already chilled.`],
+    };
+  },
 };
 const talentPct = ({ talent }: HeroKit): number => (talent.type === "attackCrit" ? talent.perMille / 10 : talent.pct);
 
@@ -214,5 +238,21 @@ export const HERO_PROFILES: Record<HeroId, HeroProfile> = {
     place: "Front rank. Looks after himself, so pair him with someone sturdy.",
     tint: "#b9b18f",
     art: "garrick-master.webp",
+  },
+  sylas: {
+    title: "The Moth Duelist",
+    story: ["Sylas scouted the alleys, then won his daggers in a duel by moonlight. The loser kept his life and the story.", "He says a mark is a promise. He has never told anyone who marked him first."],
+    carries: "Paired crescent daggers",
+    place: "Any rank. He reaches the enemy’s rear by himself, but falls quickly in front.",
+    tint: "#a9a0c6",
+    art: "sylas-master.webp",
+  },
+  seraphine: {
+    title: "The Winter Botanist",
+    story: ["Seraphine grows flowers in crystal, where nothing wilts and nothing is forgotten. The orchid on her shoulder has been in bloom for longer than she will say.", "She came to the Spire for a seed that only opens in the cold."],
+    carries: "Frost orchid and floating prism",
+    place: "Rear rank. Strongest when enemies stand together in front.",
+    tint: "#a9c6d6",
+    art: "seraphine-master.webp",
   },
 };

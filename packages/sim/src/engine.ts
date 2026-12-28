@@ -58,6 +58,10 @@ interface Unit {
   passiveReadyAt: number;
   /** Next basic attack within this tick is stronger (after a dispel). */
   empoweredUntil: number;
+  /** The quarry already struck by a second cut. */
+  cutUntil: number;
+  /** Cannot be frozen again before this tick. */
+  thawedAt: number;
   shields: Shield[];
   statuses: Partial<Record<StatusId, Timed>>;
   lastTarget: Unit | null;
@@ -76,7 +80,7 @@ const below = (u: Unit, pct: number): boolean => u.hp * 100 < u.maxHp * pct;
 /** Lowest share of health first; the earlier unit wins a tie. */
 const mostHurt = (units: Unit[]): Unit | undefined => units.reduce<Unit | undefined>((best, u) => (!best || u.hp * best.maxHp < best.hp * u.maxHp ? u : best), undefined);
 const percent = (value: number, pct: number): number => Math.floor((value * pct + 50) / 100);
-const HARMFUL = ["stun", "taunt", "mark", "weakenAtk", "weakenMdef", "slow"] as const satisfies readonly StatusId[];
+const HARMFUL = ["stun", "taunt", "mark", "weakenAtk", "weakenMdef", "slow", "quarry", "chill"] as const satisfies readonly StatusId[];
 
 class Battle {
   private readonly rng: Rng;
@@ -146,6 +150,8 @@ class Battle {
       cooldownB: 0,
       passiveReadyAt: 0,
       empoweredUntil: 0,
+      cutUntil: 0,
+      thawedAt: 0,
       shields: [],
       statuses: {},
       lastTarget: null,
@@ -285,6 +291,9 @@ class Battle {
     const mark = this.status(target, "mark");
     if (mark) value = percent(value, 100 + mark.pct);
     if (passive?.type === "finisher" && below(target, passive.belowPct)) value = percent(value, 100 + passive.pct);
+    if (talent?.type === "chilled" && this.status(target, "chill")) value = percent(value, 100 + talent.pct);
+    const wary = target.template.kit?.talent;
+    if (wary?.type === "wary" && this.status(attacker, "quarry")?.src === target) value = percent(value, 100 - wary.pct);
     const fortify = this.status(target, "fortify");
     if (fortify) value = percent(value, 100 - fortify.pct);
     return { value: Math.max(1, value), crit };
@@ -425,7 +434,7 @@ class Battle {
     }
   }
 
-  private kitTargets(u: Unit, { pick, preferMarkedBelowPct, belowPct }: KitTarget): Unit[] {
+  private kitTargets(u: Unit, { pick, preferMarkedBelowPct, preferQuarry, belowPct }: KitTarget): Unit[] {
     const allies = this.living(u.side).sort(bySlot);
     const foes = this.living(this.opponentsOf(u)).sort(bySlot);
     if (pick === "allAllies") return allies;
@@ -440,6 +449,10 @@ class Battle {
       const marked = foes.find((f) => this.status(f, "mark") && (preferMarkedBelowPct >= 100 || below(f, preferMarkedBelowPct)));
       if (marked) return [marked];
     }
+    if (preferQuarry) {
+      const quarry = foes.find((f) => this.status(f, "quarry")?.src === u);
+      if (quarry) return [quarry];
+    }
     const most = (value: (f: Unit) => number) => foes.reduce<Unit | undefined>((best, f) => (!best || value(f) > value(best) ? f : best), undefined);
     let target: Unit | undefined;
     switch (pick) {
@@ -453,6 +466,15 @@ class Battle {
       }
       case "lowestHp":
         target = most((f) => -f.hp);
+        break;
+      case "mostHurt":
+        target = mostHurt(foes);
+        break;
+      case "rearMostHurt":
+        target = foes.length === 0 ? undefined : mostHurt(this.rankOf(u, "backRowFirst"));
+        break;
+      case "mostChilled":
+        target = foes.find((f) => this.status(f, "chill")) ?? foes[0];
         break;
       case "highestAtk":
         target = most((f) => this.statOf(f, "atk"));
@@ -493,13 +515,20 @@ class Battle {
     switch (effect.type) {
       case "damage": {
         const { talent, passive } = u.template.kit!;
-        let raw = this.scaled(u, alone && effect.solo ? effect.solo : effect.scale);
+        const quarry = this.status(target, "quarry");
+        const hunted = effect.quarry && quarry?.src === u;
+        let raw = this.scaled(u, hunted ? effect.quarry! : effect.wounded && below(target, effect.wounded.belowPct) ? effect.wounded.scale : alone && effect.solo ? effect.solo : effect.scale);
         if (slot === "attack" && passive.type === "afterDispel" && this.tick < u.empoweredUntil) {
           raw = percent(raw, 100 + passive.pct);
           u.empoweredUntil = 0;
         }
         const { value, crit } = this.rollDamage(u, target, effect.damageType, raw, slot === "attack" && talent.type === "attackCrit" ? talent.perMille : 0);
         this.hit(u, target, value, crit, slot === "attack" ? null : action.id);
+        if (hunted && passive.type === "secondCut" && slot === "b" && target.alive && u.cutUntil !== quarry!.until) {
+          u.cutUntil = quarry!.until;
+          const again = this.rollDamage(u, target, effect.damageType, this.scaled(u, { atk: passive.atkPct }), 0);
+          this.hit(u, target, again.value, again.crit, passive.id);
+        }
         return;
       }
       case "heal":
@@ -513,6 +542,10 @@ class Battle {
       case "fortify":
       case "tempo":
         return; // Applied once per use, not per target.
+      case "quarry":
+        return this.inflict(u, target, action.id, "quarry", 0, effect.ticks);
+      case "chill":
+        return this.chill(u, target, action.id, effect.ticks);
       case "stun":
       case "taunt":
         return this.inflict(u, target, action.id, effect.type, 0, effect.ticks);
@@ -556,6 +589,16 @@ class Battle {
     const until = this.tick + ticks;
     target.statuses[status] = { src: u, pct, until };
     this.log.push({ t: this.tick, type: "status", src: u.uid, skill, dst: target.uid, status, until });
+  }
+
+  /** One chill waits. A second one freezes the target, unless it was frozen a moment ago; then the first only lasts longer. */
+  private chill(u: Unit, target: Unit, skill: string, ticks: number): void {
+    const passive = u.template.kit!.passive;
+    if (passive.type !== "frostBud" || !this.status(target, "chill") || this.tick < target.thawedAt) return this.inflict(u, target, skill, "chill", 0, ticks);
+    delete target.statuses.chill;
+    this.log.push({ t: this.tick, type: "remove", src: u.uid, dst: target.uid, status: "chill" });
+    target.thawedAt = this.tick + passive.cooldownTicks;
+    this.inflict(u, target, passive.id, "stun", 0, passive.stunTicks);
   }
 
   /** Removes the harmful effect with the most time left. */

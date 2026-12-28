@@ -35,6 +35,7 @@ export interface Hit {
 export interface StatusSpan {
   status: StatusId;
   src: string;
+  skill: string;
   from: number;
   until: number;
 }
@@ -73,6 +74,18 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
     b: { windUp: 0.48, flight: 0, recover: 0.48 },
     ultimate: { windUp: 0.7, flight: 0, recover: 0.66 },
   },
+  sylas: {
+    attack: { windUp: 0.42, flight: 0, recover: 0.36 },
+    a: { windUp: 0.52, flight: 0, recover: 0.36 },
+    b: { windUp: 0.5, flight: 0, recover: 0.36 },
+    ultimate: { windUp: 0.6, flight: 0, recover: 0.4 },
+  },
+  seraphine: {
+    attack: { windUp: 0.2, flight: 0.24, recover: 0.3 },
+    a: { windUp: 0.36, flight: 0.24, recover: 0.36 },
+    b: { windUp: 0.36, flight: 0.24, recover: 0.4 },
+    ultimate: { windUp: 0.55, flight: 0.2, recover: 0.55 },
+  },
   kaelen: {
     attack: { windUp: 0.42, flight: 0, recover: 0.42 },
     a: { windUp: 0.46, flight: 0, recover: 0.42 },
@@ -100,7 +113,7 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
 };
 
 /** Moves that carry a hero to the target. */
-const CLOSE_MOVES: Partial<Record<HeroId, readonly Move[]>> = { kaelen: ["attack", "a"], rhea: ["attack", "a", "b"], garrick: ["attack", "b"] };
+const CLOSE_MOVES: Partial<Record<HeroId, readonly Move[]>> = { kaelen: ["attack", "a"], rhea: ["attack", "a", "b"], garrick: ["attack", "b"], sylas: ["attack", "a", "b", "ultimate"] };
 export const isCloseMove = (cue: Cue): boolean => cue.hero !== null && (CLOSE_MOVES[cue.hero]?.includes(cue.move) ?? false);
 
 /** Monster skills used where the monster stands, though it fights at close range. */
@@ -133,6 +146,8 @@ export class Timeline {
   readonly rescues: Array<{ at: number; from: string; to: string }> = [];
   /** Blows struck back by a passive. */
   readonly counters: Array<{ at: number; from: string; to: string }> = [];
+  /** Second cuts: part of the same action, so they have no pose of their own. */
+  readonly cuts: Array<{ at: number; to: string }> = [];
   /** Survival waves after the first, and the guest hero: when each unit comes onto the field. Everyone else is there from the start. */
   readonly arrivals = new Map<string, number>();
   /** When each wave came, in order. */
@@ -192,7 +207,8 @@ export class Timeline {
         case "attack":
         case "skill":
           // Monsters have no cast event, so their blow is the action.
-          if (e.type === "skill" && isPassive(e.skill)) this.counters.push({ at, from: e.src, to: e.dst });
+          if (e.type === "skill" && e.skill === "H06-P") this.cuts.push({ at, to: e.dst });
+          else if (e.type === "skill" && isPassive(e.skill)) this.counters.push({ at, from: e.src, to: e.dst });
           else if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", e.type === "skill" ? e.skill : null, at, e.dst);
           if (open?.unit === e.src) reach(e.dst);
           absorb(e.dst, at, e.absorbed);
@@ -224,7 +240,7 @@ export class Timeline {
           // Speed changes touch both sides and are not what the action aims at.
           if (e.status !== "haste" && e.status !== "slow" && e.status !== "fortify") reach(e.dst);
           this.endStatus(e.dst, e.status, at);
-          push(this.statuses, e.dst, { status: e.status, src: e.src, from: at, until: seconds(e.until) });
+          push(this.statuses, e.dst, { status: e.status, src: e.src, skill: e.skill, from: at, until: seconds(e.until) });
           break;
         case "remove":
           if (e.status === "shield") setShields(e.dst, at, (now) => now.sort((a, b) => a.until - b.until).slice(0, -1));

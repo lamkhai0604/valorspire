@@ -134,7 +134,7 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
       // A leap that lands with the blow.
       return { ...base, clip: "act", lift: Math.sin(clamp01((windUp - 0.35) / 0.65) * Math.PI) * 74 * (t < cue.impact ? 1 : 0) };
     }
-    const raise = cue.hero === "kaelen" || cue.hero === "garrick" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
+    const raise = cue.hero === "kaelen" || cue.hero === "garrick" || cue.hero === "seraphine" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
     return { ...base, clip: "act", lift: raise * 8 };
   }
 
@@ -171,7 +171,9 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
   if (windUp < 0.4) return { ...base, clip: "act" };
   if (t < cue.impact) {
     const k = (windUp - 0.4) / 0.6;
-    return { ...base, clip: "act", ...lerp(from, reach, ease(k)), lift: Math.sin(k * Math.PI) * 14 };
+    // An assassin nearly vanishes on the way.
+    const alpha = cue.hero === "sylas" ? 1 - 0.8 * Math.sin(k * Math.PI) ** 2 : 1;
+    return { ...base, clip: "act", ...lerp(from, reach, ease(k)), lift: Math.sin(k * Math.PI) * 14, alpha };
   }
   const k = clamp01((t - cue.impact - 0.08) / 0.32);
   return { ...base, clip: "act", ...lerp(reach, from, ease(k)), lift: Math.sin(k * Math.PI) * 12 };

@@ -22,7 +22,7 @@ describe.skipIf(!TEST_DATABASE_URL)("summoning circle", () => {
   it("stays closed until floor 5 is cleared, and says what it costs", async () => {
     const res = await call(1);
     expect([res.statusCode, res.json().error.code]).toEqual([403, "GACHA_LOCKED"]);
-    expect((await c.me()).summon).toMatchObject({ unlocked: false, shards: 0, ratesPerMille: { common: 950, rare: 0, epic: 50 }, wishable: ["H05"] });
+    expect((await c.me()).summon).toMatchObject({ unlocked: false, shards: 0, ratesPerMille: { common: 700, rare: 250, epic: 50 }, wishable: ["H05"] });
   });
 
   it("the first ten are free and bring a new hero; the next ten cost ten", async () => {

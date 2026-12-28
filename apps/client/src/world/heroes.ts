@@ -1,7 +1,7 @@
 import type { Facing } from "./facing.ts";
 import type { Point } from "./geometry.ts";
 
-export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick";
+export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick" | "sylas" | "seraphine";
 
 export interface HeroArt {
   id: HeroId;
@@ -106,6 +106,28 @@ export const HEROES: readonly HeroArt[] = [
     scale: 0.1848,
     pivots: { N: p(258, 430), NE: p(258, 424), E: p(242, 432), SE: p(262, 432), S: p(258, 432), SW: p(238, 436), W: p(264, 438), NW: p(238, 432) },
     start: p(540, 540),
+    startFacing: "SE",
+  },
+  {
+    id: "sylas",
+    name: "Sylas Nightveil",
+    sheet: "sylas-idle8.webp",
+    walkSheet: "sylas-walk16.webp",
+    portrait: "sylas-portrait.webp",
+    scale: 0.2,
+    pivots: { N: p(256, 470), NE: p(257, 473), E: p(246, 476), SE: p(262, 473), S: p(256, 476), SW: p(248, 476), W: p(264, 477), NW: p(251, 474) },
+    start: p(645, 392),
+    startFacing: "SE",
+  },
+  {
+    id: "seraphine",
+    name: "Seraphine Vale",
+    sheet: "seraphine-idle8.webp",
+    walkSheet: "seraphine-walk16.webp",
+    portrait: "seraphine-portrait.webp",
+    scale: 0.199,
+    pivots: { N: p(256, 465), NE: p(262, 467), E: p(262, 469), SE: p(262, 465), S: p(258, 468), SW: p(252, 467), W: p(248, 469), NW: p(250, 468) },
+    start: p(898, 636),
     startFacing: "SE",
   },
 ];
