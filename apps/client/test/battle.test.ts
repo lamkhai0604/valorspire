@@ -181,3 +181,15 @@ describe("level-up burst", () => {
     expect(uids).toEqual([kaelen.uid]);
   });
 });
+
+describe("a big wave crowds the front", () => {
+  it("every melee monster on floor 5 fights from near the front line, not far behind it", () => {
+    const battle = fightFloor(5, 1);
+    const melee = battle.units.filter((u) => u.side === "enemy" && u.melee);
+    const front = Math.min(...melee.map((u) => postOf(u).x));
+    for (const u of melee) expect(postOf(u).x - front).toBeLessThanOrEqual(110);
+    // The squad keeps its formation's depth.
+    const kaelen = battle.units.find((u) => u.uid === "A0")!;
+    expect(postOf(kaelen).x).toBe(745);
+  });
+});

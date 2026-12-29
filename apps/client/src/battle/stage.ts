@@ -45,8 +45,19 @@ const ease = (k: number) => {
 };
 
 export const homeOf = (unit: UnitInfo): Point => unit.home;
+/**
+ * Enemy melee units close most of the gap between their ranks once the lines meet, so a big
+ * wave crowds the front instead of waiting far back (Khai's play test, 2026-12-28). The squad
+ * keeps its formation's depth.
+ */
+const ENEMY_DEPTH = 0.45;
+
 /** Where a unit fights from once the lines have met. */
-export const postOf = (unit: UnitInfo): Point => (unit.melee ? { x: FRONT_X[unit.side] + (homeOf(unit).x - LINE_X[unit.side]), y: homeOf(unit).y } : homeOf(unit));
+export const postOf = (unit: UnitInfo): Point => {
+  if (!unit.melee) return homeOf(unit);
+  const depth = (homeOf(unit).x - LINE_X[unit.side]) * (unit.side === "enemy" ? ENEMY_DEPTH : 1);
+  return { x: FRONT_X[unit.side] + depth, y: homeOf(unit).y };
+};
 
 const still = (at: Point): Pose => ({ ...at, lift: 0, tilt: 0, stretchX: 1, stretchY: 1, clip: "stand", progress: 0, alpha: 1 });
 
@@ -62,7 +73,9 @@ export function entrancePose(unit: UnitInfo, k: number, clock: number): Pose {
 function idle(unit: UnitInfo, pose: Pose, clock: number): Pose {
   if (unit.look.type === "monster") {
     const wobble = Math.sin(clock * 3.4 + unit.slot * 2) * MONSTERS[unit.look.monster].wobble;
-    return { ...pose, stretchX: 1 + wobble * 0.9, stretchY: 1 - wobble * 1.1 };
+    // A melee monster waiting for its next blow bounces on its toes, so the crowd reads as fighting.
+    const ready = unit.melee ? Math.max(0, Math.sin(clock * 5.2 + unit.slot * 1.7)) * 7 : 0;
+    return { ...pose, stretchX: 1 + wobble * 0.9, stretchY: 1 - wobble * 1.1, lift: pose.lift + ready };
   }
   return { ...pose, stretchY: 1 + Math.sin(clock * 2 + unit.slot) * 0.008 };
 }
