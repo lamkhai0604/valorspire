@@ -1,6 +1,6 @@
 import { AUTO_BATCH_SIZES, gainXp, placeholderData, towerXp, xpEfficiencyPct } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
-import { firstClearOf, type Save } from "../battle/save.ts";
+import type { Save } from "../battle/save.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
 import { el, press } from "./dom.ts";
 import { rewardText } from "./gains.ts";
@@ -37,7 +37,7 @@ function floorSection(save: Save, floor: number, actions: TowerActions): HTMLEle
   const cleared = save.isCleared(floor);
   const locked = floor > save.highestFloor + 1;
   const def = placeholderData.floors[floor - 1]!;
-  const reward = STRINGS.towerFirst(def.xp, rewardText(firstClearOf(floor)));
+  const reward = STRINGS.towerFirst(def.xp, rewardText(save.firstClear(floor)));
   box.append(el("p", "tower-state", save.autoActive ? STRINGS.squadAway : cleared ? STRINGS.towerCleared : locked ? `${STRINGS.floorLocked(floor - 1)} ${reward}` : reward));
   if (def.encounter.mode === "survival") box.append(el("p", "panel-note", STRINGS.survivalNote(def.encounter.waves.length, def.encounter.timeLimitTicks / TICKS_PER_SECOND, save.hasGuest(floor))));
   if (locked) return box;

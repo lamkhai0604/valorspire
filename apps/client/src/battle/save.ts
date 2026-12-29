@@ -252,10 +252,17 @@ export class Save {
     this.write();
   }
 
+  /** What the floor's first clear pays this save. A hero the player already has does not join again. */
+  firstClear(floorNumber: number): FirstClear {
+    const { joins, ...rest } = firstClearOf(floorNumber);
+    return joins && !this.owns(joins.templateId) ? { ...rest, joins } : rest;
+  }
+
   /** Records a fight on a floor that was not cleared yet. Repeats go through `startAuto`, which takes real time. */
   settle(floorNumber: number, outcome: BattleResult["outcome"]): { gains: HeroGain[]; first: FirstClear | null } {
     const floor = placeholderData.floors[floorNumber - 1]!;
     const first = outcome === "win" && !this.isCleared(floorNumber);
+    const paid = first ? this.firstClear(floorNumber) : null;
     if (first) {
       const { gold, souls, shards, gear } = firstClearOf(floorNumber);
       this.data.cleared.push(floorNumber);
@@ -275,12 +282,17 @@ export class Save {
       return { templateId, stars: before.stars, gained: credited, before, after: { level, xp } };
     });
     this.write();
-    return { gains, first: first ? firstClearOf(floorNumber) : null };
+    return { gains, first: paid };
   }
 
-  /** The guest hero fights beside the squad only until the floor is cleared. */
+  /**
+   * The guest hero fights beside the squad only until the floor is cleared. A save that already has
+   * the guest in its lineup (an older save could summon Rhea before floor 5) fights with that copy
+   * from the start instead, so the field never holds the same hero twice.
+   */
   hasGuest(floorNumber: number): boolean {
-    return placeholderData.floors[floorNumber - 1]?.helper !== undefined && !this.isCleared(floorNumber);
+    const helper = placeholderData.floors[floorNumber - 1]?.helper;
+    return helper !== undefined && !this.isCleared(floorNumber) && !this.lineup.includes(helper.member.templateId);
   }
 
   owns(templateId: string): boolean {

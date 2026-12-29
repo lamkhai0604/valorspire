@@ -298,6 +298,46 @@ describe("prototype save", () => {
     expect(save.hero("H05")).toEqual(before);
   });
 
+  it("a migrated save with Rhea already in the squad fights floor 5 with her alone, keeping her level, stars, souls and gear", () => {
+    // A save from the build where Summon opened after floor 3, with Rhea called, geared and in the squad.
+    const store = memory();
+    const hero = { level: 4, xp: 0, stars: 1, souls: 0 };
+    const rhea = { level: 6, xp: 12, stars: 2, souls: 3 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.12.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H05: rhea }, lineup: ["H01", "H05", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3, 4], gold: 0, shards: 0, auto: null }));
+    const save = new Save(store);
+    save.wearBest("H05");
+    const gear = save.gear.filter((g) => g.wearer === "H05").map((g) => g.id);
+    expect(gear.length).toBeGreaterThan(0);
+    expect(save.hasGuest(5)).toBe(false);
+    expect(save.firstClear(5).joins).toBeUndefined();
+
+    for (const asked of [false, true]) {
+      // Even if a caller still asks for the guest, she does not join a second time.
+      const battle = fightFloor(5, 1, save.squad, save.formation, asked);
+      const rheas = battle.units.filter((u) => u.look.type === "hero" && u.look.hero === "rhea");
+      expect(rheas.map((u) => [u.uid, u.guest ?? false, u.level])).toEqual([["A1", false, 6]]);
+      expect(battle.result.log.some((e) => e.type === "join")).toBe(false);
+      expect([battle.result.header.helperId, battle.result.helper]).toEqual([null, null]);
+      expect(save.squad.find((m) => m.templateId === "H05")).toMatchObject({ level: 6, stars: 2, bonus: expect.any(Object) });
+    }
+
+    expect(save.settle(5, "win").first?.joins).toBeUndefined();
+    expect(save.settle(5, "win").first).toBeNull();
+    expect(save.hero("H05")).toMatchObject({ stars: 2, souls: 3 });
+    expect(save.hero("H05").level).toBeGreaterThanOrEqual(6);
+    expect(save.gear.filter((g) => g.wearer === "H05").map((g) => g.id)).toEqual(gear);
+  });
+
+  it("Rhea owned but on the bench still arrives as the floor 5 guest, once", () => {
+    const save = new Save(null);
+    save.addTestShards(1000);
+    for (let seed = 1; !save.owns("H05") && seed < 200; seed++) save.summon(10, seed);
+    expect(save.lineup).not.toContain("H05");
+    expect(save.hasGuest(5)).toBe(true);
+    const battle = fightFloor(5, 1, save.squad, save.formation, save.hasGuest(5));
+    expect(battle.units.filter((u) => u.look.type === "hero" && u.look.hero === "rhea").map((u) => u.uid)).toEqual(["H"]);
+  });
+
   it("keeps the progress of a save from the build before floors 4 and 5", () => {
     const store = memory();
     const hero = { level: 3, xp: 5, stars: 1, souls: 1 };

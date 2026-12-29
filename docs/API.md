@@ -55,7 +55,7 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 - Fallen heroes are injured for `T0 × (1 + 0.1 × level) × max(20%, 1 − 0.08 × (infirmary level − 1))`, T0 = 120 s, rounded up, minimum 30 s. For a dispatch the injury starts when the squad comes back.
 - Tower battles give each squad hero, fallen ones included, `60 + 40 × floor` experience on a first clear, 40% of that on a repeat and 15% on a loss. On repeats and losses a hero above the floor's reference level earns 10% less per extra level, never below 5% (trial values). The next level needs `150 × level`. At the level cap one level's worth is kept in reserve. Dungeons give none yet.
 - A first clear also pays gold and Hero Souls: Kaelen on floor 1, Elyra on 2, Mira on 3, Corin on 4, and one for each of the four on floor 5. Floor 5 gives 600 experience instead of 260, because its battle is about three times as long.
-- Rhea (H05) fights as a guest on floor 5 until it is first cleared. She then joins the player at level 4 and 1 star, and no longer appears as a guest.
+- Rhea (H05) fights as a guest on floor 5 until it is first cleared. She then joins the player at level 4 and 1 star, and no longer appears as a guest. If the squad already holds Rhea, no guest joins and the first clear keeps the player's Rhea as she is.
 - After a live battle the squad is `busy` for the battle's real length, except after a tower first clear. Recovery starts when it is back.
 - The first clear of floor 5 sets `gachaUnlocked` (D2).
 - On floor 5, if the squad falls but the helper finishes the battle and meets the goal, the battle is won (owner decision, 2026-12-25 Pacific). Fallen squad members still go to the infirmary; the helper never does.
