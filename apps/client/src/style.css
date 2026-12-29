@@ -523,6 +523,17 @@ button.summon-chip:hover { background: #26355e; }
 .reward-tile.is-gear { border-color: var(--light); }
 .is-gear .reward-mark { border-radius: 4px; background: var(--light); box-shadow: 0 0 8px var(--light); }
 .reward-tile.is-joins { border-color: var(--gold); background: #fff2c6; }
+.is-material .reward-mark { border-radius: 5px; transform: rotate(45deg) scale(0.78); }
+.is-starshard .reward-mark { background: linear-gradient(140deg, #fffbe0, #f2d36b 60%, #b08621); }
+.is-hide .reward-mark { background: linear-gradient(140deg, #e6c39b, #a46c3f 60%, #6a4122); }
+.is-ironScrap .reward-mark { background: linear-gradient(140deg, #f1f4f8, #9aa6b5 60%, #59626f); }
+.is-amberResin .reward-mark { background: linear-gradient(140deg, #ffe7b0, #f0a33a 60%, #a8581a); }
+.is-riftGlass .reward-mark { background: linear-gradient(140deg, #f0e6ff, #a78bf0 60%, #5a3fb0); }
+.is-wardenSeal .reward-mark { background: linear-gradient(140deg, #fff3c4, #e9b949 60%, #8a5a14); border-radius: 50%; }
+.materials { margin-top: 14px; }
+.materials ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
+.materials li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 2px solid #d8c6a8; border-radius: 6px; background: #fbf3e2; color: var(--navy); }
+.materials li small { display: block; color: #6b5b48; font-size: 12px; }
 @keyframes pop { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: none; } }
 .gain.is-up .gain-level { color: #9a5c00; }
 .gain.is-flash .gain-face { animation: flash 0.7s ease-out; }

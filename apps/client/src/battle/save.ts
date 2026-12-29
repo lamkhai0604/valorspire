@@ -7,6 +7,12 @@ import {
   advanceAuto,
   autoTicks,
   FIRST_CLEAR_GEAR,
+  addMaterials,
+  floorMaterials,
+  gearDropRules,
+  LOOT_RULES,
+  type GearDropRules,
+  type MaterialBag,
   bestGear,
   canWear,
   enhanceCost,
@@ -51,6 +57,8 @@ export interface FirstClear {
   /** Name Shards, which pay for calls at the summoning circle. */
   shards: number;
   gear: readonly GearDrop[];
+  /** Floor materials, on top of the rest. */
+  materials: MaterialBag;
   /** A hero who joins the player, like Rhea after floor 5. */
   joins?: { templateId: string; level: number };
 }
@@ -62,7 +70,7 @@ export interface OwnedGear extends GearItem {
 }
 
 /** Everything a floor pays the first time. */
-export const firstClearOf = (floor: number): FirstClear => ({ ...placeholderData.floors[floor - 1]!.firstClearReward, gear: FIRST_CLEAR_GEAR[floor] ?? [] });
+export const firstClearOf = (floor: number): FirstClear => ({ ...placeholderData.floors[floor - 1]!.firstClearReward, gear: FIRST_CLEAR_GEAR[floor] ?? [], materials: floorMaterials(floor, "first") });
 
 export interface HeroGain {
   templateId: string;
@@ -78,6 +86,10 @@ export interface AutoRun {
   state: AutoState;
   /** Gear this batch has brought home. */
   found: GearDrop[];
+  /** Materials this batch has brought home. */
+  materials?: MaterialBag;
+  /** What each win pays, fixed when the batch starts (loot rules version, materials and gear odds). */
+  loot?: { rules: number; repeat: MaterialBag; gear: GearDropRules };
   startedAt: number;
 }
 
@@ -105,6 +117,8 @@ interface SaveData {
   gear: OwnedGear[];
   /** Number for the next piece of gear. */
   nextGear: number;
+  /** Floor materials. Saves from before them get what their cleared floors paid. */
+  materials: MaterialBag;
   auto: AutoRun | null;
 }
 
@@ -128,12 +142,17 @@ const fresh = (): SaveData => ({
   welcomeUsed: false,
   gear: [],
   nextGear: 1,
+  materials: {},
   auto: null,
 });
 
 const newGear = (drops: readonly GearDrop[], from: number): OwnedGear[] => drops.map((d, i) => ({ ...d, plus: 0, id: from + i, wearer: null }));
 /** What the cleared floors would have paid, for saves from before gear. */
 const earnedGear = (cleared: readonly number[]) => newGear(cleared.flatMap((n) => firstClearOf(n).gear), 1);
+/** The same for saves from before floor materials. Repeats they won earlier are not counted. */
+const earnedMaterials = (cleared: readonly number[]) => addMaterials(...cleared.map((n) => floorMaterials(n, "first")));
+/** What a batch on this floor pays per win, under the rules of today. */
+const lootFor = (floor: number) => ({ rules: LOOT_RULES, repeat: floorMaterials(floor, "repeat"), gear: gearDropRules(floor) });
 /** The same for saves from before Name Shards. */
 const earnedShards = (cleared: readonly number[]) => cleared.reduce((sum, n) => sum + placeholderData.floors[n - 1]!.firstClearReward.shards, 0);
 
@@ -156,9 +175,9 @@ export class Save {
       const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
       if (data && EARLIER.has(data.version)) {
         const gear = data.gear ?? earnedGear(data.cleared);
-        return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), gear, nextGear: data.nextGear ?? gear.length + 1, version: VERSION, auto: data.auto && autoRulesFit(data.auto.plan.rules) ? data.auto : null };
+        return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), gear, nextGear: data.nextGear ?? gear.length + 1, materials: data.materials ?? earnedMaterials(data.cleared), version: VERSION, auto: data.auto && autoRulesFit(data.auto.plan.rules) ? data.auto : null };
       }
-      return data?.version === VERSION ? data : null;
+      return data?.version === VERSION ? { ...data, materials: data.materials ?? earnedMaterials(data.cleared) } : null;
     } catch {
       return null;
     }
@@ -178,6 +197,10 @@ export class Save {
 
   get shards(): number {
     return this.data.shards;
+  }
+
+  get materials(): MaterialBag {
+    return this.data.materials;
   }
 
   get highestFloor(): number {
@@ -265,9 +288,10 @@ export class Save {
     const first = outcome === "win" && !this.isCleared(floorNumber);
     const paid = first ? this.firstClear(floorNumber) : null;
     if (first) {
-      const { gold, souls, shards, gear } = firstClearOf(floorNumber);
+      const { gold, souls, shards, gear, materials } = firstClearOf(floorNumber);
       this.data.cleared.push(floorNumber);
       this.data.gold += gold;
+      this.data.materials = addMaterials(this.data.materials, materials);
       this.data.shards += shards;
       this.addGear(gear);
       for (const [id, count] of Object.entries(souls)) this.data.heroes[id] = { ...this.hero(id), souls: this.hero(id).souls + count };
@@ -454,7 +478,7 @@ export class Save {
   startAuto(floor: number, requested: number, seed: number, now: number): void {
     if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
-    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], startedAt: now };
+    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], materials: {}, loot: lootFor(floor), startedAt: now };
     this.write();
   }
 
@@ -481,9 +505,15 @@ export class Save {
     if (state === run.state) return;
     const { battles } = run.state;
     // The same battle always drops the same thing, however often or late it is settled.
-    const found = state.battles.slice(battles.length).flatMap((b, i) => (b.outcome === "win" ? (gearDrop(run.plan.floor, run.plan.seed, battles.length + i) ?? []) : []));
+    // A batch from before loot was pinned takes today's rules once, and keeps them from then on.
+    const loot = (run.loot ??= lootFor(run.plan.floor));
+    const found = state.battles.slice(battles.length).flatMap((b, i) => (b.outcome === "win" ? (gearDrop(run.plan.floor, run.plan.seed, battles.length + i, loot.gear) ?? []) : []));
     run.found = [...run.found, ...found];
     this.addGear(found);
+    // Each new win pays the floor's repeat materials once; a loss or a stopped battle pays none.
+    const won = state.battles.slice(battles.length).filter((b) => b.outcome === "win").map(() => loot.repeat);
+    run.materials = addMaterials(run.materials ?? {}, ...won);
+    this.data.materials = addMaterials(this.data.materials, ...won);
     run.state = state;
     for (const h of state.heroes) this.data.heroes[h.id] = { ...this.hero(h.id), level: h.level, xp: h.xp };
     this.write();

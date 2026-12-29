@@ -204,7 +204,7 @@ export class Hud {
     const wins = run.state.battles.filter((b) => b.outcome === "win").length;
     const gains = autoGains(run);
     const banner = levelBanner(gains);
-    const found = rewardTiles(null, run.found, this.artUrl);
+    const found = rewardTiles(null, run.found, this.artUrl, run.materials ?? {});
     const body = [
       el("p", "panel-text", STRINGS.stopReason[run.state.stop satisfies AutoStop]),
       el("p", "panel-note", STRINGS.autoTotals(run.state.battles.length, run.plan.requested, wins, run.state.battles.length - wins, STRINGS.duration(run.state.endTick! / TICKS_PER_SECOND))),

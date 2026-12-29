@@ -1,4 +1,4 @@
-import { gearName, levelCap, xpToNext, type GearDrop } from "@valorspire/game-data";
+import { MATERIALS, MATERIAL_IDS, addMaterials, gearName, levelCap, xpToNext, type GearDrop, type MaterialBag } from "@valorspire/game-data";
 import type { Rarity } from "@valorspire/sim";
 import type { FirstClear, HeroGain } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
@@ -10,8 +10,11 @@ export const heroArt = (templateId: string) => HEROES.find((h) => h.id === HERO_
 export const firstName = (templateId: string) => heroArt(templateId).name.split(" ")[0]!;
 
 /** Gold, Souls and Name Shards of a first clear in one line. */
-export const rewardText = ({ gold, souls, shards, gear, joins }: FirstClear): string =>
-  [...(joins ? [STRINGS.joins(firstName(joins.templateId))] : []), STRINGS.goldReward(gold), ...Object.entries(souls).map(([id, count]) => STRINGS.soulReward(firstName(id), count)), STRINGS.shards(shards), ...gear.map(gearName)].join(", ");
+export const rewardText = ({ gold, souls, shards, gear, joins, materials }: FirstClear): string =>
+  [...(joins ? [STRINGS.joins(firstName(joins.templateId))] : []), STRINGS.goldReward(gold), ...Object.entries(souls).map(([id, count]) => STRINGS.soulReward(firstName(id), count)), STRINGS.shards(shards), ...gear.map(gearName), ...materialWords(materials)].join(", ");
+
+/** "3 Starshard" for each material in a bag, in the fixed material order. */
+export const materialWords = (bag: MaterialBag): string[] => MATERIAL_IDS.filter((id) => bag[id]).map((id) => STRINGS.materialCount(bag[id]!, MATERIALS[id].name));
 
 /** The rarity by name and colour: Common light blue, Rare purple, Epic gold (`--common`, `--rare`, `--epic`). */
 export const rarityBadge = (rarity: Rarity): HTMLElement => el("span", `rarity is-${rarity}`, STRINGS.rarity[rarity]);
@@ -52,7 +55,7 @@ function tile(kind: string, label: string, face?: string): HTMLElement {
 }
 
 /** A first clear's rewards, or gear found by repeats, as tiles the eye can count. */
-export function rewardTiles(first: FirstClear | null, found: readonly GearDrop[], artUrl: (file: string) => string): HTMLElement | null {
+export function rewardTiles(first: FirstClear | null, found: readonly GearDrop[], artUrl: (file: string) => string, materials: MaterialBag = {}): HTMLElement | null {
   const tiles: HTMLElement[] = [];
   if (first) {
     if (first.joins) tiles.push(tile("joins", STRINGS.joinsTile(firstName(first.joins.templateId)), artUrl(heroArt(first.joins.templateId).portrait)));
@@ -69,6 +72,8 @@ export function rewardTiles(first: FirstClear | null, found: readonly GearDrop[]
     gear.title = STRINGS.rarity[item.rarity];
     tiles.push(gear);
   }
+  const bag = addMaterials(first?.materials ?? {}, materials);
+  for (const id of MATERIAL_IDS) if (bag[id]) tiles.push(tile(`material is-${id}`, STRINGS.materialCount(bag[id]!, MATERIALS[id].name)));
   if (tiles.length === 0) return null;
   const box = el("section", "rewards");
   box.append(el("h3", "rewards-title", first ? STRINGS.rewardsTitle : STRINGS.foundTitle));

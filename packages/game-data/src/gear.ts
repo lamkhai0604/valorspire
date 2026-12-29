@@ -42,6 +42,15 @@ export const GEAR_LINES = {
   might: line("charm", ["tank", "warrior", "archer", "assassin"], { atk: 5 }, "Wolf Fang", "Warlord's Fang", "Fang of the Old King"),
   focus: line("charm", ["healer", "mage", "support"], { matk: 5 }, "Glass Nib", "Silver Nib", "Astral Nib"),
   ward: line("charm", everyone, { def: 3, mdef: 5 }, "Copper Bell", "Warding Bell", "Bell of the Last Hour"),
+  // Alternative lines (P1 brief §3, trial stats): a different choice at the same rarity, not an upgrade.
+  // Only the forge makes them, as Common pieces. They are not in DROP_LINES. Hearth has 5 magic, not the
+  // brief's 4, so that every enhancement adds something (4 and 4 round to no gain at +1).
+  bastion: line("weapon", ["tank"], { atk: 2, def: 8 }, "Bastion Guard", "Bastion Wall", "Bastion of the Bridge"),
+  sentinel: line("weapon", ["warrior"], { atk: 5, def: 3 }, "Sentinel Blade", "Sentinel's Oath", "Sentinel of Dawn"),
+  longwatch: line("weapon", ["archer"], { atk: 4, hp: 15 }, "Longwatch Bow", "Longwatch Recurve", "Longwatch Starbow"),
+  duskwatch: line("weapon", ["assassin"], { atk: 4, hp: 15 }, "Duskwatch Daggers", "Duskwatch Fangs", "Duskwatch Eclipse"),
+  hearth: line("weapon", ["healer"], { matk: 5, mdef: 4 }, "Hearth Staff", "Hearth Lantern", "Hearth of First Light"),
+  wardbound: line("weapon", ["mage"], { matk: 5, mdef: 3 }, "Wardbound Tome", "Wardbound Codex", "Wardbound Testament"),
 } as const satisfies Record<string, GearLine>;
 export type GearLineId = keyof typeof GEAR_LINES;
 /** Lines a repeat win can drop, in a fixed order, so adding a line never changes an earlier drop. */
@@ -111,13 +120,32 @@ const DROP_RARITY: Readonly<Record<number, { rare: number; epic: number }>> = {
   3: { rare: 20, epic: 2 },
   4: { rare: 26, epic: 3 },
   5: { rare: 32, epic: 5 },
+  // Floors 6-10, P1 brief §4: Common/Rare/Epic 60/34/6 down to 50/40/10. TRIAL, data only until the floors are built.
+  6: { rare: 34, epic: 6 },
+  7: { rare: 35, epic: 7 },
+  8: { rare: 37, epic: 8 },
+  9: { rare: 39, epic: 9 },
+  10: { rare: 40, epic: 10 },
 };
 
-/** What a won battle of a batch drops. It depends only on the batch and the battle's number, so settling twice cannot change it. */
-export function gearDrop(floor: number, batchSeed: number, battle: number): GearDrop | null {
+/** The gear odds of one floor, kept with a batch so a rule change later never changes its drops. */
+export interface GearDropRules {
+  chance: number;
+  rare: number;
+  epic: number;
+}
+/** A floor without a row is a data mistake once it can be played, so it throws instead of dropping Common by default. */
+export function gearDropRules(floor: number): GearDropRules {
+  const odds = DROP_RARITY[floor];
+  if (!odds) throw new Error(`floor ${floor} has no gear drop row`);
+  return { chance: DROP_CHANCE, ...odds };
+}
+
+/** What a won battle of a batch drops. It depends only on the batch, the battle's number and the odds kept with the batch, so settling twice cannot change it. */
+export function gearDrop(floor: number, batchSeed: number, battle: number, odds: GearDropRules = gearDropRules(floor)): GearDrop | null {
   const rng = new Rng(parseInt(cyrb53(`gear:${batchSeed}:${battle}`).slice(-8), 16));
-  if (rng.int(100) >= DROP_CHANCE) return null;
-  const { rare, epic } = DROP_RARITY[floor] ?? { rare: 0, epic: 0 };
+  if (rng.int(100) >= odds.chance) return null;
+  const { rare, epic } = odds;
   const roll = rng.int(100);
   return { line: DROP_LINES[rng.int(DROP_LINES.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
 }

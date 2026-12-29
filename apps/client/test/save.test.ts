@@ -22,6 +22,54 @@ describe("prototype save", () => {
     expect(save.settle(1, "win").first).toBeNull();
   });
 
+  it("pays floor materials once with the first clear, for every repeated win, and never for a loss", () => {
+    const store = memory();
+    const save = new Save(store);
+    save.settle(1, "loss");
+    expect(save.materials).toEqual({});
+    expect(save.settle(1, "win").first!.materials).toEqual({ starshard: 3 });
+    expect(save.materials).toEqual({ starshard: 3 });
+    save.startAuto(1, 10, 1, 0);
+    save.tickAuto(HOUR);
+    const run = save.auto!;
+    const wins = run.state.battles.filter((b) => b.outcome === "win").length;
+    expect(wins).toBeGreaterThan(0);
+    expect(run.materials).toEqual({ starshard: wins });
+    expect(save.materials).toEqual({ starshard: 3 + wins });
+    // Settling again later pays nothing twice, also after a reload.
+    save.tickAuto(2 * HOUR);
+    const again = new Save(store);
+    again.tickAuto(3 * HOUR);
+    expect(again.materials).toEqual({ starshard: 3 + wins });
+  });
+
+  it("pays a batch by the loot rules kept when it started, also across a reload (L39-R01)", () => {
+    const store = memory();
+    const save = new Save(store, { cleared: [1] });
+    save.startAuto(1, 10, 1, 0);
+    expect(save.auto!.loot).toMatchObject({ rules: 1, repeat: { starshard: 1 }, gear: { chance: 35, rare: 8, epic: 0 } });
+    save.tickAuto(90_000);
+    const paid = save.auto!.state.battles.filter((b) => b.outcome === "win").length;
+    expect(save.materials).toEqual({ starshard: paid });
+    // Stand in for a rule change between two visits: the batch keeps its own copy.
+    const stored = JSON.parse(store.getItem("valorspire.prototype")!);
+    stored.auto.loot.repeat = { starshard: 5 };
+    store.setItem("valorspire.prototype", JSON.stringify(stored));
+    const later = new Save(store);
+    later.tickAuto(HOUR);
+    const wins = later.auto!.state.battles.filter((b) => b.outcome === "win").length;
+    expect(later.materials).toEqual({ starshard: paid + 5 * (wins - paid) });
+    later.tickAuto(2 * HOUR);
+    expect(new Save(store).materials).toEqual(later.materials);
+  });
+
+  it("gives a save from before materials what its cleared floors paid", () => {
+    const store = memory();
+    const hero = { level: 5, xp: 0, stars: 1, souls: 0 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.12-placeholder/0.13.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, lineup: ["H01", "H02", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3], gold: 10, shards: 0, auto: null }));
+    expect(new Save(store).materials).toEqual({ starshard: 3, hide: 3, ironScrap: 3 });
+  });
+
   it("raises a hero once per Soul price, uses its reserve, and shows in battle", () => {
     const save = new Save(null);
     save.ascend("H01");

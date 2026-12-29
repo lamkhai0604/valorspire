@@ -25,7 +25,7 @@ const HIDE = "#7a4c30";
 
 const gem = (x: number, y: number, r: number, fill: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/><circle cx="${x - r * 0.3}" cy="${y - r * 0.35}" r="${r * 0.32}" fill="#fff" stroke="none" opacity=".85"/>`;
 
-const DRAW: Record<GearLineId, (p: Paint) => string> = {
+const DRAW = {
   shield: ({ a, b, c, gem: g }) =>
     `<path d="M32 5 56 13v18c0 15-10 23-24 28C18 54 8 46 8 31V13z" fill="${c}"/><path d="M32 11 50 17v14c0 11-7 17-18 21-11-4-18-10-18-21V17z" fill="${b}"/><path d="M32 11v41c-11-4-18-10-18-21V17z" fill="${a}" stroke="none"/><path d="M32 11v41M14 28h36" fill="none" stroke="${c}" stroke-width="3"/>${gem(32, 28, 6.5, g)}`,
   greatsword: ({ a, b, c, gem: g }) =>
@@ -54,7 +54,21 @@ const DRAW: Record<GearLineId, (p: Paint) => string> = {
     `<path d="M32 4 50 26 32 60 14 26z" fill="${b}"/><path d="M32 4v56L14 26z" fill="${a}" stroke="none"/><path d="M32 4 50 26 32 60 14 26z" fill="none"/><path d="M32 30v28" stroke="${c}" stroke-width="2.500"/>${gem(32, 26, 6.500, g)}`,
   ward: ({ a, b, c, gem: g }) =>
     `<circle cx="32" cy="9" r="5.500" fill="none" stroke="${LINE}" stroke-width="6"/><circle cx="32" cy="9" r="5.500" fill="none" stroke="${b}" stroke-width="2.500"/><path d="M12 48c5-5 5-10 5-17 0-10 6-16 15-16s15 6 15 16c0 7 0 12 5 17z" fill="${b}"/><path d="M12 48c5-5 5-10 5-17 0-10 6-16 15-16v33z" fill="${a}" stroke="none"/><path d="M17 38h30" stroke="${c}" stroke-width="3"/><circle cx="32" cy="54" r="5.500" fill="${c}"/>${gem(32, 29, 4.500, g)}`,
+} as Record<GearLineId, (p: Paint) => string>;
+
+/** Alternative lines: their base drawing with a forge star in the corner, so a bag tells them apart by shape as well as by colour. */
+const forged = (base: GearLineId) => (p: Paint) => `${DRAW[base](p)}<path d="M53 3l2.6 5.4 5.9.9-4.3 4.1 1 5.9L53 16.5l-5.2 2.8 1-5.9-4.3-4.1 5.9-.9z" fill="${p.gem}" stroke="${LINE}" stroke-width="1.6"/>`;
+const ALT: Partial<Record<GearLineId, (p: Paint) => string>> = {
+  // A tall square guard, where the shield is round-topped.
+  bastion: ({ a, b, c, gem: g }) =>
+    `<path d="M14 6h36v34c0 10-8 16-18 20-10-4-18-10-18-20z" fill="${c}"/><path d="M19 11h26v28c0 7-5 12-13 15-8-3-13-8-13-15z" fill="${b}"/><path d="M19 11h13v43c-8-3-13-8-13-15z" fill="${a}" stroke="none"/><path d="M19 24h26M19 37h26" stroke="${c}" stroke-width="3"/>${gem(32, 18, 4.500, g)}`,
+  sentinel: forged("greatsword"),
+  longwatch: forged("bow"),
+  duskwatch: forged("daggers"),
+  hearth: forged("staff"),
+  wardbound: forged("tome"),
 };
+Object.assign(DRAW, ALT);
 
 const EMPTY: Record<GearSlot, GearLineId> = { weapon: "greatsword", armor: "plate", charm: "vigor" };
 
