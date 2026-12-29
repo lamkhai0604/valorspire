@@ -185,6 +185,24 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     expect(me.summon).toMatchObject({ unlocked: true, shards: 20, freeTen: true, epicWithin: 40 });
   });
 
+  it("a squad that already has Rhea fights floor 5 without a second Rhea and keeps her as she is", async () => {
+    // Not reachable through the API today (Summon opens after floor 5), but a migrated or seeded account can hold her.
+    await t.db.player.updateMany({ data: { highestFloor: 4 } });
+    await t.db.hero.updateMany({ data: { level: 6 } });
+    const accountId = (await t.db.player.findFirstOrThrow()).accountId;
+    await t.db.hero.updateMany({ where: { templateId: "H02" }, data: { squadSlot: null } });
+    const before = await t.db.hero.create({ data: { accountId, templateId: "H05", origin: "GACHA", level: 6, stars: 2, souls: 3, squadSlot: 1 } });
+    const { battle } = body(await c.tower(5));
+    const row = await t.db.battle.findUniqueOrThrow({ where: { id: battle.id } });
+    const input = row.input as unknown as BattleInput;
+    expect(input.helper).toBeUndefined();
+    expect((battle.result?.log as Array<{ type: string }>).some((e) => e.type === "join")).toBe(false);
+    if (battle.result?.outcome === "win") expect(battle.reward?.joined).toEqual([]);
+    const rheas = (await c.me()).heroes.filter((h) => h.templateId === "H05");
+    expect(rheas).toHaveLength(1);
+    expect(rheas[0]).toMatchObject({ id: before.id, stars: 2, souls: 3, squadSlot: 1, origin: "GACHA" });
+  });
+
   describe("ascension", () => {
     const hero = async (templateId: string) => (await c.me()).heroes.find((h) => h.templateId === templateId)!;
     const ascend = (id: string, stars: number) => c.call("POST", `/heroes/${id}/ascend`, { stars });

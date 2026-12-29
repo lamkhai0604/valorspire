@@ -8,6 +8,9 @@ import { Sound } from "../ui/sound.ts";
 import { HERO_ANSWER, HERO_CLASS_TEXT, STRINGS } from "../ui/strings.ts";
 import type { Screen, Stage } from "./screen.ts";
 
+/** True only on the local dev server (`npm run dev`), never in a production build. */
+export const SHOW_TEST_SHARDS = import.meta.env.DEV;
+
 const POOL = placeholderData.heroes;
 /** Everyone the circle can call. */
 const NAMES = Object.keys(POOL).filter((id) => id in HERO_FOR_TEMPLATE).sort();
@@ -129,11 +132,16 @@ export class SummonScreen implements Screen {
     row.append(this.calls[1], this.calls[10]);
     bar.append(line, row);
 
-    const test = press("summon-test", STRINGS.testShards, () => {
-      this.save.addTestShards(10);
-      this.draw();
-    });
-    this.lobby.append(head, top, book, wish, bar, test);
+    this.lobby.append(head, top, book, wish, bar);
+    // The free shards button is for local testing only and never ships in a build.
+    if (SHOW_TEST_SHARDS) {
+      this.lobby.append(
+        press("summon-test", STRINGS.testShards, () => {
+          this.save.addTestShards(10);
+          this.draw();
+        }),
+      );
+    }
   }
 
   private buildRates(): void {

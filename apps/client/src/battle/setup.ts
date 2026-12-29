@@ -50,7 +50,9 @@ export function fightFloor(floorNumber: number, seed: number, squad: readonly Sq
   const data = placeholderData;
   const { encounter, helper } = shownFloor(floorNumber);
   // The guest only helps before the first clear (COMBAT-VALUES section 8).
-  const input = { seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad: [...squad], formation, encounter, ...(guest && helper ? { helper } : {}) };
+  // A guest who is already in the squad does not join a second time.
+  const joins = guest && helper !== undefined && !squad.some((m) => m.templateId === helper.member.templateId);
+  const input = { seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad: [...squad], formation, encounter, ...(joins ? { helper } : {}) };
   return stageBattle(floorNumber, runBattle(input), squad);
 }
 

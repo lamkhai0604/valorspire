@@ -122,6 +122,8 @@ export class BattleService {
       }
 
       const heroes = await readySquad(tx, accountId, now);
+      // A guest the squad already has fights as the player's own copy and does not join a second time.
+      const helper = spec.helper && !heroes.some((h) => h.templateId === spec.helper!.member.templateId) ? spec.helper : undefined;
 
       const seed = this.deps.seed();
       const { heroes: templates, squad, formation } = squadInput(data, player, heroes);
@@ -133,7 +135,7 @@ export class BattleService {
         squad,
         formation,
         encounter: spec.encounter,
-        ...(spec.helper ? { helper: spec.helper } : {}),
+        ...(helper ? { helper } : {}),
       };
       const result = runBattle(input);
       const resolved = resolvedInput(input);
@@ -232,6 +234,9 @@ export class BattleService {
       given.push({ heroId: hero.id, count });
     }
     if (!joins) return { souls: given, joined: [] };
+    // A player who already has this hero keeps that copy as it is (level, stars, souls).
+    const owned = await tx.hero.findUnique({ where: { accountId_templateId: { accountId, templateId: joins.templateId } } });
+    if (owned) return { souls: given, joined: [] };
     const hero = await tx.hero.create({ data: { accountId, templateId: joins.templateId, level: joins.level, origin: "HELPER" } });
     return { souls: given, joined: [{ heroId: hero.id, templateId: hero.templateId, level: hero.level }] };
   }
