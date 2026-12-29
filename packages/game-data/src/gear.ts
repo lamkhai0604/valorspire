@@ -23,7 +23,7 @@ export interface GearLine {
   names: Readonly<Record<Rarity, string>>;
 }
 
-const everyone: readonly Role[] = ["tank", "warrior", "archer", "healer", "mage", "assassin"];
+const everyone: readonly Role[] = ["tank", "warrior", "archer", "healer", "mage", "assassin", "support"];
 const line = (slot: GearSlot, roles: readonly Role[], stats: StatBonus, common: string, rare: string, epic: string): GearLine => ({ slot, roles, stats, names: { common, rare, epic } });
 
 export const GEAR_LINES = {
@@ -33,16 +33,19 @@ export const GEAR_LINES = {
   daggers: line("weapon", ["assassin"], { atk: 6 }, "Paired Daggers", "Twilight Daggers", "New Moon Daggers"),
   staff: line("weapon", ["healer"], { matk: 6 }, "Ash Staff", "Lantern Staff", "Staff of First Light"),
   tome: line("weapon", ["mage"], { matk: 7 }, "Worn Spellbook", "Inkbound Grimoire", "Book of Unwritten Names"),
+  /** Lyra's weapon line (P1 brief, trial stats). Not in DROP_LINES yet: drop tables come with the loot work. */
+  harp: line("weapon", ["support"], { matk: 6 }, "Traveler's Lyre", "Moonstring Harp", "Harp of the Seventh Star"),
   plate: line("armor", ["tank", "warrior"], { hp: 40, def: 5 }, "Iron Cuirass", "Gatekeeper Plate", "Spireguard Plate"),
   coat: line("armor", ["archer", "assassin"], { hp: 30, def: 3 }, "Leather Jerkin", "Ranger's Coat", "Starweave Coat"),
-  robe: line("armor", ["healer", "mage"], { hp: 25, mdef: 5 }, "Linen Robe", "Scholar's Robe", "Robe of Quiet Stars"),
+  robe: line("armor", ["healer", "mage", "support"], { hp: 25, mdef: 5 }, "Linen Robe", "Scholar's Robe", "Robe of Quiet Stars"),
   vigor: line("charm", everyone, { hp: 35 }, "Glass Heart", "Heartstone", "Ember Heart"),
   might: line("charm", ["tank", "warrior", "archer", "assassin"], { atk: 5 }, "Wolf Fang", "Warlord's Fang", "Fang of the Old King"),
-  focus: line("charm", ["healer", "mage"], { matk: 5 }, "Glass Nib", "Silver Nib", "Astral Nib"),
+  focus: line("charm", ["healer", "mage", "support"], { matk: 5 }, "Glass Nib", "Silver Nib", "Astral Nib"),
   ward: line("charm", everyone, { def: 3, mdef: 5 }, "Copper Bell", "Warding Bell", "Bell of the Last Hour"),
 } as const satisfies Record<string, GearLine>;
 export type GearLineId = keyof typeof GEAR_LINES;
-const LINE_IDS = Object.keys(GEAR_LINES) as GearLineId[];
+/** Lines a repeat win can drop, in a fixed order, so adding a line never changes an earlier drop. */
+const DROP_LINES: readonly GearLineId[] = ["shield", "greatsword", "bow", "daggers", "staff", "tome", "plate", "coat", "robe", "vigor", "might", "focus", "ward"];
 
 export interface GearDrop {
   line: GearLineId;
@@ -116,5 +119,5 @@ export function gearDrop(floor: number, batchSeed: number, battle: number): Gear
   if (rng.int(100) >= DROP_CHANCE) return null;
   const { rare, epic } = DROP_RARITY[floor] ?? { rare: 0, epic: 0 };
   const roll = rng.int(100);
-  return { line: LINE_IDS[rng.int(LINE_IDS.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
+  return { line: DROP_LINES[rng.int(DROP_LINES.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
 }

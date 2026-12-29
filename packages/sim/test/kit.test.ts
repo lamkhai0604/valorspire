@@ -282,3 +282,117 @@ describe("hero kits: quarry and chill", () => {
     near(after[0]!.value, 200);
   });
 });
+
+describe("hero kits: Lyra's support tools (engine 0.15)", () => {
+  const hitter = (id: string, atk: number, over: Partial<HeroKit> = {}) => hero(id, over, { atk });
+  const melody: KitAction = { ...poke, id: "A", cooldownTicks: 1000, energy: 12, target: { pick: "allAllies" }, effects: [{ type: "empower", pct: 10, ticks: 50 }] };
+  const encore: KitTalent = { id: "T", name: "Encore", type: "encore", ticks: 10, minAllies: 3 };
+
+  it("empower raises attack by its share for its time, and the encore adds time only with three allies standing", () => {
+    const three = fight([hero("l", { a: melody, talent: encore }), hitter("p", 100), hitter("q", 100)], [dummy("x")], 20);
+    expect(of(three.log, "status").filter((s) => s.status === "empower").map((s) => [s.dst, s.until - s.t])).toEqual([["A0", 60], ["A1", 60], ["A2", 60]]);
+    const two = fight([hero("l", { a: melody, talent: encore }), hitter("p", 100)], [dummy("x")], 20);
+    expect(of(two.log, "status").filter((s) => s.status === "empower").map((s) => s.until - s.t)).toEqual([50, 50]);
+    // The same battle with and without the melody draws the same rolls, so the hits compare one to one.
+    const plain = fight([hero("l", { a: { ...melody, effects: [{ type: "empower", pct: 0, ticks: 50 }] } }), hitter("p", 100)], [dummy("x")], 80);
+    const sung = fight([hero("l", { a: melody }), hitter("p", 100)], [dummy("x")], 80);
+    const hits = (log: BattleEvent[]) => of(log, "attack").filter((a) => a.src === "A1").map((a) => [a.t, a.value]);
+    for (const [[t, base], [, raised]] of hits(plain.log).map((h, i) => [h, hits(sung.log)[i]!] as const)) {
+      if (t! < 60) expect(raised!).toBeGreaterThanOrEqual(Math.floor(base! * 1.1) - 1);
+      else expect(raised).toBe(base);
+    }
+  });
+
+  it("haste goes to the other ally with the highest attack or magic, and is skipped when she stands alone", () => {
+    const rhythm: KitAction = { ...poke, id: "B", cooldownTicks: 1000, energy: 15, target: { pick: "strongestOtherAlly" }, effects: [{ type: "haste", pct: 15, ticks: 40 }] };
+    const team = fight([hero("l", { b: rhythm }, { atk: 500 }), hitter("p", 100), hero("m", {}, { atk: 10, matk: 300 })], [dummy("x")], 10);
+    expect(of(team.log, "status").filter((s) => s.status === "haste").map((s) => [s.src, s.dst, s.until - s.t])).toEqual([["A0", "A2", 40]]);
+    const alone = fight([hero("l", { b: rhythm })], [dummy("x")], 30);
+    expect(of(alone.log, "cast").some((c) => c.slot === "b")).toBe(false);
+  });
+
+  const symphony: KitAction = { ...poke, id: "U", energy: 0, target: { pick: "allAllies" }, effects: [{ type: "echo", matkPct: 65, ticks: 60 }] };
+  const charging: KitAction = { ...poke, energy: 50 };
+
+  it("an echo adds one magic hit to each ally's next damaging basic attack, never to a skill, and gives no energy", () => {
+    const strike: KitAction = { ...poke, id: "A", cooldownTicks: 20, energy: 12 };
+    const { log } = fight([hero("l", { attack: charging, ultimate: symphony }, { matk: 100 }), hero("p", { a: strike })], [dummy("x")], 59);
+    const ult = of(log, "cast").find((c) => c.slot === "ultimate")!;
+    expect(ult.t).toBe(30);
+    // P uses skill A on tick 30, then attacks on 40. L attacks on 40 too.
+    const echoes = of(log, "skill").filter((s) => s.skill === "U");
+    expect(echoes.map((e) => [e.t, e.src, e.dst])).toEqual([[40, "A0", "E0-0"], [40, "A0", "E0-0"]]);
+    const energyOfP = of(log, "cast").filter((c) => c.src === "A1").map((c) => c.energy);
+    expect(energyOfP).toEqual([12, 20, 32, 40, 52]);
+  });
+
+  it("an echo whose attack killed its target lands on the nearest enemy left", () => {
+    const sniper: KitAction = { ...poke, target: { pick: "lowestHp" } };
+    const { log } = fight([hero("l", { attack: charging, ultimate: symphony }, { matk: 100 }), hero("p", { attack: sniper }, { attackIntervalTicks: 30 })], [dummy("x"), unit("weak", { stats: stats({ hp: 1, atk: 0 }) })], 31);
+    const kill = of(log, "attack").find((a) => a.src === "A1")!;
+    expect([kill.t, kill.dst, kill.hp]).toEqual([30, "E0-1", 0]);
+    expect(of(log, "skill").filter((s) => s.skill === "U").map((e) => e.dst)).toEqual(["E0-0"]);
+  });
+
+  it("resonance shields the most hurt ally when another ally uses an ultimate, once per cooldown, never for her own", () => {
+    const resonance: KitPassive = { id: "P", name: "Resonance", type: "resonance", matkPct: 60, ticks: 30, cooldownTicks: 50 };
+    const nova: KitAction = { ...poke, id: "U", energy: 0, target: { pick: "allEnemies" } };
+    const loud: KitAction = { ...poke, energy: 100 };
+    const { log } = fight([hero("l", { passive: resonance }, { matk: 100 }), hero("p", { attack: loud, ultimate: nova })], [dummy("x")], 90);
+    const ults = of(log, "cast").filter((c) => c.slot === "ultimate").map((c) => c.t);
+    expect(ults).toEqual([20, 40, 60, 80]);
+    expect(of(log, "shield").filter((s) => s.skill === "P").map((s) => [s.t, s.src])).toEqual([[20, "A0"], [80, "A0"]]);
+    const solo = fight([hero("l", { passive: resonance, attack: loud, ultimate: nova }, { matk: 100 })], [dummy("x")], 60);
+    expect(of(solo.log, "shield")).toEqual([]);
+  });
+});
+
+describe("hero kits: Aurel's steady healing (engine 0.15)", () => {
+  const dressing: KitAction = { ...poke, id: "A", cooldownTicks: 60, energy: 12, target: { pick: "lowestHpAlly", belowPct: 100 }, effects: [{ type: "heal", matkPct: 90 }] };
+  const biter = (atk: number, interval = 10) => unit("biter", { stats: stats({ hp: 100_000, atk, attackIntervalTicks: interval }) });
+
+  it("skips skill A while nobody is hurt, and the first one of the battle heals more", () => {
+    const calm = fight([hero("a", { a: dressing }, { matk: 100 })], [dummy("x", { attackIntervalTicks: 600 })], 40);
+    expect(of(calm.log, "cast").some((c) => c.slot === "a")).toBe(false);
+    const light: KitTalent = { id: "T", name: "First Light", type: "firstLight", matkPct: 25 };
+    const { log } = fight([hero("a", { a: dressing, talent: light }, { matk: 100, hp: 100_000 })], [biter(300)], 140);
+    const heals = of(log, "heal").filter((h) => h.skill === "A").map((h) => h.value + h.overheal);
+    expect(heals.length).toBeGreaterThanOrEqual(2);
+    expect(heals[0]).toBe(115);
+    expect(heals.slice(1).every((h) => h === 90)).toBe(true);
+  });
+
+  it("steady hands heals more when skill A finds an ally below its threshold, then waits its cooldown", () => {
+    const steady: KitPassive = { id: "P", name: "Steady Hands", type: "steadyHands", belowPct: 30, matkPct: 35, cooldownTicks: 80 };
+    const { log } = fight([hero("a", { a: dressing, passive: steady }, { matk: 100, hp: 1000 })], [biter(800)], 21);
+    expect(of(log, "heal").map((h) => [h.t, h.skill, h.value + h.overheal])).toEqual([[20, "A", 90], [20, "P", 35]]);
+  });
+
+  it("healing over time is worked out at the cast, ticks every second up to its last, and stops when the target falls", () => {
+    const light: KitAction = { ...poke, id: "B", cooldownTicks: 1000, energy: 15, target: { pick: "lowestHpAlly", belowPct: 100 }, effects: [{ type: "regen", matkPct: 30, everyTicks: 10, ticks: 40 }] };
+    const steady = fight([hero("a", { b: light }, { matk: 100, hp: 100_000 })], [biter(50)], 80);
+    const cast = of(steady.log, "cast").find((c) => c.slot === "b")!;
+    const ticks = of(steady.log, "heal").filter((h) => h.skill === "B");
+    expect(ticks.map((h) => [h.t - cast.t, h.value + h.overheal])).toEqual([[10, 30], [20, 30], [30, 30], [40, 30]]);
+    // A target who falls gets no more ticks.
+    const fall = fight([hero("a", { b: light }, { matk: 100, hp: 1000 }), hero("p", {}, { hp: 1000 })], [biter(450)], 80);
+    const death = of(fall.log, "death").find((d) => d.unit === "A0");
+    expect(death).toBeDefined();
+    expect(of(fall.log, "heal").filter((h) => h.dst === "A0" && h.t > death!.t)).toEqual([]);
+  });
+
+  it("the ultimate waits until an ally is below its threshold, then heals everyone at once and over time", () => {
+    const dawn: KitAction = {
+      ...poke, id: "U", energy: 0, target: { pick: "allAllies" }, when: { type: "allyBelow", pct: 60 },
+      effects: [{ type: "heal", matkPct: 85 }, { type: "regen", matkPct: 25, everyTicks: 10, ticks: 30 }],
+    };
+    const loud: KitAction = { ...poke, energy: 100 };
+    const calm = fight([hero("a", { attack: loud, ultimate: dawn }, { matk: 100 })], [dummy("x", { attackIntervalTicks: 600 })], 60);
+    expect(of(calm.log, "cast").some((c) => c.slot === "ultimate")).toBe(false);
+    const { log } = fight([hero("a", { attack: loud, ultimate: dawn }, { matk: 100, hp: 1000 }), hero("p", {}, { hp: 1000 })], [biter(450)], 70);
+    const ult = of(log, "cast").find((c) => c.slot === "ultimate")!;
+    const after = of(log, "heal").filter((h) => h.skill === "U" && h.t >= ult.t && h.t <= ult.t + 30);
+    expect(after.filter((h) => h.t === ult.t).map((h) => h.dst)).toEqual(["A0", "A1"]);
+    expect(after.filter((h) => h.t > ult.t && h.dst === "A1").map((h) => h.t - ult.t)).toEqual([10, 20, 30]);
+  });
+});

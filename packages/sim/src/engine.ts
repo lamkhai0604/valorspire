@@ -35,6 +35,18 @@ interface Timed {
   src: Unit;
   pct: number;
   until: number;
+  /** The skill that gave it. */
+  skill: string;
+}
+
+/** Healing over time, worked out when it was given. */
+interface Regen {
+  src: Unit;
+  skill: string;
+  amount: number;
+  next: number;
+  last: number;
+  every: number;
 }
 
 interface Unit {
@@ -63,6 +75,9 @@ interface Unit {
   /** Cannot be frozen again before this tick. */
   thawedAt: number;
   shields: Shield[];
+  regens: Regen[];
+  /** The first light talent was used. */
+  firstLightUsed: boolean;
   statuses: Partial<Record<StatusId, Timed>>;
   lastTarget: Unit | null;
   /** Enemies only: index of the wave the unit came with. */
@@ -153,6 +168,8 @@ class Battle {
       cutUntil: 0,
       thawedAt: 0,
       shields: [],
+      regens: [],
+      firstLightUsed: false,
       statuses: {},
       lastTarget: null,
       wave: -1,
@@ -265,6 +282,8 @@ class Battle {
     const talent = u.template.kit?.talent;
     if (stat === "def" && talent?.type === "defence") value = percent(value, 100 + talent.pct);
     if (stat === "atk" && talent?.type === "frontAttack" && u.rank === 0) value = percent(value, 100 + talent.pct);
+    const empower = stat === "atk" || stat === "matk" ? this.status(u, "empower") : undefined;
+    if (empower) value = percent(value, 100 + empower.pct);
     const weaken = stat === "atk" ? this.status(u, "weakenAtk") : stat === "mdef" ? this.status(u, "weakenMdef") : undefined;
     return weaken ? percent(value, 100 - weaken.pct) : value;
   }
@@ -431,6 +450,8 @@ class Battle {
         const allies = this.living(u.side);
         return allies.filter((a) => below(a, c.twoPct)).length >= 2 || allies.some((a) => below(a, c.onePct)) || this.harmed(allies) >= 2;
       }
+      case "allyBelow":
+        return this.living(u.side).some((a) => below(a, c.pct));
     }
   }
 
@@ -444,6 +465,11 @@ class Battle {
     if (pick === "lowestHpAlly") {
       const ally = mostHurt(allies);
       return ally && (belowPct === undefined || below(ally, belowPct)) ? [ally] : [];
+    }
+    if (pick === "strongestOtherAlly") {
+      const power = (a: Unit) => Math.max(this.statOf(a, "atk"), this.statOf(a, "matk"));
+      const best = allies.filter((a) => a !== u).reduce<Unit | undefined>((top, a) => (!top || power(a) > power(top) ? a : top), undefined);
+      return best ? [best] : [];
     }
     if (preferMarkedBelowPct !== undefined) {
       const marked = foes.find((f) => this.status(f, "mark") && (preferMarkedBelowPct >= 100 || below(f, preferMarkedBelowPct)));
@@ -497,8 +523,15 @@ class Battle {
     this.log.push({ t: this.tick, type: "cast", src: u.uid, skill: action.id, slot, energy: u.energy });
     // Counted once, so the first kill of an area hit does not change the others.
     const alone = this.living(this.opponentsOf(u)).length === 1;
+    const { passive, talent } = u.template.kit!;
+    const encore = slot === "a" && talent.type === "encore" && this.living(u.side).length >= talent.minAllies ? talent.ticks : 0;
+    const steady = slot === "a" && passive.type === "steadyHands" && this.tick >= u.passiveReadyAt && below(targets[0]!, passive.belowPct);
     for (const target of targets) {
-      for (const effect of action.effects) if (target.alive) this.apply(u, target, slot, action, effect, alone);
+      for (const effect of action.effects) if (target.alive) this.apply(u, target, slot, action, effect, alone, encore);
+    }
+    if (steady && passive.type === "steadyHands" && targets[0]!.alive) {
+      u.passiveReadyAt = this.tick + passive.cooldownTicks;
+      this.restore(u, targets[0]!, passive.id, passive.matkPct);
     }
     for (const effect of action.effects) {
       if (effect.type === "fortify") this.inflict(u, u, action.id, "fortify", effect.pct, effect.ticks);
@@ -508,10 +541,11 @@ class Battle {
       }
     }
     if (slot === "a") this.secondHeal(u, targets[0]!);
+    if (slot === "ultimate") this.resonance(u);
     return true;
   }
 
-  private apply(u: Unit, target: Unit, slot: KitSlot, action: KitAction, effect: KitEffect, alone: boolean): void {
+  private apply(u: Unit, target: Unit, slot: KitSlot, action: KitAction, effect: KitEffect, alone: boolean, encore = 0): void {
     switch (effect.type) {
       case "damage": {
         const { talent, passive } = u.template.kit!;
@@ -524,6 +558,7 @@ class Battle {
         }
         const { value, crit } = this.rollDamage(u, target, effect.damageType, raw, slot === "attack" && talent.type === "attackCrit" ? talent.perMille : 0);
         this.hit(u, target, value, crit, slot === "attack" ? null : action.id);
+        if (slot === "attack") this.echo(u, target);
         if (hunted && passive.type === "secondCut" && slot === "b" && target.alive && u.cutUntil !== quarry!.until) {
           u.cutUntil = quarry!.until;
           const again = this.rollDamage(u, target, effect.damageType, this.scaled(u, { atk: passive.atkPct }), 0);
@@ -531,8 +566,21 @@ class Battle {
         }
         return;
       }
-      case "heal":
-        return this.restore(u, target, action.id, effect.matkPct);
+      case "heal": {
+        const talent = u.template.kit!.talent;
+        const first = slot === "a" && talent.type === "firstLight" && !u.firstLightUsed;
+        if (first) u.firstLightUsed = true;
+        return this.restore(u, target, action.id, effect.matkPct + (first ? talent.matkPct : 0));
+      }
+      case "empower":
+        return this.inflict(u, target, action.id, "empower", effect.pct, effect.ticks + encore);
+      case "haste":
+        return this.inflict(u, target, action.id, "haste", effect.pct, effect.ticks);
+      case "echo":
+        // The pct of the status holds the raw hit, worked out now from the caster's magic.
+        return this.inflict(u, target, action.id, "echo", this.scaled(u, { matk: effect.matkPct }), effect.ticks);
+      case "regen":
+        return this.regen(u, target, action.id, this.healAmount(u, effect.matkPct), effect.everyTicks, effect.ticks);
       case "shield":
         return this.shield(u, target, action.id, percent(u.maxHp, effect.maxHpPct ?? 0) + percent(this.statOf(u, "matk"), effect.matkPct ?? 0), effect.ticks);
       case "cleanse":
@@ -587,7 +635,7 @@ class Battle {
 
   private inflict(u: Unit, target: Unit, skill: string, status: StatusId, pct: number, ticks: number): void {
     const until = this.tick + ticks;
-    target.statuses[status] = { src: u, pct, until };
+    target.statuses[status] = { src: u, pct, until, skill };
     this.log.push({ t: this.tick, type: "status", src: u.uid, skill, dst: target.uid, status, until });
   }
 
@@ -626,6 +674,49 @@ class Battle {
     if (!other) return;
     u.passiveReadyAt = this.tick + passive.cooldownTicks;
     this.restore(u, other, passive.id, passive.matkPct);
+  }
+
+  /** The first damaging basic attack under an echo adds one magic hit from the echo's caster, to the struck enemy or, if it fell, the nearest one. */
+  private echo(u: Unit, target: Unit): void {
+    const echo = this.status(u, "echo");
+    if (!echo) return;
+    delete u.statuses.echo;
+    const victim = target.alive ? target : this.kitTargets(u, { pick: "nearest" })[0];
+    if (!victim) return;
+    const { value, crit } = this.rollDamage(echo.src, victim, "magic", echo.pct, 0);
+    this.hit(echo.src, victim, value, crit, echo.skill);
+  }
+
+  /** The same skill from the same caster starts again; others run side by side. */
+  private regen(u: Unit, target: Unit, skill: string, amount: number, every: number, ticks: number): void {
+    target.regens = [...target.regens.filter((r) => r.src !== u || r.skill !== skill), { src: u, skill, amount, next: this.tick + every, last: this.tick + ticks, every }];
+  }
+
+  /** At the start of a tick, before anyone acts, in the fixed unit order. */
+  private tickRegens(): void {
+    for (const u of this.allies) {
+      if (!u.alive || u.regens.length === 0) continue;
+      for (const r of u.regens) {
+        if (r.next > this.tick) continue;
+        const value = Math.min(r.amount, u.maxHp - u.hp);
+        u.hp += value;
+        this.log.push({ t: this.tick, type: "heal", src: r.src.uid, skill: r.skill, dst: u.uid, value, overheal: r.amount - value, hp: u.hp });
+        r.next += r.every;
+      }
+      u.regens = u.regens.filter((r) => r.next <= r.last);
+    }
+  }
+
+  /** After another ally's ultimate. Runs once per hero with the passive, in slot order. */
+  private resonance(caster: Unit): void {
+    for (const u of this.allies) {
+      const passive = u.template.kit?.passive;
+      if (u === caster || !u.alive || passive?.type !== "resonance" || this.tick < u.passiveReadyAt) continue;
+      const target = mostHurt(this.living(u.side).sort(bySlot));
+      if (!target) continue;
+      u.passiveReadyAt = this.tick + passive.cooldownTicks;
+      this.shield(u, target, passive.id, percent(this.statOf(u, "matk"), passive.matkPct), passive.ticks);
+    }
   }
 
   /** Once per battle, after damage the hero survived. */
@@ -712,6 +803,7 @@ class Battle {
 
       if (encounter.mode === "survival") this.spawnDueWaves();
       if (this.helperDue()) this.joinHelper();
+      this.tickRegens();
 
       // Fixed order: squad by slot, helper, then enemies by spawn order. This is part of the engine contract.
       for (const u of [...this.allies, ...this.enemies]) {

@@ -195,6 +195,16 @@ describe("prototype save", () => {
     expect(again.setLineup([newcomer, "H02", "H04", "H03"], "2-2")).toBe(true);
   });
 
+  it("keeps a save from engine 0.14 with its heroes, gear and progress (engine 0.15 adds kits only)", () => {
+    const store = memory();
+    const hero = { level: 4, xp: 12, stars: 1, souls: 2 };
+    const gear = [{ id: 1, line: "shield", rarity: "common", plus: 2, wearer: "H01" }];
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.13-placeholder/0.14.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H05: hero }, lineup: ["H01", "H05", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3, 4, 5], gold: 321, shards: 3, pity: 4, wish: "H05", welcomeUsed: true, gear, nextGear: 2, auto: null }));
+    const save = new Save(store);
+    expect([save.gold, save.shards, save.epicWithin, save.lineup, save.hero("H05")]).toEqual([321, 3, 36, ["H01", "H05", "H04", "H03"], hero]);
+    expect(save.worn("H01", "weapon")).toMatchObject({ id: 1, plus: 2 });
+  });
+
   it("only takes an Epic as the wished name", () => {
     const save = new Save(null);
     save.setWish("H01");
