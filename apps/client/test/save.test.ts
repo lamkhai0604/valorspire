@@ -195,6 +195,26 @@ describe("prototype save", () => {
     expect(again.setLineup([newcomer, "H02", "H04", "H03"], "2-2")).toBe(true);
   });
 
+  it("fixes the squad's looks when a battle or a batch starts, and a look never changes the battle", () => {
+    const save = new Save(null, { cleared: [1] });
+    save.addTestGear([{ line: "shield", rarity: "epic" }], 0);
+    const shield = save.gear.find((g) => g.line === "shield")!;
+    expect(save.wear(shield.id, "H01")).toBe(true);
+    expect(save.looks).toMatchObject({ H01: ["shield-epic"], H02: [] });
+    const battle = fightFloor(1, 9, save.squad, save.formation, false, save.looks);
+    const kaelen = battle.units.find((u) => u.uid === "A0")!;
+    expect(kaelen.look).toMatchObject({ type: "hero", hero: "kaelen", wears: ["shield-epic"] });
+    // Taking the shield off later changes neither the started battle nor its result.
+    save.takeOff(shield.id);
+    expect(kaelen.look).toMatchObject({ wears: ["shield-epic"] });
+    expect(Object.isFrozen((kaelen.look as { wears: readonly string[] }).wears)).toBe(true);
+    const plain = fightFloor(1, 9, save.squad, save.formation, false, {});
+    expect(plain.result.hash).toBe(fightFloor(1, 9, save.squad, save.formation, false, { H01: ["shield-epic"] }).result.hash);
+    expect(save.wear(shield.id, "H01")).toBe(true);
+    save.startAuto(1, 5, 1, 0);
+    expect(save.auto!.looks).toEqual(save.looks);
+  });
+
   it("only takes an Epic as the wished name", () => {
     const save = new Save(null);
     save.setWish("H01");

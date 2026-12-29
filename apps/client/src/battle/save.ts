@@ -13,6 +13,8 @@ import {
   gainXp,
   gearBonus,
   gearDrop,
+  heroAppearance,
+  type AppearanceId,
   gearLine,
   MAX_PLUS,
   newAutoState,
@@ -77,6 +79,8 @@ export interface AutoRun {
   state: AutoState;
   /** Gear this batch has brought home. */
   found: GearDrop[];
+  /** How the squad looked when the batch started; gear is locked while it runs. */
+  looks?: Record<string, AppearanceId[]>;
   startedAt: number;
 }
 
@@ -355,6 +359,11 @@ export class Save {
     this.data.nextGear += drops.length;
   }
 
+  /** How the squad looks with what it wears now, for a battle about to start. */
+  get looks(): Record<string, AppearanceId[]> {
+    return Object.fromEntries(this.lineup.map((id) => [id, heroAppearance(id, this.data.gear.filter((g) => g.wearer === id))]));
+  }
+
   worn(templateId: string, slot: GearSlot): OwnedGear | null {
     return this.data.gear.find((g) => g.wearer === templateId && gearLine(g).slot === slot) ?? null;
   }
@@ -451,7 +460,7 @@ export class Save {
   startAuto(floor: number, requested: number, seed: number, now: number): void {
     if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
-    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], startedAt: now };
+    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], looks: this.looks, startedAt: now };
     this.write();
   }
 
