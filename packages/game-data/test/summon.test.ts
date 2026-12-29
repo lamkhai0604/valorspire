@@ -52,6 +52,49 @@ describe("summon", () => {
     for (let seed = 0; seed < 300; seed++) expect(summon(FULL, ask({ seed, owned, welcome: true })).results.some((r) => r.fresh)).toBe(true);
   });
 
+  it("the first ten hold a new hero when only a hero of the other rarity is unknown (GD-R01, seed 268)", () => {
+    // Starters plus Rhea: H06 and H09 (Rare) and H08 (Common) are unknown, and seed 268 calls no Rare.
+    const owned = new Set(["H01", "H02", "H03", "H04", "H05"]);
+    const r = summon(placeholderData.heroes, ask({ seed: 268, owned, welcome: true }));
+    expect(r.results.filter((x) => x.fresh).map((x) => [x.heroId, x.rarity])).toEqual([["H08", "common"]]);
+    // Only the newcomer changed: every other call is as drawn.
+    const plain = summon(placeholderData.heroes, ask({ seed: 268, owned }));
+    expect(r.results.filter((x, i) => x.heroId !== plain.results[i]!.heroId)).toHaveLength(1);
+    expect(r.pity).toBe(plain.pity);
+  });
+
+  it("the first ten hold a new hero for every roster that still lacks a Rare or Common hero", () => {
+    const pool = placeholderData.heroes;
+    const lower = Object.values(pool).filter((h) => h.rarity !== "epic").map((h) => h.id);
+    // Each roster: the starters, plus every way of already owning some of the other Rare and Common heroes.
+    const extras = lower.filter((id) => !["H01", "H02", "H03", "H04"].includes(id));
+    for (let mask = 0; mask < 2 ** extras.length; mask++) {
+      const owned = new Set(["H01", "H02", "H03", "H04", "H05", ...extras.filter((_, i) => mask & (1 << i))]);
+      if (lower.every((id) => owned.has(id))) continue;
+      for (let seed = 0; seed < 2000; seed++) {
+        const r = summon(pool, ask({ seed, owned, welcome: true }));
+        expect(r.results.some((x) => x.fresh), `mask ${mask} seed ${seed}`).toBe(true);
+      }
+    }
+  });
+
+  it("raises one Common call to an unknown Rare hero when an Epic took the ten-call Rare", () => {
+    // Starters, Rhea and Garrick owned: only the Rare heroes are unknown. Seed 7 calls an Epic and no Rare.
+    const owned = new Set(["H01", "H02", "H03", "H04", "H05", "H08"]);
+    const plain = summon(placeholderData.heroes, ask({ seed: 7, owned }));
+    expect(plain.results.some((x) => x.rarity === "rare")).toBe(false);
+    const r = summon(placeholderData.heroes, ask({ seed: 7, owned, welcome: true }));
+    const changed = r.results.map((x, i) => [x, plain.results[i]!] as const).filter(([a, b]) => a.heroId !== b.heroId);
+    expect(changed.map(([a, b]) => [b.rarity, a.rarity, a.fresh])).toEqual([["common", "rare", true]]);
+    expect(r.results.filter((x) => x.rarity === "epic")).toEqual(plain.results.filter((x) => x.rarity === "epic"));
+    expect(r.pity).toBe(plain.pity);
+  });
+
+  it("keeps the calls as drawn when every Rare and Common hero is owned", () => {
+    const owned = new Set(Object.keys(placeholderData.heroes).filter((id) => placeholderData.heroes[id]!.rarity !== "epic"));
+    for (let seed = 0; seed < 200; seed++) expect(summon(placeholderData.heroes, ask({ seed, owned, welcome: true }))).toEqual(summon(placeholderData.heroes, ask({ seed, owned })));
+  });
+
   it("the same seed gives the same calls", () => {
     expect(summon(FULL, ask({ seed: 77 }))).toEqual(summon(FULL, ask({ seed: 77 })));
   });

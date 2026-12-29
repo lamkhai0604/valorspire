@@ -79,6 +79,20 @@ describe.skipIf(!TEST_DATABASE_URL)("summoning circle", () => {
     expect(again).toEqual({ results: summon.results, pity: row.pityAfter });
   });
 
+  it("the free ten bring a new hero to an account that already has Rhea, also when no Rare is called (GD-R01)", async () => {
+    await open(0);
+    const accountId = (await t.db.player.findFirstOrThrow({ where: { gachaUnlocked: true }, orderBy: { createdAt: "desc" } })).accountId;
+    await t.db.hero.create({ data: { accountId, templateId: "H05", origin: "HELPER", level: 4 } });
+    t.seeds.push(268);
+    const { summon } = (await call(10)).json() as SummonReply;
+    expect(summon.results.filter((r) => r.fresh).map((r) => r.heroId)).toEqual(["H08"]);
+    const row = await t.db.summon.findUniqueOrThrow({ where: { id: summon.id } });
+    expect(row.rules).toBe(2);
+    const me = await c.me();
+    expect(me.heroes.filter((h) => h.templateId === "H08")).toHaveLength(1);
+    expect(me.heroes.filter((h) => h.templateId === "H05")).toHaveLength(1);
+  });
+
   it("only an Epic can be wished for", async () => {
     expect((await c.call("PUT", "/summon/wish", { heroId: "H05" })).json().summon.wishedHero).toBe("H05");
     expect((await c.call("PUT", "/summon/wish", { heroId: "H08" })).statusCode).toBe(400);

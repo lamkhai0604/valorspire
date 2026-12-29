@@ -83,7 +83,7 @@ Repeats a cleared tower floor 1, 5, 10 or 20 times. Before each battle the squad
 
 | Method and path | Result |
 | --- | --- |
-| `POST /summon/calls` `{count}` | 1 or 10 calls. Needs an `Idempotency-Key`. `403 GACHA_LOCKED` until floor 5 is cleared, `409 SHARDS_NEEDED` without enough Name Shards. `results` lists each hero with its rarity and whether it is `fresh` (a new hero) or gave one Hero Soul. The first ten calls are free. |
+| `POST /summon/calls` `{count}` | 1 or 10 calls. Needs an `Idempotency-Key`. `403 GACHA_LOCKED` until floor 5 is cleared, `409 SHARDS_NEEDED` without enough Name Shards. `results` lists each hero with its rarity and whether it is `fresh` (a new hero) or gave one Hero Soul. The first ten calls are free and hold at least one new hero while any Rare or Common hero is missing: the newcomer takes the latest call of its rarity, and if only Rare heroes are missing and no call was Rare, the latest Common call becomes that Rare hero (summon rules 2; rules 1 could miss the newcomer). |
 | `PUT /summon/wish` `{heroId}` | The Epic to hope for, or null. Every Epic call is this hero. |
 
 ## Not built yet

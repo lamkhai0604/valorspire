@@ -147,7 +147,7 @@ export const STRINGS = {
   rates: "Rates",
   ratesTitle: "Summon rates",
   percent: (perMille: number) => `${perMille / 10}%`,
-  ratesNotes: (within: number) => [`An Epic is certain within ${within} calls.`, "A hero you already have gives one Hero Soul for that hero.", "Your first ten calls are free and bring at least one new hero if any below Epic is missing.", "Name Shards come from first clears. All values are on trial."],
+  ratesNotes: (within: number) => [`An Epic is certain within ${within} calls.`, "A hero you already have gives one Hero Soul for that hero.", "Your first ten calls are free and bring at least one new hero if any below Epic is missing. To keep that promise, one Common call can become a Rare hero.", "Name Shards come from first clears. All values are on trial."],
   newHero: (name: string) => `${name} is remembered. New hero!`,
   echo: (name: string, souls: number) => `An echo of ${name}: +1 Hero Soul (${souls} in all)`,
   tenAnswered: "Ten names answered",

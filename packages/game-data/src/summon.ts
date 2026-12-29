@@ -6,7 +6,7 @@ import type { HeroDef } from "./types.ts";
  * TRIAL value until ChatGPT has reviewed it. The same code draws on the server
  * and in the prototype, and one seed always gives the same calls.
  */
-export const SUMMON_RULES = 1;
+export const SUMMON_RULES = 2;
 /** Chance per call, in per mille. */
 export const SUMMON_RATES: Readonly<Record<Rarity, number>> = { common: 700, rare: 250, epic: 50 };
 /** An Epic comes by this call at the latest, counted from the last one. */
@@ -73,10 +73,19 @@ export function summon(pool: Pool, request: SummonRequest): { results: SummonedH
     return tier === "epic" && request.wish !== null && heroes.includes(request.wish) ? request.wish : pick;
   });
   if (request.welcome && drawn.every((id) => request.owned.has(id))) {
-    const unknown = [...heroesOf(pool, "rare"), ...heroesOf(pool, "common")].filter((id) => !request.owned.has(id));
-    const newcomer = unknown[0];
-    const place = newcomer ? tiers.lastIndexOf(pool[newcomer]!.rarity) : -1;
-    if (newcomer && place >= 0) drawn[place] = newcomer;
+    // Rules 1 tried only the first unknown hero and gave up when no call had its rarity (GD-R01).
+    // Rules 2: the newcomer takes the latest call of its own rarity, Rare first, then Common, each
+    // in pool order. If the only unknown heroes are Rare and no call was Rare (an Epic took the
+    // ten-call Rare), the latest Common call becomes that Rare hero: a call is only ever raised,
+    // never lowered, and the rates dialog says so. With every Rare and Common hero owned, nothing changes.
+    const newcomer = (tier: Rarity) => heroesOf(pool, tier).find((id) => !request.owned.has(id));
+    const choice =
+      (["rare", "common"] as const).map((tier) => ({ tier, id: newcomer(tier), place: tiers.lastIndexOf(tier) })).find((c) => c.id && c.place >= 0) ??
+      { tier: "rare" as const, id: newcomer("rare"), place: tiers.lastIndexOf("common") };
+    if (choice.id && choice.place >= 0) {
+      drawn[choice.place] = choice.id;
+      tiers[choice.place] = choice.tier;
+    }
   }
   const known = new Set(request.owned);
   const results = drawn.map((heroId, i) => {
