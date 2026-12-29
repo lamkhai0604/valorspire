@@ -338,6 +338,35 @@ describe("prototype save", () => {
     expect(battle.units.filter((u) => u.look.type === "hero" && u.look.hero === "rhea").map((u) => u.uid)).toEqual(["H"]);
   });
 
+  it("a migrated save with Rhea in the squad keeps every other hero through a loss, a retry and a repeat", () => {
+    const store = memory();
+    const hero = (level: number) => ({ level, xp: 0, stars: 1, souls: 0 });
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.12.0/3", heroes: { H01: hero(4), H02: hero(4), H03: hero(4), H04: hero(4), H05: { level: 6, xp: 0, stars: 2, souls: 3 } }, lineup: ["H01", "H05", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3, 4], gold: 0, shards: 0, auto: null }));
+    const save = new Save(store);
+    expect(save.settle(5, "loss").first).toBeNull();
+    expect([save.isCleared(5), save.lineup]).toEqual([false, ["H01", "H05", "H04", "H03"]]);
+    const win = save.settle(5, "win").first!;
+    expect(win.joins).toBeUndefined();
+    expect(save.settle(5, "win").first).toBeNull();
+    // Elyra sat on the bench and is still there; the first clear paid each starter one Soul, once.
+    expect(save.owns("H02")).toBe(true);
+    expect(["H01", "H02", "H03", "H04"].map((id) => save.hero(id).souls)).toEqual([1, 1, 1, 1]);
+    expect(save.hero("H05")).toMatchObject({ stars: 2, souls: 3 });
+    expect(save.lineup).toEqual(["H01", "H05", "H04", "H03"]);
+  });
+
+  it("repeats open only on floors already cleared", () => {
+    const save = new Save(null);
+    save.startAuto(1, 5, 1, 0);
+    expect(save.auto).toBeNull();
+    save.settle(1, "loss");
+    save.startAuto(1, 5, 1, 0);
+    expect(save.auto).toBeNull();
+    save.settle(1, "win");
+    save.startAuto(1, 5, 1, 0);
+    expect(save.auto?.plan.floor).toBe(1);
+  });
+
   it("keeps the progress of a save from the build before floors 4 and 5", () => {
     const store = memory();
     const hero = { level: 3, xp: 5, stars: 1, souls: 1 };

@@ -104,6 +104,8 @@ export function playGains(list: HTMLElement, gains: readonly HeroGain[], calm: b
     const end = fill.style.width;
     const start = `${(gain.before.xp / xpToNext(gain.before.level)) * 100}%`;
     const levelled = gain.after.level > gain.before.level;
+    // Nothing credited (a full reserve, say): the bar stays where it is, so it never shows progress that did not happen.
+    if (gain.gained === 0 && !levelled) return;
     fill.style.transition = "none";
     fill.style.width = start;
     const delay = 250 + i * 120;

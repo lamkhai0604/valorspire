@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fightFloor, levelledUnits, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
+import { levelBanner, listNames, rewardTiles } from "../src/ui/gains.ts";
 import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../src/battle/stage.ts";
 import { bannerAt, isCloseMove, Timeline } from "../src/battle/timeline.ts";
 
@@ -191,5 +192,20 @@ describe("a big wave crowds the front", () => {
     // The squad keeps its formation's depth.
     const kaelen = battle.units.find((u) => u.uid === "A0")!;
     expect(postOf(kaelen).x).toBe(745);
+  });
+});
+
+describe("result after a fight", () => {
+  const gain = (templateId: string, from: number, to: number, gained = 50) => ({ templateId, stars: 1, gained, before: { level: from, xp: 0 }, after: { level: to, xp: 10 } });
+
+  it("a defeat with nothing found shows no reward tiles and no level line", () => {
+    expect(rewardTiles(null, [], (f) => f)).toBeNull();
+    expect(levelBanner([gain("H01", 3, 3, 0), gain("H02", 3, 3, 12)])).toBeNull();
+  });
+
+  it("names heroes who levelled together, grouped by the level they reached", () => {
+    expect(listNames(["Kaelen"])).toBe("Kaelen");
+    expect(listNames(["Kaelen", "Mira"])).toBe("Kaelen and Mira");
+    expect(listNames(["Kaelen", "Elyra", "Mira"])).toBe("Kaelen, Elyra and Mira");
   });
 });
