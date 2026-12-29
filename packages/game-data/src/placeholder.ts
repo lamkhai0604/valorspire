@@ -4,14 +4,15 @@
  * Hero IDs match the owner's hero registry (ai-workspace,
  * valorspire/Art/Concepts/Hero/HERO-REGISTRY.md), and so do their roles. The
  * registry leaves stats and rarity unset, so those stay stand-ins. Every
- * hero uses a kit from kits.ts. H06, H07, H09 and H10 follow when their art is done.
+ * hero uses a kit from kits.ts. H07 and H10 have kits too but wait in UPCOMING_HEROES
+ * until their battle art is approved, so they are not in the summon pool yet.
  *
  * Names are role labels on purpose: heroes, story, enemies and balance are
  * owned by the creative and systems leads. This file exists so the engine,
  * server and client can be built and tested before real content lands.
  * Replace the whole file when approved content arrives and bump DATA_VERSION.
  */
-import { CORIN, ELYRA, GARRICK, KAELEN, MIRA, RHEA, SERAPHINE, SYLAS } from "./kits.ts";
+import { AUREL, CORIN, ELYRA, GARRICK, KAELEN, LYRA, MIRA, RHEA, SERAPHINE, SYLAS } from "./kits.ts";
 import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
@@ -198,6 +199,25 @@ const dungeons: DungeonDef[] = [
     ],
   },
 ];
+
+/**
+ * Lyra (H07) and Aurel (H10): full kits, kept out of `heroes` until their battle art
+ * is approved. Adding them to `heroes` puts them in the summon pool and changes the
+ * summon rates (Lyra is a second Epic), so it is an owner decision of its own.
+ * PLACEHOLDER stats, like every hero here.
+ */
+export const UPCOMING_HEROES: Readonly<Record<string, HeroDef>> = byId([
+  {
+    id: "H07", name: "Support (placeholder)", role: "support", rarity: "epic", damageType: "magic",
+    stats: s(230, 6, 8, 28, 18, 12, 3, BASE_CRIT),
+    kit: LYRA, rules: [],
+  },
+  {
+    id: "H10", name: "Healer B (placeholder)", role: "healer", rarity: "common", damageType: "magic",
+    stats: s(200, 6, 7, 24, 16, 12, 3, BASE_CRIT),
+    kit: AUREL, rules: [],
+  },
+]);
 
 export const placeholderData: GameData = {
   dataVersion: DATA_VERSION,

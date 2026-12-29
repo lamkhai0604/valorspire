@@ -211,6 +211,38 @@ describe("prototype save", () => {
     expect(save.epicWithin).toBe(40 - 6);
     const again = new Save(store);
     expect([again.owns("H08"), again.summonCost(10)]).toEqual([true, 10]);
+  it("keeps a save from engine 0.14 with its heroes, gear and progress (engine 0.15 adds kits only)", () => {
+    const store = memory();
+    const hero = { level: 4, xp: 12, stars: 1, souls: 2 };
+    const gear = [{ id: 1, line: "shield", rarity: "common", plus: 2, wearer: "H01" }];
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.13-placeholder/0.14.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H05: hero }, lineup: ["H01", "H05", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3, 4, 5], gold: 321, shards: 3, pity: 4, wish: "H05", welcomeUsed: true, gear, nextGear: 2, auto: null }));
+    const save = new Save(store);
+    expect([save.gold, save.shards, save.epicWithin, save.lineup, save.hero("H05")]).toEqual([321, 3, 36, ["H01", "H05", "H04", "H03"], hero]);
+    expect(save.worn("H01", "weapon")).toMatchObject({ id: 1, plus: 2 });
+  });
+
+  it("keeps a batch running across the 0.14 to 0.15 upgrade and pays each battle once (S38-R03)", () => {
+    const store = memory();
+    const save = new Save(store, { cleared: [1] });
+    save.startAuto(1, 10, 3, 0);
+    save.tickAuto(60_000);
+    const paidBefore = save.auto!.state.battles.length;
+    // The same save as engine 0.14 wrote it.
+    const old = JSON.parse(store.getItem("valorspire.prototype")!);
+    old.version = "0.0.13-placeholder/0.14.0/3";
+    old.auto.plan.rules = "0.14.0/3";
+    store.setItem("valorspire.prototype", JSON.stringify(old));
+    const upgraded = new Save(store);
+    expect(upgraded.auto?.state.battles.length).toBe(paidBefore);
+    expect(upgraded.autoActive).toBe(true);
+    upgraded.tickAuto(HOUR);
+    expect(upgraded.auto!.state.stop).toBe("completed");
+    expect(upgraded.auto!.state.battles).toHaveLength(10);
+    // A batch from rules that are not compatible still ends without a guess.
+    old.version = "0.0.12-placeholder/0.13.0/3";
+    old.auto.plan.rules = "0.13.0/3";
+    store.setItem("valorspire.prototype", JSON.stringify(old));
+    expect(new Save(store).auto).toBeNull();
   });
 
   it("only takes an Epic as the wished name", () => {

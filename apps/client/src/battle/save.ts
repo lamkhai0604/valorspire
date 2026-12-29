@@ -1,5 +1,6 @@
 import {
   AUTO_RULES,
+  autoRulesFit,
   EPIC_GUARANTEE,
   REGROUP_TICKS,
   SHARDS_PER_CALL,
@@ -110,7 +111,7 @@ interface SaveData {
 const KEY = "valorspire.prototype";
 const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
 /** These versions differ from now only in formations, monsters and combat, so their progress is kept. */
-const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3", "0.0.11-placeholder/0.11.0/3", "0.0.11-placeholder/0.12.0/3", "0.0.12-placeholder/0.13.0/3"]);
+const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3", "0.0.11-placeholder/0.11.0/3", "0.0.11-placeholder/0.12.0/3", "0.0.12-placeholder/0.13.0/3", "0.0.13-placeholder/0.14.0/3"]);
 const STARTERS = placeholderData.starterSquad;
 const startLineup = () => [...STARTERS].sort((a, b) => a.slot - b.slot).map((m) => m.templateId);
 
@@ -155,7 +156,7 @@ export class Save {
       const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
       if (data && EARLIER.has(data.version)) {
         const gear = data.gear ?? earnedGear(data.cleared);
-        return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), gear, nextGear: data.nextGear ?? gear.length + 1, version: VERSION, auto: null };
+        return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), gear, nextGear: data.nextGear ?? gear.length + 1, version: VERSION, auto: data.auto && autoRulesFit(data.auto.plan.rules) ? data.auto : null };
       }
       return data?.version === VERSION ? data : null;
     } catch {

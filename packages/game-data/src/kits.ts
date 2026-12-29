@@ -3,8 +3,8 @@ import type { HeroKit } from "@valorspire/sim";
 /**
  * Hero skills v0.1 (ai-workspace valorspire/Plan/HERO-SKILLS-v0.1.md). Every
  * number is a TRIAL value until balance work is done. Garrick's kit is Claude's
- * proposal, built on the poses in his art brief (H08). Sylas and Seraphine follow
- * ChatGPT's plan (ai-workspace valorspire/Plan/H06-H10-SKILLS-v0.1.md).
+ * proposal, built on the poses in his art brief (H08). Sylas, Seraphine, Lyra and
+ * Aurel follow ChatGPT's plan (ai-workspace valorspire/Plan/H06-H10-SKILLS-v0.1.md).
  */
 const SECOND = 10;
 
@@ -120,4 +120,25 @@ export const GARRICK: HeroKit = {
   passive: { id: "H08-P", name: "Counterblow", type: "counter", defPct: 45, cooldownTicks: 2 * SECOND },
   ultimate: { id: "H08-U", name: "Mountain's Wrath", cooldownTicks: 0, energy: 0, target: { pick: "allEnemies" }, effects: [{ type: "damage", damageType: "physical", scale: { def: 130 } }, { type: "stun", ticks: 10 }] },
   talent: { id: "H08-T", name: "Bridge Builder", type: "sturdyShield", pct: 15 },
+};
+
+export const LYRA: HeroKit = {
+  attack: { id: "H07-ATK", name: "Star Note", cooldownTicks: 0, energy: 8, target: { pick: "nearest" }, effects: [{ type: "damage", damageType: "magic", scale: { matk: 80 } }] },
+  a: { id: "H07-A", name: "Melody of Courage", cooldownTicks: 10 * SECOND, energy: 12, target: { pick: "allAllies" }, effects: [{ type: "empower", pct: 10, ticks: 5 * SECOND }] },
+  b: { id: "H07-B", name: "Rhythm of Time", cooldownTicks: 9 * SECOND, energy: 15, target: { pick: "strongestOtherAlly" }, effects: [{ type: "haste", pct: 15, ticks: 4 * SECOND }] },
+  passive: { id: "H07-P", name: "Resonance", type: "resonance", matkPct: 60, ticks: 3 * SECOND, cooldownTicks: 5 * SECOND },
+  ultimate: { id: "H07-U", name: "Celestial Symphony", cooldownTicks: 0, energy: 0, target: { pick: "allAllies" }, when: { type: "enemiesAtLeast", count: 1 }, effects: [{ type: "echo", matkPct: 65, ticks: 6 * SECOND }] },
+  talent: { id: "H07-T", name: "Encore", type: "encore", ticks: SECOND, minAllies: 3 },
+};
+
+export const AUREL: HeroKit = {
+  attack: { id: "H10-ATK", name: "Lantern Tap", cooldownTicks: 0, energy: 8, target: { pick: "nearest" }, effects: [{ type: "damage", damageType: "magic", scale: { matk: 75 } }] },
+  a: { id: "H10-A", name: "Field Dressing", cooldownTicks: 6 * SECOND, energy: 12, target: { pick: "lowestHpAlly", belowPct: 100 }, effects: [{ type: "heal", matkPct: 90 }] },
+  b: { id: "H10-B", name: "Guiding Light", cooldownTicks: 9 * SECOND, energy: 15, target: { pick: "lowestHpAlly", belowPct: 100 }, effects: [{ type: "regen", matkPct: 30, everyTicks: SECOND, ticks: 4 * SECOND }] },
+  passive: { id: "H10-P", name: "Steady Hands", type: "steadyHands", belowPct: 30, matkPct: 35, cooldownTicks: 8 * SECOND },
+  ultimate: {
+    id: "H10-U", name: "Second Sunrise", cooldownTicks: 0, energy: 0, target: { pick: "allAllies" }, when: { type: "allyBelow", pct: 60 },
+    effects: [{ type: "heal", matkPct: 85 }, { type: "regen", matkPct: 25, everyTicks: SECOND, ticks: 3 * SECOND }],
+  },
+  talent: { id: "H10-T", name: "First Light", type: "firstLight", matkPct: 25 },
 };

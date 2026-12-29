@@ -1,4 +1,4 @@
-import { placeholderData } from "@valorspire/game-data";
+import { UPCOMING_HEROES, placeholderData } from "@valorspire/game-data";
 import { MAX_ENERGY, TICKS_PER_SECOND, scaleStats, type HeroKit, type KitAction, type KitEffect, type KitPassive, type KitScale, type KitSlot, type StatBonus } from "@valorspire/sim";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import type { HeroId } from "../world/heroes.ts";
@@ -155,17 +155,59 @@ const WORDS: Record<HeroId, (kit: HeroKit) => Words> = {
     };
   },
 };
-const talentPct = ({ talent }: HeroKit): number => (talent.type === "attackCrit" ? talent.perMille / 10 : talent.pct);
+const talentPct = ({ talent }: HeroKit): number => {
+  switch (talent.type) {
+    case "attackCrit":
+      return talent.perMille / 10;
+    case "encore":
+      return talent.ticks / TICKS_PER_SECOND;
+    case "firstLight":
+      return talent.matkPct;
+    default:
+      return talent.pct;
+  }
+};
+
+/** Lyra and Aurel: written now from their kits, shown once their art joins the roster. */
+const UPCOMING_WORDS: Readonly<Record<string, (kit: HeroKit) => Words>> = {
+  H07: (k) => {
+    const res = passive(k, "resonance");
+    const encore = k.talent.type === "encore" ? k.talent : null;
+    return {
+      attack: ["prism", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["bell", `Raises every ally's attack and magic by ${part(k.a, "empower").pct}% for ${seconds(part(k.a, "empower").ticks)}.`],
+      b: ["clock", `Another ally with the highest attack or magic acts ${part(k.b, "haste").pct}% faster for ${seconds(part(k.b, "haste").ticks)}. Not used when she stands alone.`],
+      ultimate: ["echo", `For ${seconds(part(k.ultimate, "echo").ticks)}, each ally's next basic attack that deals damage adds one hit of ${part(k.ultimate, "echo").matkPct}% of her magic. One extra hit per ally. Skills never add one.`],
+      passive: ["guard", `When another ally uses an ultimate, shields the most hurt ally for ${res.matkPct}% of her magic, for ${seconds(res.ticks)}. Ready again after ${seconds(res.cooldownTicks)}.`],
+      talent: ["talent", `${k.a.name} lasts ${talentPct(k)} s longer when at least ${encore?.minAllies ?? 0} allies, Lyra included, are standing.`],
+    };
+  },
+  H10: (k) => {
+    const steady = passive(k, "steadyHands");
+    const when = k.ultimate.when as Extract<KitAction["when"], { type: "allyBelow" }>;
+    const regen = part(k.b, "regen");
+    const dawn = part(k.ultimate, "regen");
+    return {
+      attack: ["bell", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["heart", `Heals the most hurt ally for ${part(k.a, "heal").matkPct}% of magic. Not used when nobody is hurt.`],
+      b: ["heart", `Heals the most hurt ally for ${regen.matkPct}% of magic every ${seconds(regen.everyTicks)} for ${seconds(regen.ticks)}. Stops if that ally falls.`],
+      ultimate: ["echo", `When an ally is below ${when.pct}% health, heals the whole squad for ${part(k.ultimate, "heal").matkPct}% of magic, then ${dawn.matkPct}% every ${seconds(dawn.everyTicks)} for ${seconds(dawn.ticks)}.`],
+      passive: ["heart", `${k.a.name} on an ally below ${steady.belowPct}% health heals ${steady.matkPct}% of magic more. Ready again after ${seconds(steady.cooldownTicks)}.`],
+      talent: ["talent", `The first ${k.a.name} of each battle heals ${talentPct(k)}% of magic more.`],
+    };
+  },
+};
 
 const kitOf = (templateId: string): HeroKit => {
-  const kit = placeholderData.heroes[templateId]?.kit;
+  const kit = placeholderData.heroes[templateId]?.kit ?? UPCOMING_HEROES[templateId]?.kit;
   if (!kit) throw new Error(`${templateId} has no kit`);
   return kit;
 };
 
 export function shownSkills(templateId: string): ShownSkill[] {
   const kit = kitOf(templateId);
-  const words = WORDS[HERO_FOR_TEMPLATE[templateId]!](kit);
+  const hero = HERO_FOR_TEMPLATE[templateId];
+  const words = hero ? WORDS[hero](kit) : UPCOMING_WORDS[templateId]!(kit);
   const row = (key: keyof Words, group: SkillGroup, kind: ShownSkill["kind"] = "", cooldown = ""): ShownSkill => ({ name: kit[key].name, group, kind, cooldown, icon: words[key][0], text: words[key][1] });
   return [
     row("ultimate", "active", "Ultimate", `${MAX_ENERGY} energy`),
