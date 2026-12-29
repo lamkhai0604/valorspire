@@ -1,7 +1,8 @@
+import type { GearDrop } from "@valorspire/game-data";
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
 import { el, press } from "./dom.ts";
-import { gainList, rewardText } from "./gains.ts";
+import { foundText, gainList, rewardText } from "./gains.ts";
 import { STRINGS } from "./strings.ts";
 import { repeatPicker } from "./tower-panel.ts";
 
@@ -21,6 +22,8 @@ export interface Result {
   message: string;
   gains: readonly HeroGain[];
   first: FirstClear | null;
+  /** Gear dropped by repeats. */
+  found?: readonly GearDrop[];
 }
 
 /** What every fight ends with, first clear or repeat: what it earned and where to go next. */
@@ -31,6 +34,7 @@ export function resultPanel(save: Save, result: Result, artUrl: (file: string) =
   box.setAttribute("aria-label", title);
   box.append(el("h2", "result-title", title), el("p", "panel-text", message));
   if (first) box.append(el("p", "result-reward", STRINGS.firstReward(rewardText(first))));
+  if (result.found?.length) box.append(el("p", "result-reward", foundText(result.found)));
   box.append(gainList(gains, artUrl));
 
   const buttons = el("div", "panel-buttons");

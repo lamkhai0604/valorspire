@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.9.0)
+# Battle simulator contract (engine 0.14.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -15,7 +15,7 @@ Given the same `BattleInput`, `runBattle` returns an identical result, log and h
 ## Time
 
 - 10 ticks per second (`TICKS_PER_SECOND`).
-- Every unit has `attackIntervalTicks`. Its action timer starts at that value, counts down once per tick, and the unit acts when it reaches zero.
+- Every unit has `attackIntervalTicks`. Its action timer starts at that value, counts down once per tick at normal speed (see Speed below), and the unit acts when it reaches zero.
 - Skill cooldown counts down once per tick and starts full.
 
 ## Order within a tick
@@ -44,6 +44,7 @@ A unit killed earlier in the same tick does not act. Because the end check (4) r
 - Melee units (range 1) can only hit the nearest rank that has a living unit. `backRowFirst` picks the farthest one, also for melee units. This is the assassin's role.
 - Ranged units (range 2-3) can hit any rank.
 - `flank` takes the last slot of the nearest rank. Trail Wolves pounce this way, so floor 2 is the first floor where the formation matters.
+- `rankDamage` skills hit everyone alive in the rank their target policy points at, and a taunt does not redirect them. The Goblin Archer's Volley falls on the rearmost rank this way, first after `firstUseTicks` and then once per cooldown.
 - Known limit: "nearest" always takes the lowest slot it can reach. Without rear hunters or flankers, every formation plays out the same.
 
 ## Helper ally (owner decisions D1/D2)
@@ -56,7 +57,7 @@ The helper never appears in `fallenHeroIds`, so it is never sent to the infirmar
 
 ## Hero kits
 
-A template with a `kit` (`packages/sim/src/kit.ts`) uses it instead of `skill` and `rules`. The four starters have kits, in `packages/game-data/src/kits.ts`. The guest Rhea (H05) and all enemies still use the behaviour rules below.
+A template with a `kit` (`packages/sim/src/kit.ts`) uses it instead of `skill` and `rules`. Every hero has one, in `packages/game-data/src/kits.ts`. Enemies use the behaviour rules below.
 
 A kit has a basic attack, skills A and B, an ultimate, a passive and a talent. On its turn a hero uses the first of these that has a valid target and whose condition holds: ultimate at 100 energy, A, B, basic attack. Two rules are special:
 
@@ -67,7 +68,13 @@ A kit has a basic attack, skills A and B, an ultimate, a passive and a talent. O
 
 **Shields.** Damage goes to shields first, the one that ends soonest before the others. The same skill keeps the larger value and starts its time again; different skills add up.
 
-**Effects.** `stun`, `taunt`, `mark`, `weakenAtk` and `weakenMdef` are harmful and can be cleansed. `guard` is helpful. An effect of the same kind replaces the old one. `until` is the first tick on which it no longer counts. A taunt redirects attacks on one target, from any rank, while the taunter lives; it does not change attacks that hit everyone.
+**Effects.** `stun`, `taunt`, `mark`, `weakenAtk` and `weakenMdef` are harmful and can be cleansed. `slow` is harmful too. `guard`, `haste` and `fortify` are helpful. An effect of the same kind replaces the old one. `until` is the first tick on which it no longer counts. A taunt redirects attacks on one target, from any rank, while the taunter lives; it does not change attacks that hit everyone.
+
+**Speed.** A unit has 100 speed, plus `haste` and minus `slow`, between 50 and 150. Each tick takes its speed in hundredths off the wait for the next action. What is left over counts towards the action after it, so 15% faster gives 15% more actions over time. Skill cooldowns, waves and effect times do not change. At speed 100 nothing differs from earlier engines.
+
+**Fortify** lowers the damage its owner takes from hits. It counts before shields.
+
+**Striking back.** Garrick's Counterblow answers a hit from a melee unit while he holds a shield. It costs no action, a stun stops it, and it cannot answer another counter.
 
 **Guard.** The guardian takes a share of what the target still suffers after shields. That damage can meet the guardian's own shields, but it is never passed on again.
 
@@ -91,7 +98,7 @@ Ties break by the lowest slot.
   - Rarity is 100 / 115 / 130 for common / rare / epic. Enemies count as common.
   - Stars add 0 / 10 / 20 / 30 / 40 / 50 for 1 to 6 stars.
   - The gain of 8 per level is **provisional**; the design has not set it.
-  - `permanentStat` also accepts flat training and gear bonuses. Battles do not use them yet.
+  - `SquadMember.bonus` adds flat stats from gear after rarity, stars and level. Without it, battles are the same as in engine 0.11.
 - Interval, range and crit chance are not scaled.
 - Damage: `floor(floor(attack × power% / 100) × 100 / (100 + defence))`, minimum 1. Physical uses atk/def, magic uses matk/mdef.
 - Spread: each hit then deals 90% to 110% of that, in whole percent steps with equal chance, rounded to nearest.
@@ -133,3 +140,9 @@ Log events, in resolution order (array order within a tick is the order things h
 ## Performance
 
 `npm run bench` on the floor 5 placeholder: about 0.4 ms per battle (2,000 battles, Node 22, cloud container). A server core can simulate about two thousand of battles per second.
+
+## Quarry, chill and wounded targets (0.14)
+
+- **Quarry:** a mark only its owner can use. An action with `preferQuarry` goes to the owner's living quarry wherever it stands, `quarry` replaces the damage numbers against it, `secondCut` adds one hit for each new quarry, and the `wary` talent lowers what the owner takes from it.
+- **Chill:** does nothing alone. With the `frostBud` passive, a second chill is used up together with the first and stuns. The same target cannot freeze again before `cooldownTicks` have passed; until then a chill only renews its time. The `chilled` talent looks at the target before the new chill. There is no stun immunity yet.
+- **Wounded:** `wounded` replaces the damage numbers against a target that is below `belowPct` before the hit.

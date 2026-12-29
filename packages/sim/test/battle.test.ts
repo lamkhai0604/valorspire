@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BattleInputError, ENGINE_VERSION, runBattle, summarizeForDispatch, type BattleEvent, type BattleInput } from "../src/index.ts";
+import { enemyRank } from "../src/formation.ts";
 import { input, member, normal, T } from "./fixtures.ts";
 
 const standard = (seed = 1): BattleInput =>
@@ -52,8 +53,8 @@ describe("determinism", () => {
     const r = runBattle(standard(2026));
     expect({ engine: r.header.engineVersion, outcome: r.outcome, ticks: r.ticks, hash: r.hash }).toMatchInlineSnapshot(`
       {
-        "engine": "0.9.0",
-        "hash": "0055a2e98a7bfb",
+        "engine": "0.14.0",
+        "hash": "0948551df41b74",
         "outcome": "win",
         "ticks": 50,
       }
@@ -398,6 +399,35 @@ describe("helper ally (floor 5)", () => {
     expect(r.fallenHeroIds).toEqual(["brawler"]);
   });
 
+  it("owner decision 2026-12-27: a helper can arrive with a later wave, even when that wave comes early", () => {
+    const i = input([member("brawler", 0)], {
+      id: "s",
+      mode: "survival",
+      timeLimitTicks: 500,
+      waves: [
+        { enemies: [{ templateId: "pebble", slot: 0, level: 1 }] },
+        { atTick: 400, enemies: [{ templateId: "pebble", slot: 0, level: 1 }] },
+      ],
+    });
+    i.helper = { member: { templateId: "wall", level: 1, stars: 1 }, joinAtTick: 400, joinWithWave: 1 };
+    const r = runBattle(i);
+    const spawn = r.log.find((e) => e.type === "spawn" && e.wave === 1)!;
+    const join = r.log.find((e) => e.type === "join")!;
+    expect(spawn.t).toBe(11);
+    expect(join.t).toBe(spawn.t);
+    // In the log the wave comes first, so the helper sees it arrive.
+    expect(r.log.indexOf(join)).toBeGreaterThan(r.log.indexOf(spawn));
+  });
+
+  it("rejects joinWithWave outside survival or past the last wave", () => {
+    const a = withHelper(0);
+    a.helper!.joinWithWave = 0;
+    expect(() => runBattle(a)).toThrow(BattleInputError);
+    const b = input([member("brawler", 0)], { id: "s", mode: "survival", timeLimitTicks: 100, waves: [{ enemies: [{ templateId: "pebble", slot: 0, level: 1 }] }] });
+    b.helper = { member: { templateId: "wall", level: 1, stars: 1 }, joinAtTick: 50, joinWithWave: 1 };
+    expect(() => runBattle(b)).toThrow(BattleInputError);
+  });
+
   it("rejects an unknown helper or one that joins after the time limit", () => {
     const a = withHelper(0);
     a.helper!.member.templateId = "nobody";
@@ -455,7 +485,7 @@ describe("input validation", () => {
     ["no waves", (i) => void (i.encounter.waves = [])],
     ["two waves in normal mode", (i) => void i.encounter.waves.push(i.encounter.waves[0]!)],
     ["zero time limit", (i) => void (i.encounter.timeLimitTicks = 0)],
-    ["enemy slot 6", (i) => void (i.encounter.waves[0]!.enemies[0]!.slot = 6)],
+    ["enemy slot 10", (i) => void (i.encounter.waves[0]!.enemies[0]!.slot = 10)],
     ["missing data version", (i) => void (i.dataVersion = "")],
   ];
   it.each(bad)("rejects %s", (_name, breakIt) => {
@@ -472,5 +502,14 @@ describe("input validation", () => {
 
   it("accepts the standard fixture", () => {
     expect(() => runBattle(ok())).not.toThrow();
+  });
+});
+
+describe("large survival waves", () => {
+  it("a wave can hold ten enemies; slots 6-7 stand in front and 8-9 behind", () => {
+    const enemies = Array.from({ length: 10 }, (_, slot) => ({ templateId: "wall", slot, level: 1 }));
+    const r = runBattle(input([member("archer", 0)], { id: "s", mode: "survival", timeLimitTicks: 30, waves: [{ enemies }] }));
+    expect(r.log.find((e) => e.type === "spawn")).toMatchObject({ wave: 0, units: enemies.map((e) => `E0-${e.slot}`) });
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(enemyRank)).toEqual([0, 0, 0, 1, 1, 1, 0, 0, 1, 1]);
   });
 });

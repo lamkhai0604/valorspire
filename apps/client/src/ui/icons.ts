@@ -24,6 +24,7 @@ export const ICONS = {
     `<g stroke="${BRASS}" stroke-width="2.5"><rect x="6" y="11" width="20" height="28" rx="3" fill="${DEEP}" transform="rotate(-12 16 25)"/><rect x="22" y="11" width="20" height="28" rx="3" fill="${DEEP}" transform="rotate(12 32 25)"/><rect x="13" y="8" width="22" height="32" rx="3" fill="${NAVY}"/></g><circle cx="24" cy="20" r="5.5" fill="${LIGHT}"/><path d="M15.5 36c.6-6 4-9 8.500-9s7.900 3 8.500 9z" fill="${LIGHT}"/>`,
   ),
   summon: svg(`<circle cx="24" cy="24" r="18" fill="${NAVY}" stroke="${BRASS}" stroke-width="2.5"/><circle cx="24" cy="24" r="13" fill="none" stroke="${LIGHT}" stroke-width="1.200" opacity=".7"/>${star(24, 24, 15, 4.5, LIGHT)}`),
+  equip: svg(`<path d="M24 6l15 5v11c0 10-6.500 16-15 20-8.500-4-15-10-15-20V11z" fill="${NAVY}" stroke="${BRASS}" stroke-width="2.500"/><path d="M24 11l10.500 3.500V22c0 7-4.500 11.500-10.500 14.500z" fill="${LIGHT}" opacity=".16"/><g stroke="${DEEP}" stroke-width="1.500"><path d="M37 5l5-1-1 5-20 21-4-4z" fill="${LIGHT}"/><path d="M12 24l11 11-3 3-11-11z" fill="${BRASS}"/><path d="M12.500 31.500l3 3-6 6-3-3z" fill="${BRASS}"/></g>`),
   lock: svg(`<path d="M15 22v-6a9 9 0 0 1 18 0v6" fill="none" stroke="${LIGHT}" stroke-width="4"/><rect x="10" y="21" width="28" height="21" rx="4" fill="${BRASS}" stroke="${DEEP}" stroke-width="2"/><path d="M24 28v7" stroke="${DEEP}" stroke-width="4"/>`),
   compass: svg(
     `<circle cx="32" cy="9" r="5" fill="none" stroke="${BRASS}" stroke-width="3"/><circle cx="32" cy="36" r="23" fill="${NAVY}" stroke="${BRASS}" stroke-width="4.500"/><circle cx="32" cy="36" r="17" fill="none" stroke="${LIGHT}" stroke-width="1.200" opacity=".6"/><g transform="rotate(38 32 36)"><polygon points="32,17 37.500,36 32,55 26.500,36" fill="${LIGHT}"/><polygon points="32,17 37.500,36 26.500,36" fill="${BRASS}"/></g><circle cx="32" cy="36" r="3" fill="${DEEP}"/>`,
@@ -60,6 +61,12 @@ const SKILL_ICONS = {
   echo: '<path d="M8 15v-4a4 4 0 0 1 8 0v4l1.500 1.500h-11zM11 19h2"/><path d="M4 7c-1.500 3-1.500 7 0 10M20 7c1.500 3 1.500 7 0 10"/>',
   quill: '<path d="M20 3C11 4 7 9 6 17l-2 4M6 17c7 0 11-4 14-14M10 13l5-5"/>',
   seal: '<circle cx="12" cy="10" r="6.500"/><path d="M9 16l-2 6 5-3 5 3-2-6M9.500 10l2 2 3-4"/>',
+  hammer: '<path d="M12 6l6 6 3-3-6-6zM14 9 4 19l2 2 10-10"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3M12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21"/>',
+  dagger: '<path d="M20 3c-7 1-11 5-13 10l4 4c5-2 9-6 9-14zM6 12l6 6M8.500 15.500 4 20"/>',
+  moth: '<path d="M12 8v9M12 10C9 4 4 4 3 5c0 5 3 8 9 7M12 10c3-6 8-6 9-5 0 5-3 8-9 7M12 13c-4 0-6 3-5 7 3 0 5-3 5-6M12 13c4 0 6 3 5 7-3 0-5-3-5-6"/>',
+  frost: '<path d="M12 2v20M3.500 7l17 10M20.500 7l-17 10M9 3.500l3 3 3-3M9 20.500l3-3 3 3"/>',
+  prism: '<path d="M12 2l6 6v8l-6 6-6-6V8zM6 8h12M12 2v20"/>',
   talent: '<path d="M12 3l2.600 5.600 6 .7-4.500 4.100 1.200 6L12 16.400 6.700 19.400l1.200-6L3.400 9.300l6-.7z"/>',
 } as const;
 export type SkillIcon = keyof typeof SKILL_ICONS;

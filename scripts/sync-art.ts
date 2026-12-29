@@ -7,12 +7,12 @@
  *
  *   npm run art:sync -- ../ai-workspace
  */
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FILES: Record<string, string> = {
-  "base-day.png": "Map/MAP-01-Expanded-Clean-Interim.png",
+  "base-day.webp": "Map/MAP-01-Game.webp",
   "kaelen-idle8.png": "Hero/Kaelen/H01-G-atlas.png",
   "kaelen-walk16.webp": "Hero/Kaelen/H01-Walk16-Interim.webp",
   "kaelen-parts.webp": "Hero/Kaelen/Motion-v0.1/H01-Parts.webp",
@@ -30,11 +30,48 @@ const FILES: Record<string, string> = {
   "corin-walk16.webp": "Hero/Corin/H04-Walk16-Interim.webp",
   "corin-master.webp": "Hero/Corin/H04-B_Master.webp",
   "corin-portrait.webp": "Hero/Corin/H04-C_Portrait.webp",
+  "rhea-idle8.webp": "Hero/Rhea/H05-G_Idle8.webp",
+  "rhea-walk16.webp": "Hero/Rhea/H05-Walk16-Interim.webp",
+  "rhea-parts.webp": "Hero/Rhea/H05-Parts.webp",
+  "rhea-master.webp": "Hero/Rhea/H05-B_Master.webp",
+  "rhea-portrait.webp": "Hero/Rhea/H05-C_Portrait.webp",
+  "sylas-idle8.webp": "Hero/Sylas/H06-G_Idle8.webp",
+  "sylas-walk16.webp": "Hero/Sylas/H06-Walk16-Interim.webp",
+  "sylas-poses.webp": "Hero/Sylas/H06-Poses.webp",
+  "sylas-master.webp": "Hero/Sylas/H06-B_Master.webp",
+  "sylas-portrait.webp": "Hero/Sylas/H06-C_Portrait.webp",
+  "sylas-cutout.webp": "Hero/Sylas/H06-Cutout.webp",
+  "seraphine-idle8.webp": "Hero/Seraphine/H09-G_Idle8.webp",
+  "seraphine-walk16.webp": "Hero/Seraphine/H09-Walk16-Interim.webp",
+  "seraphine-poses.webp": "Hero/Seraphine/H09-Poses.webp",
+  "seraphine-master.webp": "Hero/Seraphine/H09-B_Master.webp",
+  "seraphine-portrait.webp": "Hero/Seraphine/H09-C_Portrait.webp",
+  "seraphine-cutout.webp": "Hero/Seraphine/H09-Cutout.webp",
+  "garrick-idle8.webp": "Hero/Garrick/H08-G_Idle8.webp",
+  "garrick-walk16.webp": "Hero/Garrick/H08-Walk16-Interim.webp",
+  "garrick-poses.webp": "Hero/Garrick/H08-Poses.webp",
+  "garrick-master.webp": "Hero/Garrick/H08-B_Master.webp",
+  "garrick-portrait.webp": "Hero/Garrick/H08-C_Portrait.webp",
+  "kaelen-cutout.webp": "Hero/Kaelen/H01-Cutout.webp",
+  "elyra-cutout.webp": "Hero/Elyra/H02-Cutout.webp",
+  "mira-cutout.webp": "Hero/Mira/H03-Cutout.webp",
+  "corin-cutout.webp": "Hero/Corin/H04-Cutout.webp",
+  "rhea-cutout.webp": "Hero/Rhea/H05-Cutout.webp",
+  "garrick-cutout.webp": "Hero/Garrick/H08-Cutout.webp",
+  "summon-night.webp": "Map/MAP-01-Summon-Night.webp",
   "elyra-battle.webp": "Hero/Elyra/H02-Battle-SE_Test.webp",
   "slime.webp": "Monster/M01-Starshard-Slime/M01.webp",
   "wolf.webp": "Monster/M02-Trail-Wolf/M02.webp",
-  "floor-1.png": "Map/Tower/F01-Starfall-Meadow.png",
-  "floor-2.png": "Map/Tower/F02-Wolf-Run.png",
+  "goblin-warrior.webp": "Monster/M03-Goblin-Warrior/M03.webp",
+  "goblin-archer.webp": "Monster/M04-Goblin-Archer/M04.webp",
+  "goblin-guard.webp": "Monster/M05-Goblin-Guard/M05.webp",
+  "goblin-shaman.webp": "Monster/M06-Goblin-Shaman/M06.webp",
+  "goblin-chieftain.webp": "Monster/M07-Goblin-Chieftain/M07.webp",
+  "floor-1.webp": "Map/Tower/F01-Game.webp",
+  "floor-2.webp": "Map/Tower/F02-Game.webp",
+  "floor-3.webp": "Map/Tower/F03-Game.webp",
+  "floor-4.webp": "Map/Tower/F04-Game.webp",
+  "floor-5.webp": "Map/Tower/F05-Game.webp",
 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -46,6 +83,8 @@ if (missing.length > 0) {
   console.error(`Art not found under ${source}:\n  ${missing.join("\n  ")}\nPass the path to ai-workspace: npm run art:sync -- <path>`);
   process.exit(1);
 }
+// Start clean, so files that are no longer used do not end up in the single-file build.
+rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 for (const [name, from] of Object.entries(FILES)) copyFileSync(join(source, from), join(target, name));
 console.log(`Copied ${Object.keys(FILES).length} files to apps/client/public/art`);

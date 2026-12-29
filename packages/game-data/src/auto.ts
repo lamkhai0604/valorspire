@@ -5,7 +5,7 @@
  * battle N depends only on the plan and N, never on when or how often it is
  * asked for, so watching, being away and reconnecting all give the same result.
  */
-import { ENGINE_VERSION, TICKS_PER_SECOND, cyrb53, runBattle, type BattleInput, type BattleResult, type Outcome } from "@valorspire/sim";
+import { ENGINE_VERSION, TICKS_PER_SECOND, cyrb53, runBattle, type BattleInput, type BattleResult, type Outcome, type SquadMember, type StatBonus } from "@valorspire/sim";
 import { gainXp, reserveFull, towerXp, type HeroXp } from "./xp.ts";
 
 /**
@@ -24,6 +24,8 @@ export interface AutoHero extends HeroXp {
   id: string;
   slot: number;
   stars: number;
+  /** Gear worn when the batch started. It cannot change until the batch ends. */
+  bonus?: StatBonus;
 }
 
 /** Everything fixed when the batch starts. It never reads live game data again. */
@@ -82,8 +84,12 @@ export function currentAutoBattle(plan: AutoPlan, state: AutoState): BattleResul
   return fight(plan, state.heroes, seedFor(`auto:${plan.seed}:${state.battles.length}`));
 }
 
+/** The heroes as a battle takes them. */
+export const autoSquad = (heroes: readonly AutoHero[]): SquadMember[] =>
+  heroes.map(({ id, slot, level, stars, bonus }) => ({ templateId: id, slot, level, stars, ...(bonus ? { bonus } : {}) }));
+
 function fight(plan: Pick<AutoPlan, "battle">, heroes: readonly AutoHero[], seed: number): BattleResult {
-  return runBattle({ ...plan.battle, seed, squad: heroes.map((h) => ({ templateId: h.id, slot: h.slot, level: h.level, stars: h.stars })) });
+  return runBattle({ ...plan.battle, seed, squad: autoSquad(heroes) });
 }
 
 /** Replays a finished battle from the levels the squad had at the time. */

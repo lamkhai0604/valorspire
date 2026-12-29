@@ -158,3 +158,127 @@ describe("hero kits: healing", () => {
     expect(run(100)).toEqual(["attack", "attack", "ultimate"]);
   });
 });
+
+describe("hero kits: speed, guarding and striking back", () => {
+  const acts = (log: BattleEvent[], src: string) => log.filter((e) => (e.type === "cast" || e.type === "attack") && e.src === src).map((e) => e.t);
+  const tempo = (pct: number): KitAction => ({ ...poke, id: "A", cooldownTicks: 1000, effects: [{ type: "tempo", pct, ticks: 400 }] });
+
+  it("speed keeps the fraction, so 15% faster is 15% more actions over time", () => {
+    const { log } = fight([hero("h", { a: tempo(15) }), hero("friend", {})], [dummy("x")], 410);
+    // The first action, at tick 10, starts the effect. 400 ticks at 115 make 46 actions instead of 40.
+    expect(new Set(acts(log, "A1").filter((t) => t > 10 && t <= 410)).size).toBe(46);
+    // The enemy's own first action was due at tick 10 as well, and slips to 11.
+    expect(acts(log, "E0-0").slice(0, 3)).toEqual([11, 22, 34]);
+    expect(acts(log, "E0-0").filter((t) => t <= 410)).toHaveLength(35);
+    expect(of(log, "status").map((e) => [e.dst, e.status])).toEqual([["A0", "haste"], ["A1", "haste"], ["E0-0", "slow"]]);
+  });
+
+  it("a speed change of zero changes nothing", () => {
+    const plain = fight([hero("h", { a: { ...tempo(0), effects: [{ type: "fortify", pct: 0, ticks: 1 }] } })], [dummy("x")], 300);
+    const zero = fight([hero("h", { a: tempo(0) })], [dummy("x")], 300);
+    expect(acts(zero.log, "A0")).toEqual(acts(plain.log, "A0"));
+  });
+
+  it("fortify belongs to the caster, once, and lowers what it takes", () => {
+    const b: KitAction = { ...poke, id: "B", cooldownTicks: 1000, target: { pick: "nearestRank" }, effects: [{ type: "damage", damageType: "physical", scale: { atk: 1 } }, { type: "fortify", pct: 50, ticks: 30 }] };
+    const { log } = fight([hero("h", { b })], [dummy("x", { atk: 200, attackIntervalTicks: 11 }), dummy("y")], 60);
+    expect(of(log, "status").map((e) => [e.dst, e.status])).toEqual([["A0", "fortify"]]);
+    const taken = of(log, "attack").filter((e) => e.src === "E0-0").map((e) => e.value);
+    near(taken[0]!, 100);
+    near(taken.at(-1)!, 200);
+  });
+
+  it("nearestRank reaches the front rank and nobody behind it", () => {
+    const a: KitAction = { ...poke, id: "A", cooldownTicks: 1000, target: { pick: "nearestRank" } };
+    const enemies = Object.fromEntries([dummy("x")].map((t) => [t.id, t]));
+    const { log } = fight([hero("h", { a })], [dummy("x")], 10, { enemies, encounter: { ...normal([["x", 0], ["x", 1], ["x", 4]]), timeLimitTicks: 10 } });
+    expect(of(log, "skill").map((e) => e.dst)).toEqual(["E0-0", "E0-1"]);
+  });
+
+  it("a last stand shields once per battle, below its limit", () => {
+    const passive: KitPassive = { id: "P", name: "P", type: "lastStand", belowPct: 40, maxHpPct: 12, ticks: 50 };
+    const { log } = fight([hero("h", { passive })], [dummy("x", { atk: 130 })], 90);
+    expect(of(log, "shield")).toHaveLength(1);
+    expect(of(log, "shield")[0]).toMatchObject({ src: "A0", dst: "A0", value: 120 });
+  });
+
+  it("strikes back only while shielded, only at close range, and not more often than allowed", () => {
+    const passive: KitPassive = { id: "P-P", name: "P", type: "counter", defPct: 50, cooldownTicks: 25 };
+    const a: KitAction = { ...poke, id: "A", cooldownTicks: 1000, target: { pick: "self" }, effects: [{ type: "shield", maxHpPct: 100, ticks: 60 }] };
+    const run = (range: number) => of(fight([hero("h", { a, passive }, { def: 100 })], [dummy("x", { atk: 10, range })], 120).log, "skill").filter((e) => e.skill === "P-P");
+    // The shield stands from tick 10 to 69, and blows land every 10 ticks.
+    expect(run(1).map((e) => e.t)).toEqual([10, 40]);
+    near(run(1)[0]!.value, 50);
+    expect(run(3)).toHaveLength(0);
+  });
+
+  it("a sturdy hero gets more from every shield", () => {
+    const a: KitAction = { ...poke, id: "A", cooldownTicks: 1000, target: { pick: "self" }, effects: [{ type: "shield", maxHpPct: 10, ticks: 60 }] };
+    expect(of(fight([hero("h", { a, talent: { id: "T", name: "T", type: "sturdyShield", pct: 15 } })], [dummy("x")], 10).log, "shield")[0]!.value).toBe(115);
+  });
+});
+
+describe("hero kits: quarry and chill", () => {
+  const hit = (atk: number) => ({ type: "damage", damageType: "physical", scale: { atk } }) as const;
+  const enemies = (list: UnitTemplate[]) => Object.fromEntries(list.map((t) => [t.id, t]));
+  const field = (heroes: UnitTemplate[], placed: Array<[UnitTemplate, number]>, ticks: number) =>
+    fight(heroes, [placed[0]![0]], ticks, { enemies: enemies(placed.map(([t]) => t)), encounter: { ...normal(placed.map(([t, slot]) => [t.id, slot])), timeLimitTicks: ticks } }).log;
+
+  const mark: KitAction = { ...poke, id: "A", cooldownTicks: 80, target: { pick: "rearMostHurt" }, effects: [hit(110), { type: "quarry", ticks: 50 }] };
+  const flank: KitAction = { ...poke, id: "B", cooldownTicks: 20, target: { pick: "nearest", preferQuarry: true }, effects: [{ ...hit(100), quarry: { atk: 150 } }] };
+  const cut: KitPassive = { id: "P-P", name: "P", type: "secondCut", atkPct: 40 };
+
+  it("a melee hunter marks the rear, then strikes the same target harder, with one extra cut per mark", () => {
+    const log = field([hero("h", { a: mark, b: flank, passive: cut }, { range: 1 })], [[dummy("x"), 0], [dummy("y"), 4]], 80);
+    expect(of(log, "status")[0]).toMatchObject({ dst: "E0-4", status: "quarry", until: 60 });
+    const b = of(log, "skill").filter((e) => e.skill === "B");
+    // The mark holds before tick 60; the attack at 60 finds nobody marked.
+    expect(b.map((e) => [e.t, e.dst])).toEqual([[20, "E0-4"], [40, "E0-4"], [60, "E0-0"], [80, "E0-0"]]);
+    near(b[0]!.value, 150);
+    near(b[2]!.value, 100);
+    const extra = of(log, "skill").filter((e) => e.skill === "P-P");
+    expect(extra.map((e) => [e.t, e.dst])).toEqual([[20, "E0-4"]]);
+    near(extra[0]!.value, 40);
+    // No energy for the extra cut: A and B give 8 each here.
+    expect(of(log, "cast")[1]!.energy).toBe(16);
+  });
+
+  it("someone else's quarry means nothing, and the hunter takes less only from its own", () => {
+    const talent: KitTalent = { id: "T", name: "T", type: "wary", pct: 50 };
+    const other = hero("o", { b: flank });
+    const log = field([hero("h", { a: mark, talent }), other], [[dummy("x", { atk: 100, attackIntervalTicks: 11 }), 0]], 80);
+    near(of(log, "skill").find((e) => e.src === "A1" && e.skill === "B")!.value, 100);
+    const taken = of(log, "attack").filter((e) => e.dst === "A0");
+    near(taken.find((e) => e.t < 60)!.value, 50);
+    near(taken.find((e) => e.t >= 60)!.value, 100);
+  });
+
+  it("an execution hits harder below its limit, judged before the blow", () => {
+    const b: KitAction = { ...poke, id: "B", cooldownTicks: 10, target: { pick: "mostHurt" }, effects: [{ ...hit(200), wounded: { belowPct: 50, scale: { atk: 300 } } }] };
+    const blows = of(field([hero("h", { b })], [[dummy("x", { hp: 700 }), 0]], 40), "skill");
+    expect(blows[0]!.hp).toBeGreaterThan(350);
+    near(blows[0]!.value, 200);
+    near(blows[1]!.value, 200);
+    near(blows[2]!.value, 300);
+  });
+
+  const frost: KitPassive = { id: "P-P", name: "P", type: "frostBud", stunTicks: 10, cooldownTicks: 60 };
+  const chilling = (over: Partial<KitAction> = {}): KitAction => ({ ...poke, id: "A", cooldownTicks: 10, effects: [hit(100), { type: "chill", ticks: 50 }], ...over });
+
+  it("a second chill freezes, and the same target cannot be frozen again too soon", () => {
+    const log = field([hero("h", { a: chilling(), passive: frost })], [[dummy("x"), 0]], 100);
+    const stuns = of(log, "status").filter((e) => e.status === "stun");
+    // Chill at 10, freeze at 20, chill again from 30 on, and the next freeze once 60 ticks have passed.
+    expect(stuns.map((e) => [e.t, e.until])).toEqual([[20, 30], [80, 90]]);
+    expect(of(log, "remove").map((e) => [e.t, e.status])).toEqual([[20, "chill"], [80, "chill"]]);
+  });
+
+  it("the chilled bonus looks at the target before the new chill", () => {
+    const talent: KitTalent = { id: "T", name: "T", type: "chilled", pct: 100 };
+    const blows = of(field([hero("h", { a: chilling({ cooldownTicks: 20 }), attack: { ...poke, target: { pick: "mostChilled" } }, talent })], [[dummy("x"), 0], [dummy("y"), 1]], 20), "skill");
+    near(blows[0]!.value, 100);
+    const after = of(field([hero("h", { a: chilling({ cooldownTicks: 1000, target: { pick: "rearMostHurt" } }), attack: { ...poke, target: { pick: "mostChilled" } }, talent })], [[dummy("x"), 0], [dummy("y"), 4]], 20), "attack").filter((e) => e.src === "A0");
+    expect(after[0]).toMatchObject({ dst: "E0-4" });
+    near(after[0]!.value, 200);
+  });
+});

@@ -1,5 +1,5 @@
 import { placeholderData } from "@valorspire/game-data";
-import { MAX_ENERGY, TICKS_PER_SECOND, scaleStats, type HeroKit, type KitAction, type KitEffect, type KitPassive, type KitScale, type KitSlot } from "@valorspire/sim";
+import { MAX_ENERGY, TICKS_PER_SECOND, scaleStats, type HeroKit, type KitAction, type KitEffect, type KitPassive, type KitScale, type KitSlot, type StatBonus } from "@valorspire/sim";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import type { HeroId } from "../world/heroes.ts";
 import type { SkillIcon } from "./icons.ts";
@@ -11,9 +11,9 @@ export interface ShownStat {
   text: string;
 }
 
-export function shownStats(templateId: string, level: number, stars: number): ShownStat[] {
+export function shownStats(templateId: string, level: number, stars: number, bonus?: StatBonus): ShownStat[] {
   const template = placeholderData.heroes[templateId]!;
-  const s = scaleStats(template.stats, level, stars, template.rarity);
+  const s = scaleStats(template.stats, level, stars, template.rarity, bonus);
   const whole = (name: string, value: number): ShownStat => ({ name, value, text: value.toLocaleString("en-US") });
   const speed = TICKS_PER_SECOND / s.attackIntervalTicks;
   return [
@@ -105,6 +105,55 @@ const WORDS: Record<HeroId, (kit: HeroKit) => Words> = {
       talent: ["talent", `His magic ignores ${talentPct(k)}% of magic defence.`],
     };
   },
+  rhea: (k) => {
+    const stand = passive(k, "lastStand");
+    const fortify = part(k.b, "fortify");
+    const tempo = part(k.ultimate, "tempo");
+    return {
+      attack: ["sword", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["burst", `Hits everyone in the nearest enemy rank for ${damage(k.a)}. Used against two or more enemies.`],
+      b: ["guard", `Hits the nearest enemy for ${damage(k.b)} and takes ${fortify.pct}% less damage for ${seconds(fortify.ticks)}.`],
+      ultimate: ["clock", `Hits every enemy for ${damage(k.ultimate)}. For ${seconds(tempo.ticks)}, allies act ${tempo.pct}% faster and enemies ${tempo.pct}% slower.`],
+      passive: ["shield", `Once per battle, when she survives a hit below ${stand.belowPct}% health, shields herself for ${stand.maxHpPct}% of her health for ${seconds(stand.ticks)}.`],
+      talent: ["talent", `+${talentPct(k)}% attack while in the front rank.`],
+    };
+  },
+  garrick: (k) => {
+    const back = passive(k, "counter");
+    const brace = part(k.a, "shield");
+    return {
+      attack: ["hammer", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["shield", `Shields himself for ${brace.maxHpPct}% of his health for ${seconds(brace.ticks)}.`],
+      b: ["vine", `Hits the nearest enemy for ${damage(k.b)} and lowers its attack by ${part(k.b, "weaken").pct}% for ${seconds(part(k.b, "weaken").ticks)}.`],
+      ultimate: ["burst", `Strikes the ground, hits every enemy for ${damage(k.ultimate)} and stuns them for ${seconds(part(k.ultimate, "stun").ticks)}.`],
+      passive: ["hammer", `Struck at close range while shielded, he hits back for ${back.defPct}% of defence, once every ${seconds(back.cooldownTicks)}.`],
+      talent: ["talent", `Shields on him hold ${talentPct(k)}% more.`],
+    };
+  },
+  sylas: (k) => {
+    const cut = passive(k, "secondCut");
+    const end = part(k.ultimate, "damage");
+    return {
+      attack: ["dagger", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["moth", `Slips to the most hurt enemy in the rearmost rank, hits for ${damage(k.a)} and marks it for ${seconds(part(k.a, "quarry").ticks)}.`],
+      b: ["dagger", `Hits the marked enemy for ${scaled(part(k.b, "damage").quarry!)}, wherever it stands. Without a mark, hits the nearest enemy for ${damage(k.b)}.`],
+      ultimate: ["finish", `Hits the most hurt enemy for ${damage(k.ultimate)}, or ${scaled(end.wounded!.scale)} if it is below ${end.wounded!.belowPct}% health.`],
+      passive: ["dagger", `The first ${k.b.name} on each marked enemy cuts a second time for ${cut.atkPct}% of attack.`],
+      talent: ["moth", `Takes ${talentPct(k)}% less damage from the marked enemy.`],
+    };
+  },
+  seraphine: (k) => {
+    const bud = passive(k, "frostBud");
+    const chill = seconds(part(k.a, "chill").ticks);
+    return {
+      attack: ["prism", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["frost", `Hits everyone in the nearest enemy rank for ${damage(k.a)} and chills them for ${chill}.`],
+      b: ["seal", `Hits a chilled enemy for ${damage(k.b)} and chills it again. Without one, picks the first enemy in front.`],
+      ultimate: ["frost", `Hits every enemy for ${damage(k.ultimate)} and chills them for ${seconds(part(k.ultimate, "chill").ticks)}.`],
+      passive: ["prism", `A second chill freezes the enemy for ${seconds(bud.stunTicks)}. The same enemy can freeze again after ${seconds(bud.cooldownTicks)}.`],
+      talent: ["talent", `Deals ${talentPct(k)}% more to enemies who are already chilled.`],
+    };
+  },
 };
 const talentPct = ({ talent }: HeroKit): number => (talent.type === "attackCrit" ? talent.perMille / 10 : talent.pct);
 
@@ -173,5 +222,37 @@ export const HERO_PROFILES: Record<HeroId, HeroProfile> = {
     place: "Rear rank. Strongest against groups.",
     tint: "#bfb0d6",
     art: "corin-master.webp",
+  },
+  rhea: {
+    title: "Keeper of the Last Watch",
+    story: ["During the evacuation Rhea cut the bronze hour hand from the great clock to bar a gate. The gate held, but the patrol on the far side vanished.", "Three notes still sound from somewhere above. Beside the missing names in her ledger she wrote one word: Heard."],
+    carries: "Reforged clock-hand greatsword",
+    place: "Front rank. Hits groups and holds on when it gets close.",
+    tint: "#a9bccb",
+    art: "rhea-master.webp",
+  },
+  garrick: {
+    title: "The Bridge Builder",
+    story: ["Garrick began as an apprentice mason and ended up defending the bridges he built. His hammer and shield carry matching dents from years of blows given back.", "He says a good wall and a good friend need the same thing: someone who stays put."],
+    carries: "Mason’s hammer and riveted iron shield",
+    place: "Front rank. Looks after himself, so pair him with someone sturdy.",
+    tint: "#b9b18f",
+    art: "garrick-master.webp",
+  },
+  sylas: {
+    title: "The Moth Duelist",
+    story: ["Sylas scouted the alleys, then won his daggers in a duel by moonlight. The loser kept his life and the story.", "He says a mark is a promise. He has never told anyone who marked him first."],
+    carries: "Paired crescent daggers",
+    place: "Any rank. He reaches the enemy’s rear by himself, but falls quickly in front.",
+    tint: "#a9a0c6",
+    art: "sylas-master.webp",
+  },
+  seraphine: {
+    title: "The Winter Botanist",
+    story: ["Seraphine grows flowers in crystal, where nothing wilts and nothing is forgotten. The orchid on her shoulder has been in bloom for longer than she will say.", "She came to the Spire for a seed that only opens in the cold."],
+    carries: "Frost orchid and floating prism",
+    place: "Rear rank. Strongest when enemies stand together in front.",
+    tint: "#a9c6d6",
+    art: "seraphine-master.webp",
   },
 };

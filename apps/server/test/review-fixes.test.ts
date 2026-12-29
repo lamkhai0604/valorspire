@@ -37,7 +37,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const stored = row.input as unknown as BattleInput;
     expect(stored.encounter.timeLimitTicks).toBe(1200);
     expect(stored.helper?.member.templateId).toBe("H05");
-    expect(Object.keys(stored.enemies).sort()).toEqual(["E01", "E02", "E03", "E04", "E05", "E06"]);
+    expect(Object.keys(stored.enemies).sort()).toEqual(["E07", "M02", "M03", "M04", "M06", "M07"]);
     expect(Object.keys(stored.heroes)).toContain("H05");
     expect(Object.keys(stored.heroes)).toHaveLength(5);
 
@@ -52,7 +52,7 @@ describe.skipIf(!TEST_DATABASE_URL)("battles survive game data changes", () => {
     const { battle } = body(await c.dungeon("normal", "dispatch"));
     t.data.dungeons[0]!.difficulties[1]!.reward = { gold: 9999, ore: 9999 };
     t.clock.advance(900);
-    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] });
+    expect(body(await c.claim(battle.id)).battle.reward).toEqual({ gold: 150, ore: 30, shards: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] });
     expect((await c.me()).resources).toEqual({ gold: 150, ore: 30 });
   });
 

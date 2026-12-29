@@ -21,7 +21,7 @@ export interface BaseArt {
 export async function loadBaseArt(artUrl: (file: string) => string): Promise<BaseArt> {
   const load = (file: string) => loadTexture(artUrl(file));
   const [map, sheets, walkSheets] = await Promise.all([
-    load("base-day.png"),
+    load("base-day.webp"),
     Promise.all(HEROES.map((h) => load(h.sheet))),
     Promise.all(HEROES.map((h) => load(h.walkSheet))),
   ]);

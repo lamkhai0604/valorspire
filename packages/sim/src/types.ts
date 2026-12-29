@@ -51,12 +51,14 @@ export type TargetPolicy =
 export interface SkillDef {
   id: string;
   name: string;
-  /** damage: one target. aoeDamage: every living enemy. heal: one ally. */
-  effect: "damage" | "aoeDamage" | "heal";
+  /** damage: one target. rankDamage: every living enemy in the rank `target` points at; a taunt does not redirect it. aoeDamage: every living enemy. heal: one ally. */
+  effect: "damage" | "rankDamage" | "aoeDamage" | "heal";
   damageType: DamageType;
   /** Percentage of the relevant attack stat. */
   powerPct: number;
   cooldownTicks: number;
+  /** Ticks before the first use, if not a full cooldown. */
+  firstUseTicks?: number;
   target: TargetPolicy;
 }
 
@@ -102,7 +104,12 @@ export interface SquadMember {
   slot: number;
   level: number;
   stars: number;
+  /** Flat stats from gear, added after rarity, stars and level. */
+  bonus?: StatBonus;
 }
+
+/** Whole numbers, zero or more. */
+export type StatBonus = Partial<Record<"hp" | "atk" | "def" | "matk" | "mdef", number>>;
 
 /** Enemy slots: 0-2 front row, 3-5 back row. */
 export interface EnemyPlacement {
@@ -138,6 +145,12 @@ export interface HelperSpec {
   member: Omit<SquadMember, "slot">;
   /** Tick at which the helper joins. 0 = from the start. */
   joinAtTick: number;
+  /**
+   * Survival only: the helper also joins on the tick this wave (0-based) spawns,
+   * if that comes before `joinAtTick`. Owner decision 2026-12-27: on floor 5 the
+   * guest arrives with the second wave.
+   */
+  joinWithWave?: number;
 }
 
 export interface BattleInput {
@@ -178,7 +191,7 @@ export type BattleEvent =
   | { t: number; type: "death"; unit: string }
   | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
 
-export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard";
+export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard" | "fortify" | "haste" | "slow" | "quarry" | "chill";
 
 export type Outcome = "win" | "loss" | "timeout";
 

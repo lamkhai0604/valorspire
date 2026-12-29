@@ -10,7 +10,17 @@ import { HERO_CLASS_TEXT, STRINGS } from "../ui/strings.ts";
 import { CELL } from "../world/heroes.ts";
 import type { Screen, Stage } from "./screen.ts";
 
-const flanks = (templateId: string) => placeholderData.enemies[templateId]!.skill?.target === "flank";
+/** Skills whose target depends on the formation. */
+type Threat = "pounce" | "volley";
+const threatOf = (templateId: string): Threat | null => {
+  const skill = placeholderData.enemies[templateId]!.skill;
+  return skill?.target === "flank" ? "pounce" : skill?.effect === "rankDamage" ? "volley" : null;
+};
+/** The slots a threat falls on. */
+const threatened = (threat: Threat, shape: FormationId): readonly number[] => {
+  const ranks = formationRanks(shape);
+  return threat === "pounce" ? ranks[0]!.slice(-1) : ranks.at(-1)!;
+};
 
 /** Heroes made to take hits. Anyone else in the front rank gets a warning, never a ban. */
 const STURDY = new Set(["tank", "warrior"]);
@@ -30,8 +40,8 @@ export class FormationScreen implements Screen {
   private readonly listeners = new AbortController();
   /** Squad by slot, then the reserve. Changing places swaps two entries. */
   private readonly order: string[];
-  /** Some enemy on this floor goes for the end of the front rank. */
-  private readonly flanked: boolean;
+  /** What the enemies on this floor do to certain places. */
+  private readonly threats: ReadonlySet<Threat>;
   private shape: FormationId;
   private chosen: number | null = null;
 
@@ -40,7 +50,7 @@ export class FormationScreen implements Screen {
     this.artUrl = stage.artUrl;
     this.order = [...save.lineup, ...save.reserve.filter((id) => id in HERO_FOR_TEMPLATE)];
     this.shape = save.formation;
-    this.flanked = floor !== null && placeholderData.floors[floor - 1]!.encounter.waves.some((w) => w.enemies.some((e) => flanks(e.templateId)));
+    this.threats = new Set(floor === null ? [] : placeholderData.floors[floor - 1]!.encounter.waves.flatMap((w) => w.enemies.flatMap((e) => threatOf(e.templateId) ?? [])));
 
     this.root.style.backgroundImage = `url("${stage.artUrl(arenaFile(floor ?? 1))}")`;
     const header = el("header", "formation-title");
@@ -109,7 +119,8 @@ export class FormationScreen implements Screen {
     for (const e of placeholderData.floors[floor - 1]!.encounter.waves.flatMap((w) => w.enemies)) {
       const template = placeholderData.enemies[e.templateId]!;
       const key = `${e.templateId}/${e.level}`;
-      const group = groups.get(key) ?? { name: template.name, line: STRINGS.enemyLine(e.level, template.stats.range === 1), note: flanks(e.templateId) ? STRINGS.pounceNote : "", count: 0 };
+      const threat = threatOf(e.templateId);
+      const group = groups.get(key) ?? { name: template.name, line: STRINGS.enemyLine(e.level, template.stats.range === 1), note: threat ? STRINGS.threats[threat].note : "", count: 0 };
       group.count += 1;
       groups.set(key, group);
     }
@@ -182,7 +193,6 @@ export class FormationScreen implements Screen {
 
     const names = [...STRINGS.ranks].reverse();
     this.board.replaceChildren(...names.map((name, column) => el("span", column === 2 ? "board-rank is-front" : "board-rank", name)));
-    const target = this.flanked ? formationRanks(this.shape)[0]!.at(-1) : undefined;
     for (let i = 0; i < 9; i++) {
       const slot = cells.findIndex((c) => c.row * 3 + c.column === i);
       if (slot < 0) {
@@ -192,7 +202,8 @@ export class FormationScreen implements Screen {
       const id = this.order[slot]!;
       const label = el("span", "board-label", `${firstName(id)} · ${STRINGS.level(this.save.hero(id).level)}`);
       const place = names[cells[slot]!.column]!;
-      if (slot === target) this.board.append(heroButton(slot, "board-cell is-open", [this.figure(id), el("span", "board-threat", STRINGS.pounceHere), label], `${place}, ${STRINGS.pounceHere}`));
+      const threat = [...this.threats].find((x) => threatened(x, this.shape).includes(slot));
+      if (threat) this.board.append(heroButton(slot, "board-cell is-open", [this.figure(id), el("span", "board-threat", STRINGS.threats[threat].here), label], `${place}, ${STRINGS.threats[threat].here}`));
       else this.board.append(heroButton(slot, "board-cell is-open", [this.figure(id), label], place));
     }
 

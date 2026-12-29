@@ -1,0 +1,120 @@
+import { Rng, cyrb53, type Rarity, type Role, type StatBonus } from "@valorspire/sim";
+import type { HeroDef } from "./types.ts";
+
+/**
+ * Gear v0.1 (ai-workspace valorspire/Plan/EQUIPMENT-v0.1.md). Every name,
+ * number and rule here is a TRIAL proposal until it has been reviewed.
+ */
+export const GEAR_SLOTS = ["weapon", "armor", "charm"] as const;
+export type GearSlot = (typeof GEAR_SLOTS)[number];
+export const MAX_PLUS = 5;
+/** Each enhancement adds this share of the piece's own stats. */
+const PLUS_PCT = 20;
+const RARITY_POWER_PCT: Readonly<Record<Rarity, number>> = { common: 100, rare: 150, epic: 220 };
+const ENHANCE_GOLD: Readonly<Record<Rarity, number>> = { common: 20, rare: 35, epic: 60 };
+const SALVAGE_GOLD: Readonly<Record<Rarity, number>> = { common: 15, rare: 40, epic: 100 };
+
+export interface GearLine {
+  slot: GearSlot;
+  /** Classes that can use it. */
+  roles: readonly Role[];
+  /** Stats of a Common piece. */
+  stats: StatBonus;
+  names: Readonly<Record<Rarity, string>>;
+}
+
+const everyone: readonly Role[] = ["tank", "warrior", "archer", "healer", "mage", "assassin"];
+const line = (slot: GearSlot, roles: readonly Role[], stats: StatBonus, common: string, rare: string, epic: string): GearLine => ({ slot, roles, stats, names: { common, rare, epic } });
+
+export const GEAR_LINES = {
+  shield: line("weapon", ["tank"], { atk: 5, def: 5 }, "Militia Shield", "Oathkeeper Shield", "Bulwark of Names"),
+  greatsword: line("weapon", ["warrior"], { atk: 7 }, "Iron Greatsword", "Duelist's Greatsword", "Midnight Greatsword"),
+  bow: line("weapon", ["archer"], { atk: 6 }, "Hunter's Bow", "Wayfinder Bow", "Starfall Bow"),
+  daggers: line("weapon", ["assassin"], { atk: 6 }, "Paired Daggers", "Twilight Daggers", "New Moon Daggers"),
+  staff: line("weapon", ["healer"], { matk: 6 }, "Ash Staff", "Lantern Staff", "Staff of First Light"),
+  tome: line("weapon", ["mage"], { matk: 7 }, "Worn Spellbook", "Inkbound Grimoire", "Book of Unwritten Names"),
+  plate: line("armor", ["tank", "warrior"], { hp: 40, def: 5 }, "Iron Cuirass", "Gatekeeper Plate", "Spireguard Plate"),
+  coat: line("armor", ["archer", "assassin"], { hp: 30, def: 3 }, "Leather Jerkin", "Ranger's Coat", "Starweave Coat"),
+  robe: line("armor", ["healer", "mage"], { hp: 25, mdef: 5 }, "Linen Robe", "Scholar's Robe", "Robe of Quiet Stars"),
+  vigor: line("charm", everyone, { hp: 35 }, "Glass Heart", "Heartstone", "Ember Heart"),
+  might: line("charm", ["tank", "warrior", "archer", "assassin"], { atk: 5 }, "Wolf Fang", "Warlord's Fang", "Fang of the Old King"),
+  focus: line("charm", ["healer", "mage"], { matk: 5 }, "Glass Nib", "Silver Nib", "Astral Nib"),
+  ward: line("charm", everyone, { def: 3, mdef: 5 }, "Copper Bell", "Warding Bell", "Bell of the Last Hour"),
+} as const satisfies Record<string, GearLine>;
+export type GearLineId = keyof typeof GEAR_LINES;
+const LINE_IDS = Object.keys(GEAR_LINES) as GearLineId[];
+
+export interface GearDrop {
+  line: GearLineId;
+  rarity: Rarity;
+}
+
+export interface GearItem extends GearDrop {
+  /** Enhancements, 0 to MAX_PLUS. */
+  plus: number;
+}
+
+export const gearLine = (item: GearDrop): GearLine => GEAR_LINES[item.line];
+export const gearName = (item: GearDrop): string => gearLine(item).names[item.rarity];
+export const canWear = (role: Role, item: GearDrop): boolean => gearLine(item).roles.includes(role);
+
+export function gearStats({ line: id, rarity, plus }: GearItem): StatBonus {
+  const power = RARITY_POWER_PCT[rarity] * (100 + PLUS_PCT * plus);
+  return Object.fromEntries(Object.entries(GEAR_LINES[id].stats).map(([stat, value]) => [stat, Math.floor((value * power) / 10_000)]));
+}
+
+/** Everything worn, added up. */
+export function gearBonus(items: readonly GearItem[]): StatBonus {
+  const sum: StatBonus = {};
+  for (const item of items) for (const [stat, value] of Object.entries(gearStats(item)) as Array<[keyof StatBonus, number]>) sum[stat] = (sum[stat] ?? 0) + value;
+  return sum;
+}
+
+/** Gold for the next enhancement. */
+export const enhanceCost = ({ rarity, plus }: GearItem): number => ENHANCE_GOLD[rarity] * (plus + 1);
+
+/** A fixed price, and half of the gold spent on enhancing it. */
+export const salvageGold = ({ rarity, plus }: GearItem): number => SALVAGE_GOLD[rarity] + Math.floor((ENHANCE_GOLD[rarity] * plus * (plus + 1)) / 4);
+
+/** How much a piece helps this hero, only for sorting and for Equip best. */
+export function gearScore(hero: Pick<HeroDef, "damageType">, item: GearItem): number {
+  const { hp = 0, atk = 0, def = 0, matk = 0, mdef = 0 } = gearStats(item);
+  const [main, other] = hero.damageType === "physical" ? [atk, matk] : [matk, atk];
+  return hp * 0.12 + main + other * 0.1 + def * 0.8 + mdef * 0.4;
+}
+
+/** The best piece for each slot this hero can fill. On a tie the earlier piece stays, so nothing swaps for no reason. */
+export function bestGear<T extends GearItem>(hero: Pick<HeroDef, "damageType" | "role">, items: readonly T[]): T[] {
+  return GEAR_SLOTS.flatMap((slot) => {
+    const fits = items.filter((i) => gearLine(i).slot === slot && canWear(hero.role, i));
+    return fits.length > 0 ? [fits.reduce((best, i) => (gearScore(hero, i) > gearScore(hero, best) ? i : best))] : [];
+  });
+}
+
+/** Given once with the first clear of a floor. */
+export const FIRST_CLEAR_GEAR: Readonly<Record<number, readonly GearDrop[]>> = {
+  1: [{ line: "shield", rarity: "common" }, { line: "bow", rarity: "common" }],
+  2: [{ line: "staff", rarity: "common" }, { line: "tome", rarity: "common" }],
+  3: [{ line: "plate", rarity: "common" }, { line: "vigor", rarity: "rare" }],
+  4: [{ line: "robe", rarity: "rare" }, { line: "might", rarity: "rare" }],
+  5: [{ line: "greatsword", rarity: "rare" }, { line: "ward", rarity: "epic" }],
+};
+
+/** Chance that a repeated win drops one piece, and how rare it is, in per cent. */
+export const DROP_CHANCE = 35;
+const DROP_RARITY: Readonly<Record<number, { rare: number; epic: number }>> = {
+  1: { rare: 8, epic: 0 },
+  2: { rare: 14, epic: 0 },
+  3: { rare: 20, epic: 2 },
+  4: { rare: 26, epic: 3 },
+  5: { rare: 32, epic: 5 },
+};
+
+/** What a won battle of a batch drops. It depends only on the batch and the battle's number, so settling twice cannot change it. */
+export function gearDrop(floor: number, batchSeed: number, battle: number): GearDrop | null {
+  const rng = new Rng(parseInt(cyrb53(`gear:${batchSeed}:${battle}`).slice(-8), 16));
+  if (rng.int(100) >= DROP_CHANCE) return null;
+  const { rare, epic } = DROP_RARITY[floor] ?? { rare: 0, epic: 0 };
+  const roll = rng.int(100);
+  return { line: LINE_IDS[rng.int(LINE_IDS.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
+}

@@ -39,6 +39,7 @@ export function validateTemplate(t: UnitTemplate, where: string): void {
   if (!Array.isArray(t.rules)) fail(`${where} ${t.id}: rules must be an array`);
   if (t.skill) {
     if (!inRange(t.skill.cooldownTicks, 1, 6000)) fail(`${where} ${t.id}: skill cooldown must be 1-6000`);
+    if (t.skill.firstUseTicks !== undefined && !inRange(t.skill.firstUseTicks, 1, 6000)) fail(`${where} ${t.id}: skill firstUseTicks must be 1-6000`);
     if (!inRange(t.skill.powerPct, 0, 10_000)) fail(`${where} ${t.id}: skill powerPct must be 0-10000`);
   }
   if (t.kit) {
@@ -68,6 +69,7 @@ export function validateBattleInput(input: BattleInput): void {
     if (heroSlots.has(m.slot)) fail(`hero slot ${m.slot} is used twice`);
     heroSlots.add(m.slot);
     if (!inRange(m.level, 1, MAX_LEVEL)) fail(`hero level must be 1-${MAX_LEVEL}`);
+    if (Object.values(m.bonus ?? {}).some((v) => !inRange(v, 0, 1_000_000))) fail("gear stats must be whole numbers, zero or more");
     if (!inRange(m.stars, MIN_STARS, MAX_STARS)) fail(`hero stars must be ${MIN_STARS}-${MAX_STARS}`);
     const t = input.heroes[m.templateId];
     if (!t) fail(`unknown hero template ${m.templateId}`);
@@ -81,6 +83,7 @@ export function validateBattleInput(input: BattleInput): void {
     if (!inRange(h.member.level, 1, MAX_LEVEL)) fail(`helper level must be 1-${MAX_LEVEL}`);
     if (!inRange(h.member.stars, MIN_STARS, MAX_STARS)) fail(`helper stars must be ${MIN_STARS}-${MAX_STARS}`);
     if (!inRange(h.joinAtTick, 0, encounter.timeLimitTicks)) fail("helper joinAtTick is outside the time limit");
+    if (h.joinWithWave !== undefined && (encounter.mode !== "survival" || !inRange(h.joinWithWave, 0, encounter.waves.length - 1))) fail("helper joinWithWave must name a wave of a survival encounter");
     const t = input.heroes[h.member.templateId];
     if (!t) fail(`unknown helper template ${h.member.templateId}`);
     validateTemplate(t, "helper");

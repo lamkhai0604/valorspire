@@ -7,3 +7,6 @@ export const HOME_COUNTERS = {
   highestFloor: true,
   gold: true,
 } as const;
+
+/** The summoning circle opens after floor 5 (owner decision D2). The server keeps the same rule. */
+export const SUMMON_OPENS = 5;

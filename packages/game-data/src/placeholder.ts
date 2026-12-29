@@ -1,22 +1,22 @@
 /**
  * PLACEHOLDER CONTENT. Not game design.
  *
- * IDs H01 to H05 match the owner's hero registry (ai-workspace,
+ * Hero IDs match the owner's hero registry (ai-workspace,
  * valorspire/Art/Concepts/Hero/HERO-REGISTRY.md), and so do their roles. The
- * registry leaves stats and rarity unset, so those stay stand-ins. The four
- * starters use the kits in kits.ts.
+ * registry leaves stats and rarity unset, so those stay stand-ins. Every
+ * hero uses a kit from kits.ts. H06, H07, H09 and H10 follow when their art is done.
  *
  * Names are role labels on purpose: heroes, story, enemies and balance are
  * owned by the creative and systems leads. This file exists so the engine,
  * server and client can be built and tested before real content lands.
  * Replace the whole file when approved content arrives and bump DATA_VERSION.
  */
-import { CORIN, ELYRA, KAELEN, MIRA } from "./kits.ts";
+import { CORIN, ELYRA, GARRICK, KAELEN, MIRA, RHEA, SERAPHINE, SYLAS } from "./kits.ts";
 import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.8-placeholder";
+export const DATA_VERSION = "0.0.13-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -58,27 +58,23 @@ const heroList: HeroDef[] = [
   {
     id: "H05", name: "Warrior (placeholder)", role: "warrior", rarity: "epic", damageType: "physical",
     stats: s(300, 26, 16, 0, 10, 11, 1, 80),
-    // STAND-IN: stronger than her planned Cleave, to keep up with the four kits until she has her own.
-    skill: { id: "H05-S", name: "Cleave", effect: "aoeDamage", damageType: "physical", powerPct: 145, cooldownTicks: 70, target: "nearest" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 2 }], do: { type: "useSkill" } }],
+    kit: RHEA, rules: [],
   },
   {
+    // Fragile in front of anyone who hits back, so he needs a leader beside him.
     id: "H06", name: "Assassin (placeholder)", role: "assassin", rarity: "rare", damageType: "physical",
-    stats: s(220, 34, 8, 0, 8, 9, 1, 200),
-    skill: { id: "H06-S", name: "Backstab", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 60, target: "backRowFirst" },
-    rules: [...skillFirst, { when: [], do: { type: "basicAttack" }, target: "backRowFirst" }],
+    stats: s(225, 25, 9, 0, 8, 9, 1, 150),
+    kit: SYLAS, rules: [],
   },
   {
-    id: "H07", name: "Tank B (placeholder)", role: "tank", rarity: "epic", damageType: "physical",
-    stats: s(520, 16, 36, 0, 28, 14, 1, BASE_CRIT),
-    skill: { id: "H07-S", name: "Rally", effect: "heal", damageType: "magic", powerPct: 100, cooldownTicks: 90, target: "self" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "selfHpBelowPct", pct: 50 }], do: { type: "useSkill" } }],
+    id: "H08", name: "Tank B (placeholder)", role: "tank", rarity: "common", damageType: "physical",
+    stats: s(410, 12, 27, 0, 12, 15, 1, BASE_CRIT),
+    kit: GARRICK, rules: [],
   },
   {
-    id: "H08", name: "Archer B (placeholder)", role: "archer", rarity: "rare", damageType: "physical",
-    stats: s(210, 22, 6, 0, 8, 8, 3, 150),
-    skill: { id: "H08-S", name: "Volley", effect: "aoeDamage", damageType: "physical", powerPct: 60, cooldownTicks: 70, target: "nearest" },
-    rules: [{ when: [{ type: "skillReady" }, { type: "enemyCountAtLeast", count: 3 }], do: { type: "useSkill" } }],
+    id: "H09", name: "Mage B (placeholder)", role: "mage", rarity: "rare", damageType: "magic",
+    stats: s(180, 6, 5, 30, 18, 13, 3, BASE_CRIT),
+    kit: SERAPHINE, rules: [],
   },
 ];
 
@@ -91,7 +87,32 @@ const enemyList: UnitTemplate[] = [
     skill: { id: "M02-S", name: "Pounce", effect: "damage", damageType: "physical", powerPct: 220, cooldownTicks: 20, target: "flank" },
     rules: skillFirst,
   },
+  // Plain fighters: they screen the archer behind them.
+  { id: "M03", name: "Goblin Warrior", role: "warrior", damageType: "physical", stats: s(450, 21, 12, 0, 6, 12, 1, 50), rules: [] },
+  {
+    // Volley rains on the whole rearmost rank, so three heroes huddled there pay three times.
+    id: "M04", name: "Goblin Archer", role: "archer", damageType: "physical", stats: s(380, 22, 5, 0, 5, 12, 3, 60),
+    skill: { id: "M04-S", name: "Volley", effect: "rankDamage", damageType: "physical", powerPct: 200, cooldownTicks: 80, firstUseTicks: 40, target: "backRowFirst" },
+    rules: skillFirst,
+  },
+  // Floor 4 and floor 5, COMBAT-VALUES-v0.1 section 6. The plan lists L9 to L14; with today's growth no squad
+  // below L8 survives that, so the levels here are lower and tuned for a first win of floor 4 at L2 (the level its first clears give) and of floor 5 at L4 to L5.
+  { id: "M05", name: "Goblin Guard", role: "tank", damageType: "physical", stats: s(600, 15, 20, 0, 9, 15, 1), rules: [] },
+  {
+    // Heals the most hurt goblin once someone is below 70%. The heal is instant, so there is nothing to dispel.
+    id: "M06", name: "Goblin Shaman", role: "healer", damageType: "magic", stats: s(320, 4, 6, 17, 11, 14, 3),
+    skill: { id: "M06-S", name: "Amber Pod", effect: "heal", damageType: "magic", powerPct: 140, cooldownTicks: 60, target: "lowestHpAlly" },
+    rules: [{ when: [{ type: "skillReady" }, { type: "allyHpBelowPct", pct: 70 }], do: { type: "useSkill" } }],
+  },
+  {
+    // The horn calls reinforcements in the art brief. The engine cannot add units mid-wave, so for now it is a blast on the front rank.
+    id: "M07", name: "Goblin Chieftain", role: "warrior", damageType: "physical", stats: s(820, 22, 14, 0, 9, 13, 1, 70),
+    skill: { id: "M07-S", name: "War Horn", effect: "rankDamage", damageType: "physical", powerPct: 130, cooldownTicks: 100, firstUseTicks: 60, target: "nearest" },
+    rules: skillFirst,
+  },
   // Stand-ins for the floors and dungeons that have no monsters yet. Raised by half in health and 15% in attack when the hero kits arrived.
+  // Floor 5: the rift pours out small, weak creatures so a wave can be large. Shown as a dimmed, purple slime until it has art.
+  { id: "E07", name: "Rift Spawn (placeholder)", role: "warrior", damageType: "physical", stats: s(160, 8, 3, 0, 3, 12, 1), rules: [] },
   { id: "E01", name: "Grunt (placeholder)", role: "warrior", damageType: "physical", stats: s(210, 14, 6, 0, 4, 12, 1), rules: [] },
   { id: "E02", name: "Brute (placeholder)", role: "tank", damageType: "physical", stats: s(450, 18, 18, 0, 8, 16, 1), rules: [] },
   { id: "E03", name: "Slinger (placeholder)", role: "archer", damageType: "physical", stats: s(165, 16, 4, 0, 4, 12, 3, 60), rules: [] },
@@ -120,14 +141,14 @@ const normalFloor = (floor: number, enemies: ReturnType<typeof e>[], gold: numbe
   encounter: { id: `F${floor}`, mode: "normal", timeLimitTicks: 1800, waves: [{ enemies }] },
   xp: floorXp(floor),
   xpReferenceLevel: floor,
-  firstClearReward: { gold, souls: { [soulFor]: 1 } },
+  firstClearReward: { gold, shards: 3, souls: { [soulFor]: 1 } },
 });
 
 const floors: FloorDef[] = [
   normalFloor(1, [e("M01", 0, 1), e("M01", 1, 1)], 100, "H01"),
   normalFloor(2, [e("M02", 0, 2), e("M02", 1, 2), e("M01", 3, 1)], 120, "H02"),
-  normalFloor(3, [e("E02", 1, 5), e("E01", 0, 5), e("E03", 4, 5)], 140, "H03"),
-  normalFloor(4, [e("E02", 1, 9), e("E05", 0, 9), e("E04", 3, 9), e("E03", 5, 9)], 160, "H04"),
+  normalFloor(3, [e("M03", 0, 5), e("M03", 1, 5), e("M04", 4, 5)], 140, "H03"),
+  normalFloor(4, [e("M05", 0, 5), e("M05", 1, 5), e("M06", 3, 5), e("M04", 4, 5)], 160, "H04"),
   {
     floor: 5,
     encounter: {
@@ -135,17 +156,22 @@ const floors: FloorDef[] = [
       mode: "survival",
       timeLimitTicks: 1200,
       waves: [
-        { enemies: [e("E01", 0, 9), e("E01", 1, 9), e("E03", 3, 9)] },
-        { atTick: 300, enemies: [e("E02", 1, 12), e("E05", 0, 12), e("E04", 4, 12)] },
-        { atTick: 700, enemies: [e("E02", 0, 14), e("E02", 2, 14), e("E06", 3, 14), e("E03", 5, 14)] },
+        // Owner decision 2026-12-27: a shadow opens a rift and it releases three waves of 5, 7 and 10.
+        { enemies: [e("M03", 0, 2), e("M03", 1, 2), e("E07", 2, 2), e("E07", 3, 2), e("E07", 4, 2)] },
+        { atTick: 300, enemies: [e("E07", 0, 3), e("E07", 1, 3), e("E07", 2, 3), e("E07", 6, 3), e("M03", 7, 3), e("M02", 3, 3), e("M04", 4, 3)] },
+        {
+          atTick: 700,
+          // Slots 0-2 and 6-7 are the front rank, 3-5 and 8-9 the rear.
+          enemies: [e("M07", 0, 4), e("E07", 1, 4), e("E07", 2, 4), e("E07", 6, 4), e("E07", 7, 4), e("E07", 3, 4), e("E07", 4, 4), e("E07", 5, 4), e("M04", 8, 4), e("M06", 9, 4)],
+        },
       ],
     } satisfies Encounter,
-    // Rhea arrives 20 seconds in, and joins the player once the floor is cleared.
-    helper: { member: { templateId: "H05", level: 4, stars: 1 }, joinAtTick: 200 },
+    // Rhea arrives with the second wave, which the squad cannot hold alone (owner decision 2026-12-27), and joins the player once the floor is cleared.
+    helper: { member: { templateId: "H05", level: 4, stars: 1 }, joinAtTick: 300, joinWithWave: 1 },
     // More than the usual 260: the fight lasts about 45 seconds, three times as long as floor 4.
     xp: 600,
     xpReferenceLevel: 5,
-    firstClearReward: { gold: 300, souls: { H01: 1, H02: 1, H03: 1, H04: 1 }, joins: { templateId: "H05", level: 4 } },
+    firstClearReward: { gold: 300, shards: 8, souls: { H01: 1, H02: 1, H03: 1, H04: 1 }, joins: { templateId: "H05", level: 4 } },
   },
 ];
 

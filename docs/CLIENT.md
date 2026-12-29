@@ -1,6 +1,6 @@
 # Web client
 
-Status: **prototype**. The main base, the battles of floors 1 and 2, and a live view of Auto Repeat, with no server connection. PixiJS 8 and Vite.
+Status: **prototype**. The main base, the battles of floors 1 to 3, and a live view of Auto Repeat, with no server connection. PixiJS 8 and Vite.
 
 ## Run it
 
@@ -31,7 +31,7 @@ This repository is public and the art is private. `scripts/sync-art.ts` copies t
 - The Heroes panel shows levels, stars and Hero Souls, and raises a hero when it has enough. Floor 1 gives one Kaelen Soul.
 - The round buttons at the top right center the view and hide the interface. A tap or Escape brings it back.
 
-The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until floor 5. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.
+The layout follows the approved UI-01 A for desktop. Actions without a feature are left out, and Summon stays locked until the floor in `SUMMON_OPENS`: after floor 5, the same rule the server enforces. `src/ui/home-config.ts` holds the counters that still need an owner decision. The icons in `src/ui/icons.ts` are placeholders drawn in code.
 
 The interface is HTML buttons, so they work with a keyboard. With reduced motion set in the system, heroes do not stroll or breathe and petals are off.
 
@@ -39,15 +39,17 @@ The interface is HTML buttons, so they work with a keyboard. With reduced motion
 
 Tower Gate, then **Enter floor**. The simulator runs first and returns its log; the screen only replays that log. `Timeline` places each wind-up so the blow lands on its exact tick, and every pose is a function of battle time, so skipping and changing speed cannot change a result.
 
-- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. `src/battle/save.ts` stands in for the server: it keeps levels, gold and the running batch in this browser's storage and applies the rules from `packages/game-data`. In the real game all of this is on the server. A new data or engine version starts the save over.
+- **Prototype shortcut:** `src/battle/setup.ts` runs the simulator in the browser with placeholder data. `src/battle/save.ts` stands in for the server: it keeps levels, gold and the running batch in this browser's storage and applies the rules from `packages/game-data`. In the real game all of this is on the server. A new data or engine version starts the save over, except for the versions listed in `EARLIER`, whose progress is kept.
+- **Equipment:** `packages/game-data/src/gear.ts` holds the catalog, prices, drops and class rules, all on trial. `src/screens/equip-screen.ts` is the screen and `src/ui/gear-art.ts` draws placeholder icons in code. Gear adds flat stats through `SquadMember.bonus`. Heroes on a batch cannot change gear until it ends. **The server does not store gear yet**, so for now it exists only in this prototype. The "+3 gear" button is for test builds only.
+- **Summon:** `packages/game-data/src/summon.ts` draws the result (server and prototype share it). `src/screens/summon-screen.ts` is the lobby and the results, and `src/scene/summon-show.ts` draws the night circle and the breaking mirrors on a 2D canvas. The result is saved before the show starts, so closing the page loses nothing. The show never names a hero before the glass breaks. The "+10 shards" button shows only on the local dev server (`npm run dev`); production builds leave it out.
 - 1x shows the battle at 75% of its true pace, so every skill can be read. 2x is 1.5 times the true pace.
-- **Moving heroes** (`src/scene/hero-rig.ts`): each hero is drawn from parts on a small canvas on every frame. Kaelen's parts are painted. The other three are cut from their standing picture, with arms, bow and book drawn in code until painted parts exist.
+- **Moving heroes** (`src/scene/hero-rig.ts`): each hero is drawn from parts on a small canvas on every frame. Kaelen's parts are painted. Garrick changes between seven painted poses. Rhea is her standing picture with the sword arm cut free. The other three are cut from their standing picture, with arms, bow and book drawn in code until painted parts exist.
 - **Skill effects** (`src/scene/skill-effects.ts`): built once from the timeline and drawn on two canvases, one under the units and one over them. Marks that stay (shields, stun, taunt, weakening, the compass) follow the state of the log at that moment.
 - The blue bar on a party card is energy. At 100 the card glows, and the ultimate is announced with a banner. With reduced motion set, the banner does not slide and the field does not shake.
 - Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`.
 - Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
-- Only floors 1 and 2 have art. Other floors are refused.
-- Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04). Stats are still placeholders.
+- Only floors 1 to 3 have art. Other floors are refused.
+- Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04), Rhea warrior (H05) and Garrick tank (H08). Only the main squad walks around the base. Stats are still placeholders.
 
 ## Structure
 
@@ -71,3 +73,8 @@ Coordinates are pixels of the expanded MAP-01 (1672 x 941). Heroes are about 85 
 - Corin's SW, W and NW frames hold the book in the wrong hand and will be replaced.
 - Elyra's walk in battle comes from a test sheet whose outfit differs slightly from the approved design.
 - The slime has no face yet; the approved study asks for one before animation.
+
+## Floors 4 and 5
+
+Floor 4, Rootbound Shrine, brings the Goblin Guard and the Goblin Shaman, whose heal is shown as its own action. Floor 5, Astral Court, is survival: a shadow opens a rift before the fight, the rift releases waves of 5, 7 and 10, and Rhea joins as a guest with the second wave until the floor's first clear. A save that already has Rhea in its lineup (older builds opened Summon after floor 3) fights with that Rhea from the start, and no guest joins. After a win the shadow says one line and fades. The shadow, the rift and the Rift Spawn (a small purple slime) are placeholders drawn in code until they have art; their settings are in `src/battle/rift.ts` and `src/scene/rift-show.ts`. Units that arrive later, from the rift or with a wave, walk on at the time of their log event, and a wave's arrival never changes what the log decided.
+

@@ -2,8 +2,9 @@ import type { HeroKit } from "@valorspire/sim";
 
 /**
  * Hero skills v0.1 (ai-workspace valorspire/Plan/HERO-SKILLS-v0.1.md). Every
- * number is a TRIAL value until balance work is done. Rhea keeps her stand-in
- * until battles know about speed, which her ultimate needs.
+ * number is a TRIAL value until balance work is done. Garrick's kit is Claude's
+ * proposal, built on the poses in his art brief (H08). Sylas and Seraphine follow
+ * ChatGPT's plan (ai-workspace valorspire/Plan/H06-H10-SKILLS-v0.1.md).
  */
 const SECOND = 10;
 
@@ -56,4 +57,67 @@ export const CORIN: HeroKit = {
   passive: { id: "H04-P", name: "Annotation", type: "afterDispel", pct: 40, ticks: 6 * SECOND },
   ultimate: { id: "H04-U", name: "Rewrite Fate", cooldownTicks: 0, energy: 0, target: { pick: "allEnemies" }, effects: [{ type: "dispel" }, { type: "damage", damageType: "magic", scale: { matk: 150 }, solo: { matk: 220 } }] },
   talent: { id: "H04-T", name: "Arcane Precision", type: "pierceMagic", pct: 10 },
+};
+
+export const RHEA: HeroKit = {
+  attack: { id: "H05-ATK", name: "Clockhand Cut", cooldownTicks: 0, energy: 8, target: { pick: "nearest" }, effects: [{ type: "damage", damageType: "physical", scale: { atk: 100 } }] },
+  a: { id: "H05-A", name: "Cleave", cooldownTicks: 7 * SECOND, energy: 12, target: { pick: "nearestRank" }, when: { type: "enemiesAtLeast", count: 2 }, effects: [{ type: "damage", damageType: "physical", scale: { atk: 110 } }] },
+  b: {
+    id: "H05-B", name: "Counterweight", cooldownTicks: 8 * SECOND, energy: 15, target: { pick: "nearest" },
+    effects: [{ type: "damage", damageType: "physical", scale: { atk: 145 } }, { type: "fortify", pct: 15, ticks: 3 * SECOND }],
+  },
+  passive: { id: "H05-P", name: "Last Watch", type: "lastStand", belowPct: 40, maxHpPct: 12, ticks: 5 * SECOND },
+  ultimate: {
+    id: "H05-U", name: "The Last Hour", cooldownTicks: 0, energy: 0, target: { pick: "allEnemies" },
+    effects: [{ type: "damage", damageType: "physical", scale: { atk: 140 } }, { type: "tempo", pct: 15, ticks: 5 * SECOND }],
+  },
+  talent: { id: "H05-T", name: "Steady Grip", type: "frontAttack", pct: 5 },
+};
+
+export const SYLAS: HeroKit = {
+  attack: { id: "H06-ATK", name: "Twin Cut", cooldownTicks: 0, energy: 8, target: { pick: "nearest" }, effects: [{ type: "damage", damageType: "physical", scale: { atk: 100 } }] },
+  a: {
+    id: "H06-A", name: "Night Mark", cooldownTicks: 8 * SECOND, energy: 12, target: { pick: "rearMostHurt" },
+    effects: [{ type: "damage", damageType: "physical", scale: { atk: 110 } }, { type: "quarry", ticks: 5 * SECOND }],
+  },
+  b: {
+    id: "H06-B", name: "Flank Slash", cooldownTicks: 7 * SECOND, energy: 15, target: { pick: "nearest", preferQuarry: true },
+    effects: [{ type: "damage", damageType: "physical", scale: { atk: 100 }, quarry: { atk: 150 } }],
+  },
+  passive: { id: "H06-P", name: "Reverse Cut", type: "secondCut", atkPct: 40 },
+  ultimate: {
+    id: "H06-U", name: "Phantom Execution", cooldownTicks: 0, energy: 0, target: { pick: "mostHurt" },
+    effects: [{ type: "damage", damageType: "physical", scale: { atk: 240 }, wounded: { belowPct: 35, scale: { atk: 300 } } }],
+  },
+  talent: { id: "H06-T", name: "Moth Wings", type: "wary", pct: 10 },
+};
+
+export const SERAPHINE: HeroKit = {
+  attack: { id: "H09-ATK", name: "Prism Ray", cooldownTicks: 0, energy: 8, target: { pick: "nearest" }, effects: [{ type: "damage", damageType: "magic", scale: { matk: 95 } }] },
+  a: {
+    id: "H09-A", name: "Frost Shards", cooldownTicks: 8 * SECOND, energy: 12, target: { pick: "nearestRank" },
+    effects: [{ type: "damage", damageType: "magic", scale: { matk: 85 } }, { type: "chill", ticks: 5 * SECOND }],
+  },
+  b: {
+    id: "H09-B", name: "Winter Sigil", cooldownTicks: 8 * SECOND, energy: 15, target: { pick: "mostChilled" },
+    effects: [{ type: "damage", damageType: "magic", scale: { matk: 130 } }, { type: "chill", ticks: 5 * SECOND }],
+  },
+  passive: { id: "H09-P", name: "Frost Bud", type: "frostBud", stunTicks: SECOND, cooldownTicks: 6 * SECOND },
+  ultimate: {
+    id: "H09-U", name: "Eternal Winter", cooldownTicks: 0, energy: 0, target: { pick: "allEnemies" },
+    effects: [{ type: "damage", damageType: "magic", scale: { matk: 145 } }, { type: "chill", ticks: 5 * SECOND }],
+  },
+  talent: { id: "H09-T", name: "Refraction", type: "chilled", pct: 10 },
+};
+
+export const GARRICK: HeroKit = {
+  attack: { id: "H08-ATK", name: "Hammer Blow", cooldownTicks: 0, energy: 8, target: { pick: "nearest" }, effects: [{ type: "damage", damageType: "physical", scale: { atk: 60, def: 50 } }] },
+  a: { id: "H08-A", name: "Shield Brace", cooldownTicks: 8 * SECOND, energy: 12, target: { pick: "self" }, effects: [{ type: "shield", maxHpPct: 10, ticks: 5 * SECOND }] },
+  b: {
+    id: "H08-B", name: "Cracking Blow", cooldownTicks: 9 * SECOND, energy: 15, target: { pick: "nearest" },
+    effects: [{ type: "damage", damageType: "physical", scale: { def: 110 } }, { type: "weaken", stat: "atk", pct: 15, ticks: 4 * SECOND }],
+  },
+  passive: { id: "H08-P", name: "Counterblow", type: "counter", defPct: 45, cooldownTicks: 2 * SECOND },
+  ultimate: { id: "H08-U", name: "Mountain's Wrath", cooldownTicks: 0, energy: 0, target: { pick: "allEnemies" }, effects: [{ type: "damage", damageType: "physical", scale: { def: 130 } }, { type: "stun", ticks: 10 }] },
+  talent: { id: "H08-T", name: "Bridge Builder", type: "sturdyShield", pct: 15 },
 };

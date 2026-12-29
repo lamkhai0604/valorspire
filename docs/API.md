@@ -22,7 +22,7 @@ Send `Authorization: Bearer <token>` on every other route. Sessions last `SESSIO
 
 | Method and path | Result |
 | --- | --- |
-| `GET /me` | Resources, tower progress, `gachaUnlocked`, heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (at the level cap, the size of the reserve), `stars`, `souls`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
+| `GET /me` | Resources, tower progress, `gachaUnlocked`, `summon` (Name Shards, rates, calls until a certain Epic, the wished hero, whether the first ten are still free), heroes with `status` (`ready`, `injured`, `busy`), `secondsRemaining`, `level`, `xp`, `xpToNext` (at the level cap, the size of the reserve), `stars`, `souls`, `levelCap`, `trainingBudget`, `rarity`, `heroClass`, `nextStar` (the next star and its price in Hero Souls, or null at 6 stars), and pending dispatches. An account holds one copy of each hero. |
 | `PUT /squad` | Body `{ slots: [{ slot: 0-3, heroId }], formation? }`. Replaces the squad. `formation` is `3-1`, `1-2-1`, `1-3` or `2-2` ([ranks](ENGINE.md#formation)); left out, the current one stays. `GET /me` returns it. A battle or Auto Repeat keeps the formation it started with. Availability is checked when a battle starts. |
 
 ## Battles
@@ -45,7 +45,7 @@ A battle view:
   "status": "claimed", "startedAt": "…", "readyAt": "…", "claimedAt": "…", "secondsRemaining": 0,
   "result": { "outcome": "win", "reason": "allEnemiesDown", "ticks": 42, "wavesCleared": 1,
               "injuredHeroIds": [], "header": { "engineVersion": "0.2.0", "seed": 123 }, "hash": "…", "log": [ ] },
-  "reward": { "gold": 100, "ore": 0, "firstClear": true, "gachaUnlocked": false, "heroes": [{ "heroId": "…", "xp": 100, "from": 1, "to": 1 }] }
+  "reward": { "gold": 100, "ore": 0, "shards": 3, "firstClear": true, "gachaUnlocked": false, "heroes": [{ "heroId": "…", "xp": 100, "from": 1, "to": 1 }] }
 }
 ```
 
@@ -55,7 +55,7 @@ Battle rules enforced on the server (provisional, `apps/server/src/rules.ts`):
 - Fallen heroes are injured for `T0 × (1 + 0.1 × level) × max(20%, 1 − 0.08 × (infirmary level − 1))`, T0 = 120 s, rounded up, minimum 30 s. For a dispatch the injury starts when the squad comes back.
 - Tower battles give each squad hero, fallen ones included, `60 + 40 × floor` experience on a first clear, 40% of that on a repeat and 15% on a loss. On repeats and losses a hero above the floor's reference level earns 10% less per extra level, never below 5% (trial values). The next level needs `150 × level`. At the level cap one level's worth is kept in reserve. Dungeons give none yet.
 - A first clear also pays gold and Hero Souls: Kaelen on floor 1, Elyra on 2, Mira on 3, Corin on 4, and one for each of the four on floor 5. Floor 5 gives 600 experience instead of 260, because its battle is about three times as long.
-- Rhea (H05) fights as a guest on floor 5 until it is first cleared. She then joins the player at level 4 and 1 star, and no longer appears as a guest.
+- Rhea (H05) fights as a guest on floor 5 until it is first cleared. She then joins the player at level 4 and 1 star, and no longer appears as a guest. If the squad already holds Rhea, no guest joins and the first clear keeps the player's Rhea as she is.
 - After a live battle the squad is `busy` for the battle's real length, except after a tower first clear. Recovery starts when it is back.
 - The first clear of floor 5 sets `gachaUnlocked` (D2).
 - On floor 5, if the squad falls but the helper finishes the battle and meets the goal, the battle is won (owner decision, 2026-12-25 Pacific). Fallen squad members still go to the infirmary; the helper never does.
@@ -83,7 +83,8 @@ Repeats a cleared tower floor 1, 5, 10 or 20 times. Before each battle the squad
 
 | Method and path | Result |
 | --- | --- |
-| `POST /gacha/pulls` | `403 GACHA_LOCKED` until floor 5 is cleared, then `501 NOT_IMPLEMENTED` until rates, pity and duplicate rules are decided. |
+| `POST /summon/calls` `{count}` | 1 or 10 calls. Needs an `Idempotency-Key`. `403 GACHA_LOCKED` until floor 5 is cleared, `409 SHARDS_NEEDED` without enough Name Shards. `results` lists each hero with its rarity and whether it is `fresh` (a new hero) or gave one Hero Soul. The first ten calls are free. |
+| `PUT /summon/wish` `{heroId}` | The Epic to hope for, or null. Every Epic call is this hero. |
 
 ## Not built yet
 

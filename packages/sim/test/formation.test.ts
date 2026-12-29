@@ -52,3 +52,16 @@ describe("formations", () => {
     for (const bad of ["4-0", "toString", null]) expect(() => runBattle({ ...base, formation: bad as FormationId })).toThrow(/formation/);
   });
 });
+
+describe("an attack on a whole rank", () => {
+  const volley = (formation: FormationId) => {
+    const archer = { ...T.brute, id: "archer", stats: { ...T.brute.stats, hp: 1_000_000, atk: 1, range: 3, attackIntervalTicks: 10 }, skill: { id: "V", name: "Volley", effect: "rankDamage" as const, damageType: "physical" as const, powerPct: 1, cooldownTicks: 80, firstUseTicks: 40, target: "backRowFirst" as const }, rules: [{ when: [{ type: "skillReady" as const }], do: { type: "useSkill" as const } }] };
+    const r = runBattle({ ...input(squad, normal([["brute", 0]])), formation, enemies: { archer }, encounter: { id: "v", mode: "normal", timeLimitTicks: 60, waves: [{ enemies: [{ templateId: "archer", slot: 3, level: 1 }] }] } });
+    return r.log.flatMap((e) => (e.type === "skill" && e.skill === "V" ? [[e.t, e.dst] as const] : []));
+  };
+  it("reaches everyone in the rearmost rank, and first after its own delay", () => {
+    expect(volley("1-3")).toEqual([[40, "A1"], [40, "A2"], [40, "A3"]]);
+    expect(volley("2-2")).toEqual([[40, "A2"], [40, "A3"]]);
+    expect(volley("3-1")).toEqual([[40, "A3"]]);
+  });
+});

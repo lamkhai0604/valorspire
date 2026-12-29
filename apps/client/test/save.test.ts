@@ -155,4 +155,195 @@ describe("prototype save", () => {
     const hp = (level: number) => fightFloor(1, 1, new Save(null).squad.map((m) => ({ ...m, level }))).units[0]!.maxHp;
     expect(hp(2)).toBeGreaterThan(hp(1));
   });
+
+  it("earns Name Shards from first clears, also for floors cleared before they existed", () => {
+    const save = new Save(null);
+    save.settle(1, "loss");
+    expect(save.shards).toBe(0);
+    expect(save.settle(1, "win").first).toMatchObject({ shards: 3 });
+    save.settle(1, "win");
+    expect(save.shards).toBe(3);
+
+    const store = memory();
+    const hero = { level: 3, xp: 5, stars: 2, souls: 1 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.10-placeholder/0.11.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, lineup: ["H01", "H02", "H04", "H03"], formation: "1-3", cleared: [1, 2], gold: 90, auto: null }));
+    const old = new Save(store);
+    expect([old.shards, old.gold, old.formation, old.epicWithin, old.summonCost(10)]).toEqual([6, 90, "1-3", 40, 0]);
+    expect(old.hero("H01")).toEqual(hero);
+  });
+
+  it("calls heroes: ten free the first time, then paid, and keeps the result", () => {
+    const store = memory();
+    const save = new Save(store);
+    expect(save.summon(1, 1)).toBeNull();
+    const first = save.summon(10, 7)!;
+    expect(first).toHaveLength(10);
+    expect(first.some((r) => r.fresh)).toBe(true);
+    expect([save.shards, save.summonCost(10)]).toEqual([0, 10]);
+    expect(save.summon(10, 8)).toBeNull();
+    for (const { heroId, fresh } of first) if (fresh) expect(save.hero(heroId)).toMatchObject({ level: 1, stars: 1 });
+    const echoes = first.filter((r) => !r.fresh).length;
+    const souls = (s: Save) => [...s.lineup, ...s.reserve].reduce((sum, id) => sum + s.hero(id).souls, 0);
+    expect(souls(save)).toBe(echoes);
+    save.addTestShards(1);
+    expect(save.summon(1, 9)).toHaveLength(1);
+    expect(save.shards).toBe(0);
+
+    const again = new Save(store);
+    expect([again.reserve, again.epicWithin, souls(again), again.summonCost(10)]).toEqual([save.reserve, save.epicWithin, souls(save), 10]);
+    const newcomer = first.find((r) => r.fresh)!.heroId;
+    expect(again.setLineup([newcomer, "H02", "H04", "H03"], "2-2")).toBe(true);
+  });
+
+  it("only takes an Epic as the wished name", () => {
+    const save = new Save(null);
+    save.setWish("H01");
+    expect(save.wish).toBeNull();
+    save.setWish("H05");
+    expect(save.wish).toBe("H05");
+  });
+
+  it("earns gear from first clears, also for floors cleared before gear existed", () => {
+    const save = new Save(null);
+    save.settle(1, "win");
+    expect(save.gear.map((g) => g.line)).toEqual(["shield", "bow"]);
+    save.settle(1, "win");
+    expect(save.gear).toHaveLength(2);
+
+    const store = memory();
+    const hero = { level: 3, xp: 5, stars: 2, souls: 1 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.11.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H08: hero }, lineup: ["H08", "H02", "H04", "H03"], formation: "1-3", cleared: [1, 2], gold: 90, shards: 2, pity: 7, wish: null, welcomeUsed: true, auto: null }));
+    const old = new Save(store);
+    expect(old.gear.map((g) => g.id)).toEqual([1, 2, 3, 4]);
+    expect([old.shards, old.epicWithin, old.lineup[0], old.gold]).toEqual([2, 33, "H08", 90]);
+    old.wear(1, "H01");
+    expect(new Save(store).worn("H01", "weapon")).toMatchObject({ id: 1 });
+  });
+
+  it("wears, swaps, enhances and salvages gear", () => {
+    const save = new Save(null, { cleared: [1] });
+    const plain = fightFloor(1, 1, save.squad).units[0]!.maxHp;
+    save.addTestGear([{ line: "shield", rarity: "common" }, { line: "shield", rarity: "epic" }, { line: "plate", rarity: "common" }, { line: "bow", rarity: "rare" }], 60);
+    const [a, b, plate, bow] = save.gear.map((g) => g.id) as [number, number, number, number];
+    expect(save.squad[0]).not.toHaveProperty("bonus");
+    expect(save.wear(bow, "H01")).toBe(false);
+    expect(save.wear(plate, "H05")).toBe(false);
+    save.wear(a, "H01");
+    save.wear(plate, "H01");
+    expect(save.bonus("H01")).toEqual({ atk: 5, def: 10, hp: 40 });
+    expect(fightFloor(1, 1, save.squad).units[0]!.maxHp).toBe(plain + 40);
+
+    save.wearBest("H01");
+    expect([save.worn("H01", "weapon")!.id, save.gear.find((g) => g.id === a)!.wearer]).toEqual([b, null]);
+    save.enhance(b);
+    expect([save.gold, save.worn("H01", "weapon")!.plus, save.canEnhance(b)]).toEqual([0, 1, false]);
+    save.salvage(b);
+    expect(save.gear).toHaveLength(4);
+    save.salvage(a);
+    expect([save.gold, save.gear.length]).toEqual([15, 3]);
+    save.takeOff(b);
+    expect(save.worn("H01", "weapon")).toBeNull();
+  });
+
+  it("brings gear home from repeats once, and keeps the gear of heroes who are away", () => {
+    const strong = { level: 12, xp: 0, stars: 1, souls: 0 };
+    const start = () => {
+      const store = memory();
+      const save = new Save(store, { cleared: [1], heroes: { H01: strong, H02: strong, H03: strong, H04: strong, H08: strong } });
+      save.addTestGear([{ line: "shield", rarity: "rare" }, { line: "shield", rarity: "common" }], 500);
+      save.wear(1, "H01");
+      save.startAuto(1, 20, 12345, 0);
+      return { store, save };
+    };
+    const { store, save } = start();
+    expect(save.auto!.squad[0]).toMatchObject({ id: "H01", bonus: { atk: 7, def: 7 } });
+    expect([save.wear(2, "H01"), save.wear(1, "H08"), save.canEnhance(1)]).toEqual([false, false, false]);
+    expect(save.wear(2, "H08")).toBe(true);
+    save.tickAuto(60_000);
+    const again = new Save(store);
+    again.tickAuto(HOUR);
+    const whole = start().save;
+    whole.tickAuto(HOUR);
+    expect(again.auto!.found.length).toBeGreaterThan(0);
+    expect(again.auto!.found).toEqual(whole.auto!.found);
+    expect(again.gear).toHaveLength(2 + again.auto!.found.length);
+    expect(new Set(again.gear.map((g) => g.id)).size).toBe(again.gear.length);
+    expect(again.wear(1, "H08")).toBe(true);
+  });
+
+  it("Rhea helps on floor 5 only until it is cleared, then joins on the bench once", () => {
+    const store = memory();
+    const save = new Save(store);
+    expect(save.hasGuest(4)).toBe(false);
+    expect(save.hasGuest(5)).toBe(true);
+    expect(save.owns("H05")).toBe(false);
+    expect(save.settle(5, "loss").first).toBeNull();
+    expect(save.owns("H05")).toBe(false);
+    const win = save.settle(5, "win");
+    expect(win.first?.joins).toEqual({ templateId: "H05", level: 4 });
+    expect(save.hero("H05")).toEqual({ level: 4, xp: 0, stars: 1, souls: 0 });
+    expect(save.reserve).toContain("H05");
+    expect(save.hasGuest(5)).toBe(false);
+    expect(new Save(store).owns("H05")).toBe(true);
+  });
+
+  it("a player who already called Rhea keeps her as she is when floor 5 is cleared", () => {
+    const save = new Save(null);
+    save.addTestShards(1000);
+    // Summoning until she comes, the same as a player who called her before floor 5.
+    for (let seed = 1; !save.owns("H05") && seed < 200; seed++) save.summon(10, seed);
+    expect(save.owns("H05")).toBe(true);
+    const before = save.hero("H05");
+    save.settle(5, "win");
+    expect(save.hero("H05")).toEqual(before);
+  });
+
+  it("a migrated save with Rhea already in the squad fights floor 5 with her alone, keeping her level, stars, souls and gear", () => {
+    // A save from the build where Summon opened after floor 3, with Rhea called, geared and in the squad.
+    const store = memory();
+    const hero = { level: 4, xp: 0, stars: 1, souls: 0 };
+    const rhea = { level: 6, xp: 12, stars: 2, souls: 3 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.12.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H05: rhea }, lineup: ["H01", "H05", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3, 4], gold: 0, shards: 0, auto: null }));
+    const save = new Save(store);
+    save.wearBest("H05");
+    const gear = save.gear.filter((g) => g.wearer === "H05").map((g) => g.id);
+    expect(gear.length).toBeGreaterThan(0);
+    expect(save.hasGuest(5)).toBe(false);
+    expect(save.firstClear(5).joins).toBeUndefined();
+
+    for (const asked of [false, true]) {
+      // Even if a caller still asks for the guest, she does not join a second time.
+      const battle = fightFloor(5, 1, save.squad, save.formation, asked);
+      const rheas = battle.units.filter((u) => u.look.type === "hero" && u.look.hero === "rhea");
+      expect(rheas.map((u) => [u.uid, u.guest ?? false, u.level])).toEqual([["A1", false, 6]]);
+      expect(battle.result.log.some((e) => e.type === "join")).toBe(false);
+      expect([battle.result.header.helperId, battle.result.helper]).toEqual([null, null]);
+      expect(save.squad.find((m) => m.templateId === "H05")).toMatchObject({ level: 6, stars: 2, bonus: expect.any(Object) });
+    }
+
+    expect(save.settle(5, "win").first?.joins).toBeUndefined();
+    expect(save.settle(5, "win").first).toBeNull();
+    expect(save.hero("H05")).toMatchObject({ stars: 2, souls: 3 });
+    expect(save.hero("H05").level).toBeGreaterThanOrEqual(6);
+    expect(save.gear.filter((g) => g.wearer === "H05").map((g) => g.id)).toEqual(gear);
+  });
+
+  it("Rhea owned but on the bench still arrives as the floor 5 guest, once", () => {
+    const save = new Save(null);
+    save.addTestShards(1000);
+    for (let seed = 1; !save.owns("H05") && seed < 200; seed++) save.summon(10, seed);
+    expect(save.lineup).not.toContain("H05");
+    expect(save.hasGuest(5)).toBe(true);
+    const battle = fightFloor(5, 1, save.squad, save.formation, save.hasGuest(5));
+    expect(battle.units.filter((u) => u.look.type === "hero" && u.look.hero === "rhea").map((u) => u.uid)).toEqual(["H"]);
+  });
+
+  it("keeps the progress of a save from the build before floors 4 and 5", () => {
+    const store = memory();
+    const hero = { level: 3, xp: 5, stars: 1, souls: 1 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.12.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, lineup: ["H01", "H02", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3], gold: 360, shards: 9, auto: null }));
+    const save = new Save(store);
+    expect([save.highestFloor, save.gold, save.shards, save.hero("H01")]).toEqual([3, 360, 9, hero]);
+  });
 });
+

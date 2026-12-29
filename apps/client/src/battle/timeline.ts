@@ -10,7 +10,7 @@ export interface Cue {
   unit: string;
   hero: HeroId | null;
   move: Move;
-  /** Skill id from the battle data, for hero actions. */
+  /** Skill id from the battle data; null for a monster's ordinary blow. */
   skill: string | null;
   /** The first target; `targets` has all of them, in log order. */
   target: string;
@@ -35,6 +35,7 @@ export interface Hit {
 export interface StatusSpan {
   status: StatusId;
   src: string;
+  skill: string;
   from: number;
   until: number;
 }
@@ -54,7 +55,37 @@ interface Timing {
 
 /** How long each move takes before the release, in flight, and after the impact. Always shorter than the unit's action interval. */
 const STRIKE: Timing = { windUp: 0.27, flight: 0, recover: 0.25 };
+/** A blow on someone across the field, such as the back rank from the far side, takes longer to reach and to come back from. */
+const FAR_STRIKE: Timing = { windUp: 0.4, flight: 0, recover: 0.5 };
+const FAR = 650;
+/** Monsters that fight from a distance: an ordinary shot, and a skill that rains on a whole rank. */
+const SHOT: Timing = { windUp: 0.45, flight: 0.24, recover: 0.3 };
+const VOLLEY: Timing = { windUp: 0.5, flight: 0.36, recover: 0.3 };
 const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
+  rhea: {
+    attack: { windUp: 0.36, flight: 0, recover: 0.36 },
+    a: { windUp: 0.42, flight: 0, recover: 0.4 },
+    b: { windUp: 0.45, flight: 0, recover: 0.4 },
+    ultimate: { windUp: 0.62, flight: 0, recover: 0.42 },
+  },
+  garrick: {
+    attack: { windUp: 0.4, flight: 0, recover: 0.42 },
+    a: { windUp: 0.3, flight: 0, recover: 0.5 },
+    b: { windUp: 0.48, flight: 0, recover: 0.48 },
+    ultimate: { windUp: 0.7, flight: 0, recover: 0.66 },
+  },
+  sylas: {
+    attack: { windUp: 0.42, flight: 0, recover: 0.36 },
+    a: { windUp: 0.52, flight: 0, recover: 0.36 },
+    b: { windUp: 0.5, flight: 0, recover: 0.36 },
+    ultimate: { windUp: 0.6, flight: 0, recover: 0.4 },
+  },
+  seraphine: {
+    attack: { windUp: 0.2, flight: 0.24, recover: 0.3 },
+    a: { windUp: 0.36, flight: 0.24, recover: 0.36 },
+    b: { windUp: 0.36, flight: 0.24, recover: 0.4 },
+    ultimate: { windUp: 0.55, flight: 0.2, recover: 0.55 },
+  },
   kaelen: {
     attack: { windUp: 0.42, flight: 0, recover: 0.42 },
     a: { windUp: 0.46, flight: 0, recover: 0.42 },
@@ -81,6 +112,17 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
   },
 };
 
+/** Moves that carry a hero to the target. */
+const CLOSE_MOVES: Partial<Record<HeroId, readonly Move[]>> = { kaelen: ["attack", "a"], rhea: ["attack", "a", "b"], garrick: ["attack", "b"], sylas: ["attack", "a", "b", "ultimate"] };
+export const isCloseMove = (cue: Cue): boolean => cue.hero !== null && (CLOSE_MOVES[cue.hero]?.includes(cue.move) ?? false);
+
+/** Monster skills used where the monster stands, though it fights at close range. */
+const IN_PLACE: ReadonlySet<string> = new Set(["M07-S"]);
+export const isInPlace = (cue: Cue): boolean => cue.hero === null && cue.skill !== null && IN_PLACE.has(cue.skill);
+
+/** Passives answer someone else's action, so they are no action of their own. */
+const isPassive = (skill: string): boolean => skill.endsWith("-P");
+
 /** The last entry at or before `t`. */
 function latest<T extends { at: number }>(list: readonly T[] | undefined, t: number): T | undefined {
   let found: T | undefined;
@@ -102,6 +144,14 @@ export class Timeline {
   /** Damage passed to a guardian, and passive shields: they have no wind-up of their own. */
   readonly transfers: Array<{ at: number; from: string; to: string }> = [];
   readonly rescues: Array<{ at: number; from: string; to: string }> = [];
+  /** Blows struck back by a passive. */
+  readonly counters: Array<{ at: number; from: string; to: string }> = [];
+  /** Second cuts: part of the same action, so they have no pose of their own. */
+  readonly cuts: Array<{ at: number; to: string }> = [];
+  /** Survival waves after the first, and the guest hero: when each unit comes onto the field. Everyone else is there from the start. */
+  readonly arrivals = new Map<string, number>();
+  /** When each wave came, in order. */
+  readonly waves: number[] = [];
   readonly duration: number;
   private readonly units: Map<string, UnitInfo>;
   private readonly hp = new Map<string, Array<{ at: number; hp: number }>>();
@@ -143,6 +193,13 @@ export class Timeline {
     for (const e of result.log) {
       const at = seconds(e.t);
       switch (e.type) {
+        case "spawn":
+          this.waves.push(at);
+          if (at > 0) for (const uid of e.units) this.arrivals.set(uid, at);
+          break;
+        case "join":
+          this.arrivals.set(e.unit, at);
+          break;
         case "cast":
           open = this.addCue(e.src, e.slot, e.skill, at);
           push(this.energy, e.src, { at, energy: e.energy });
@@ -150,8 +207,10 @@ export class Timeline {
         case "attack":
         case "skill":
           // Monsters have no cast event, so their blow is the action.
-          if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", null, at);
-          reach(e.dst);
+          if (e.type === "skill" && e.skill === "H06-P") this.cuts.push({ at, to: e.dst });
+          else if (e.type === "skill" && isPassive(e.skill)) this.counters.push({ at, from: e.src, to: e.dst });
+          else if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", e.type === "skill" ? e.skill : null, at, e.dst);
+          if (open?.unit === e.src) reach(e.dst);
           absorb(e.dst, at, e.absorbed);
           if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "damage", value: e.value, crit: e.crit });
           push(this.hp, e.dst, { at, hp: e.hp });
@@ -164,6 +223,8 @@ export class Timeline {
           this.transfers.push({ at, from: e.from, to: e.dst });
           break;
         case "heal":
+          // A monster's heal is its whole action, like its blow.
+          if (this.units.get(e.src)?.look.type === "monster" && (!open || open.unit !== e.src || open.impact !== at)) open = this.addCue(e.src, "strike", e.skill, at);
           reach(e.dst);
           if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "heal", value: e.value, crit: false });
           push(this.hp, e.dst, { at, hp: e.hp });
@@ -176,9 +237,10 @@ export class Timeline {
           setShields(e.dst, at, (now) => [...now.filter((s) => s.skill !== e.skill), { skill: e.skill, value: e.total, until: seconds(e.until) }]);
           break;
         case "status":
-          reach(e.dst);
+          // Speed changes touch both sides and are not what the action aims at.
+          if (e.status !== "haste" && e.status !== "slow" && e.status !== "fortify") reach(e.dst);
           this.endStatus(e.dst, e.status, at);
-          push(this.statuses, e.dst, { status: e.status, src: e.src, from: at, until: seconds(e.until) });
+          push(this.statuses, e.dst, { status: e.status, src: e.src, skill: e.skill, from: at, until: seconds(e.until) });
           break;
         case "remove":
           if (e.status === "shield") setShields(e.dst, at, (now) => now.sort((a, b) => a.until - b.until).slice(0, -1));
@@ -191,24 +253,45 @@ export class Timeline {
           break;
       }
     }
+    this.keepApart();
     this.hits.sort((a, b) => a.at - b.at);
     for (const cue of this.cues) cue.target = cue.targets[0] ?? cue.unit;
     this.duration = seconds(result.ticks);
+  }
+
+  /** A hastened hero acts before the last move has settled. The end of that move is cut short, never the blow. */
+  private keepApart(): void {
+    const last = new Map<string, Cue>();
+    for (const cue of this.cues) {
+      const before = last.get(cue.unit);
+      if (before && cue.start < before.end) {
+        before.end = Math.max(before.impact + 0.06, Math.min(before.end, cue.start));
+        cue.start = Math.min(Math.max(cue.start, before.end), cue.release - 0.05);
+      }
+      last.set(cue.unit, cue);
+    }
   }
 
   private endStatus(uid: string, status: StatusId, at: number): void {
     for (const s of this.statuses.get(uid) ?? []) if (s.status === status) s.until = Math.min(s.until, at);
   }
 
-  private addCue(uid: string, move: Move, skill: string | null, impact: number): Cue {
+  private addCue(uid: string, move: Move, skill: string | null, impact: number, target?: string): Cue {
     const unit = this.units.get(uid);
     if (!unit) throw new Error(`log names an unknown unit ${uid}`);
     const hero = unit.look.type === "hero" ? unit.look.hero : null;
-    const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : STRIKE;
+    const aim = target === undefined ? undefined : this.units.get(target);
+    const far = aim !== undefined && Math.abs(aim.home.x - unit.home.x) > FAR;
+    const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : skill && IN_PLACE.has(skill) ? VOLLEY : unit.melee ? (far ? FAR_STRIKE : STRIKE) : skill ? VOLLEY : SHOT;
     const release = impact - flight;
     const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover };
     this.cues.push(cue);
     return cue;
+  }
+
+  /** Seconds into the battle at which a unit comes onto the field. */
+  arrivalOf(uid: string): number {
+    return this.arrivals.get(uid) ?? 0;
   }
 
   /** What a unit is doing at `t`. A unit that dies stops, even in the middle of a wind-up. */

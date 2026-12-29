@@ -8,9 +8,8 @@ const ids = Object.keys(HERO_FOR_TEMPLATE);
 
 describe("hero card", () => {
   it("shows the health a hero really enters battle with", () => {
-    const squad = ids.map((templateId, slot) => ({ templateId, slot, level: 7, stars: 2 }));
-    const { units } = fightFloor(1, 1, squad);
-    ids.forEach((id, slot) => expect(shownStats(id, 7, 2)[0]!.value).toBe(units.find((u) => u.uid === `A${slot}`)!.maxHp));
+    const health = (id: string) => fightFloor(1, 1, [{ templateId: id, slot: 0, level: 7, stars: 2 }]).units.find((u) => u.uid === "A0")!.maxHp;
+    ids.forEach((id) => expect(shownStats(id, 7, 2)[0]!.value).toBe(health(id)));
   });
 
   it("never lowers a stat when a hero gains a star", () => {

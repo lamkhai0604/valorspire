@@ -6,6 +6,7 @@ import { findPath, snapToPath, trimPath, type WalkGraph } from "./walk-graph.ts"
 import { Walker } from "./walker.ts";
 
 const GRAPH: WalkGraph = { nodes: NODES, edges: EDGES };
+const SQUAD_SIZE = 4;
 /** Room a standing hero needs. Taller than wide, because a hero right below another one would cover it. */
 export const PERSONAL_SPACE = { across: 55, down: 78 } as const;
 const tooClose = (a: Point, b: Point): boolean => Math.hypot((a.x - b.x) / PERSONAL_SPACE.across, (a.y - b.y) / PERSONAL_SPACE.down) < 1;
@@ -26,7 +27,7 @@ export type Pick = { type: "hero"; hero: HeroState } | { type: "building"; build
  * hero walks where the player clicks; the others stroll between landmarks.
  */
 export class BaseWorld {
-  readonly heroes: HeroState[];
+  heroes: HeroState[];
   selected: HeroId = "kaelen";
   private readonly random: () => number;
   private readonly strolling: boolean;
@@ -34,7 +35,19 @@ export class BaseWorld {
   constructor(opts: { random?: () => number; strolling?: boolean } = {}) {
     this.random = opts.random ?? Math.random;
     this.strolling = opts.strolling ?? true;
-    this.heroes = HEROES.map((art, i) => ({ art, walker: new Walker(snapToPath(GRAPH, art.start).point, art.startFacing), restLeft: 3 + i * 2 }));
+    this.heroes = HEROES.slice(0, SQUAD_SIZE).map((art, i) => ({ art, walker: new Walker(snapToPath(GRAPH, art.start).point, art.startFacing), restLeft: 3 + i * 2 }));
+  }
+
+  /** Only the main squad is outside; everyone else rests at the Inn. A newcomer appears where the hero it replaced stood. */
+  setSquad(ids: readonly HeroId[]): void {
+    const free = this.heroes.filter((h) => !ids.includes(h.art.id));
+    this.heroes = ids.map((id) => {
+      const here = this.heroes.find((h) => h.art.id === id);
+      if (here) return here;
+      const spot = free.shift()!.walker;
+      return { art: HEROES.find((h) => h.id === id)!, walker: new Walker(spot.position, spot.facing), restLeft: 3 + this.random() * 5 };
+    });
+    if (!ids.includes(this.selected)) this.selected = ids[0]!;
   }
 
   get selectedHero(): HeroState {

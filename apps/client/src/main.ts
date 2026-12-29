@@ -11,9 +11,11 @@ import { loadBattleArt, type BattleArt } from "./scene/battle-scene.ts";
 import { AutoWatchScreen } from "./screens/auto-watch-screen.ts";
 import { BaseScreen } from "./screens/base-screen.ts";
 import { BattleScreen } from "./screens/battle-screen.ts";
+import { EquipScreen } from "./screens/equip-screen.ts";
 import { FormationScreen } from "./screens/formation-screen.ts";
 import { HeroesScreen } from "./screens/heroes-screen.ts";
 import type { Screen, Stage } from "./screens/screen.ts";
+import { SummonScreen } from "./screens/summon-screen.ts";
 import type { Speed } from "./ui/battle-hud.ts";
 import { showNotice } from "./ui/hud.ts";
 import type { ResultActions } from "./ui/result-panel.ts";
@@ -76,10 +78,12 @@ async function start(): Promise<void> {
     screen = open();
   };
   const showBase = (find: HeroId | null = null) =>
-    show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: () => showAuto(save.auto!.plan.floor), heroes: () => showHeroes(null) }, find));
+    show(STRINGS.place, () => new BaseScreen(context, world, save, { prepare: (floor) => prepare(floor, 1), watch: () => showAuto(save.auto!.plan.floor), heroes: () => showHeroes(null), equip: () => showEquip(null), summon: showSummon }, find));
   const goHome = () => showBase();
   const showHeroes = (chosen: string | null) =>
-    show(STRINGS.heroes, () => new HeroesScreen(context, save, chosen, { leave: goHome, formation: (id) => prepare(null, 1, () => showHeroes(id)), find: showBase }));
+    show(STRINGS.heroes, () => new HeroesScreen(context, save, chosen, { leave: goHome, formation: (id) => prepare(null, 1, () => showHeroes(id)), equip: (id) => showEquip(id, () => showHeroes(id)), find: showBase }));
+  const showEquip = (chosen: string | null, back: () => void = goHome) => show(STRINGS.equipment, () => new EquipScreen(context, save, chosen, { leave: back }));
+  const showSummon = () => show(STRINGS.summon, () => new SummonScreen(context, save, { leave: goHome, heroes: showHeroes }));
   /** Choosing a floor never starts a battle by itself: the player sees the squad first. Without a floor it only edits the squad. */
   const prepare = (floor: number | null, speed: Speed, back: () => void = goHome) =>
     show(STRINGS.formation, () => new FormationScreen(context, save, floor, { leave: back, fight: () => fight(floor!, speed) }));

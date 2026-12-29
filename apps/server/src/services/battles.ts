@@ -35,12 +35,14 @@ interface StartSpec {
 }
 
 /** Fixed when the battle starts. `xp` is what a first clear gives each hero; repeats and losses give a share of it, less for heroes above `xpLevel`. */
-type PinnedReward = { gold: number; ore: number; xp: number; xpLevel: number } & Partial<Pick<FirstClearReward, "souls" | "joins">>;
+type PinnedReward = { gold: number; ore: number; xp: number; xpLevel: number } & Partial<Pick<FirstClearReward, "shards" | "souls" | "joins">>;
 
 type HeroGain = { heroId: string; xp: number; from: number; to: number };
 type Reward = {
   gold: number;
   ore: number;
+  /** Name Shards, on a first clear only. */
+  shards: number;
   firstClear: boolean;
   gachaUnlocked: boolean;
   /** Hero Souls and story heroes, on a first clear only. */
@@ -50,7 +52,7 @@ type Reward = {
   heroes: HeroGain[];
 };
 
-const NO_REWARD: Reward = { gold: 0, ore: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] };
+const NO_REWARD: Reward = { gold: 0, ore: 0, shards: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: [] };
 
 /** Re-runs a stored battle from its persisted input alone. */
 export function replayStoredBattle(stored: { input: unknown }): BattleResult {
@@ -120,6 +122,8 @@ export class BattleService {
       }
 
       const heroes = await readySquad(tx, accountId, now);
+      // A guest the squad already has fights as the player's own copy and does not join a second time.
+      const helper = spec.helper && !heroes.some((h) => h.templateId === spec.helper!.member.templateId) ? spec.helper : undefined;
 
       const seed = this.deps.seed();
       const { heroes: templates, squad, formation } = squadInput(data, player, heroes);
@@ -131,7 +135,7 @@ export class BattleService {
         squad,
         formation,
         encounter: spec.encounter,
-        ...(spec.helper ? { helper: spec.helper } : {}),
+        ...(helper ? { helper } : {}),
       };
       const result = runBattle(input);
       const resolved = resolvedInput(input);
@@ -200,11 +204,12 @@ export class BattleService {
             where: { accountId: battle.accountId },
             data: {
               gold: { increment: winReward.gold },
+              nameShards: { increment: winReward.shards ?? 0 },
               highestFloor: Math.max(player.highestFloor, floor),
               ...(unlock ? { gachaUnlocked: true } : {}),
             },
           });
-          reward = { ...NO_REWARD, ...(await this.grantFirstClear(tx, battle.accountId, winReward)), gold: winReward.gold, firstClear: true, gachaUnlocked: unlock && !player.gachaUnlocked };
+          reward = { ...NO_REWARD, ...(await this.grantFirstClear(tx, battle.accountId, winReward)), gold: winReward.gold, shards: winReward.shards ?? 0, firstClear: true, gachaUnlocked: unlock && !player.gachaUnlocked };
         }
       } else {
         await tx.player.update({
@@ -229,6 +234,9 @@ export class BattleService {
       given.push({ heroId: hero.id, count });
     }
     if (!joins) return { souls: given, joined: [] };
+    // A player who already has this hero keeps that copy as it is (level, stars, souls).
+    const owned = await tx.hero.findUnique({ where: { accountId_templateId: { accountId, templateId: joins.templateId } } });
+    if (owned) return { souls: given, joined: [] };
     const hero = await tx.hero.create({ data: { accountId, templateId: joins.templateId, level: joins.level, origin: "HELPER" } });
     return { souls: given, joined: [{ heroId: hero.id, templateId: hero.templateId, level: hero.level }] };
   }

@@ -68,7 +68,8 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
       t.seeds.push(4242);
       await start(4, 10);
       for (let i = 0; i < steps; i++) {
-        t.clock.advance(300 / steps);
+        // Long enough for all ten battles, so each run ends before the next one starts.
+        t.clock.advance(480 / steps);
         await auto();
       }
       const { id, battles, heroes, stopReason, elapsedSeconds } = (await auto())!;
@@ -177,10 +178,11 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
   });
 
   it("stops when someone falls in a win, and recovery counts from that moment", async () => {
-    await prepare(4, { level: 1 });
+    await prepare(4, { level: 2 });
+    t.seeds.push(2); // On this seed Kaelen falls in the first battle, which is still won.
     await start(4, 20);
-    const wait = infirmarySeconds(1, 1);
-    t.clock.advance(100); // The battle lasts about 16 s; the player comes back later.
+    const wait = infirmarySeconds(2, 1);
+    t.clock.advance(100); // The battle lasts about 30 s; the player comes back later.
     const ended = (await auto())!;
     expect(ended).toMatchObject({ status: "ended", stopReason: "casualty", completed: 1 });
     const passed = 100 - ended.elapsedSeconds;

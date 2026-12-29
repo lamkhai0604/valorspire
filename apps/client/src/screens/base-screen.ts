@@ -1,5 +1,6 @@
 import { BaseScene } from "../scene/base-scene.ts";
 import { attachInput } from "../scene/input.ts";
+import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import type { Save } from "../battle/save.ts";
 import { Hud } from "../ui/hud.ts";
 import { MAP_SIZE, NODES, type Building } from "../world/base-map.ts";
@@ -23,10 +24,11 @@ export class BaseScreen implements Screen {
   /** The view is gliding back to the plaza. */
   private recentering = false;
 
-  constructor(stage: Stage, world: BaseWorld, save: Save, go: { prepare(floor: number | null): void; watch(): void; heroes(): void }, find: HeroId | null = null) {
+  constructor(stage: Stage, world: BaseWorld, save: Save, go: { prepare(floor: number | null): void; watch(): void; heroes(): void; equip(): void; summon(): void }, find: HeroId | null = null) {
     const { app } = stage;
     this.world = world;
     this.save = save;
+    world.setSquad(save.lineup.map((id) => HERO_FOR_TEMPLATE[id]!));
     this.camera = new Camera(MAP_SIZE, { width: app.screen.width, height: app.screen.height }, NODES.plaza);
     this.scene = new BaseScene(app, stage.art, world, stage.calm);
     this.hud = new Hud(
@@ -37,6 +39,8 @@ export class BaseScreen implements Screen {
         chooseBuilding: (b) => this.chooseBuilding(b),
         closePanel: () => this.closePanel(),
         openHeroes: go.heroes,
+        openEquip: go.equip,
+        openSummon: go.summon,
         enterTower: go.prepare,
         editFormation: () => go.prepare(null),
         repeat: (floor, battles) => {

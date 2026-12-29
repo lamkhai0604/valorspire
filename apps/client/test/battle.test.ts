@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fightFloor, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
 import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../src/battle/stage.ts";
-import { bannerAt, Timeline } from "../src/battle/timeline.ts";
+import { bannerAt, isCloseMove, Timeline } from "../src/battle/timeline.ts";
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919);
 const BOTH = SEEDS.flatMap((seed) => PLAYABLE_FLOORS.map((floor) => [seed, floor] as const));
+/** Every other seed brings the two heroes who join later. */
+const NEWCOMERS = ["H08", "H05", "H04", "H03"].map((templateId, slot) => ({ templateId, slot, level: 2, stars: 1 }));
 const replay = (seed: number, floor = 1) => {
-  const battle = fightFloor(floor, seed);
+  const battle = fightFloor(floor, seed, seed % 2 ? NEWCOMERS : undefined);
   return { ...battle, timeline: new Timeline(battle.result, battle.units) };
 };
 
@@ -80,9 +82,9 @@ describe("battle replay", () => {
     expect(bannerAt(timeline, 0)).toBeNull();
   });
 
-  it("refuses floors that have no art yet", () => {
-    expect(PLAYABLE_FLOORS).toEqual([1, 2]);
-    expect(() => fightFloor(3, 1)).toThrow(/cannot be shown/);
+  it("shows floors 1 to 5 and refuses floors that have no art yet", () => {
+    expect(PLAYABLE_FLOORS).toEqual([1, 2, 3, 4, 5]);
+    expect(() => fightFloor(6, 1)).toThrow(/cannot be shown/);
   });
 });
 
@@ -92,18 +94,25 @@ describe("battle staging", () => {
       const { timeline, units } = replay(seed, floor);
       const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
       for (const unit of units) {
-        let before = homeOf(unit);
+        let before: { x: number; y: number } | null = unit.from ?? homeOf(unit);
         for (let t = 0; t <= timeline.duration + 1; t += 1 / 120) {
           const pose = fightPose(unit, timeline, posts, t, t);
+          // A later wave or a guest is not there yet, and comes on from the edge of the field.
+          if (!pose && t < timeline.arrivalOf(unit.uid)) {
+            before = null;
+            continue;
+          }
           if (!pose) {
             expect(timeline.deaths.get(unit.uid)).toBeLessThan(t);
             break;
           }
-          expect(Object.values(pose).every((v) => typeof v !== "number" || Number.isFinite(v))).toBe(true);
-          expect(pose.x).toBeGreaterThan(0);
-          expect(pose.x).toBeLessThan(ARENA_SIZE.width);
+          before ??= pose;
+          // Asserting only on a problem keeps this fast: it looks at hundreds of thousands of poses.
+          const finite = Object.values(pose).every((v) => typeof v !== "number" || Number.isFinite(v));
+          const inside = pose.x > 0 && pose.x < ARENA_SIZE.width;
           // A dash covers ground quickly, but a unit must never teleport.
-          expect(Math.hypot(pose.x - before.x, pose.y - before.y), `${unit.uid} at ${t.toFixed(3)}`).toBeLessThan(35);
+          const step = Math.hypot(pose.x - before.x, pose.y - before.y);
+          if (!finite || !inside || !(step < 35)) expect.fail(`seed ${seed}, floor ${floor}: ${unit.uid} at ${t.toFixed(3)} s, step ${step.toFixed(1)}, ${JSON.stringify(pose)}`);
           before = pose;
         }
       }
@@ -113,7 +122,7 @@ describe("battle staging", () => {
   it("puts a striking unit next to its target when the blow lands", () => {
     const { timeline, units } = replay(5, 2);
     const posts = (uid: string) => postOf(units.find((u) => u.uid === uid)!);
-    for (const cue of timeline.cues.filter((c) => c.move === "strike" || (c.hero === "kaelen" && (c.move === "attack" || c.move === "a")))) {
+    for (const cue of timeline.cues.filter((c) => (c.move === "strike" && units.find((u) => u.uid === c.unit)!.melee) || (isCloseMove(c)))) {
       if (cue.impact >= (timeline.deaths.get(cue.unit) ?? Infinity)) continue;
       const pose = fightPose(units.find((u) => u.uid === cue.unit)!, timeline, posts, cue.impact, 0)!;
       expect(Math.abs(pose.x - posts(cue.target).x)).toBeLessThan(125);
@@ -128,3 +137,38 @@ describe("battle staging", () => {
     expect(x + ARENA_SIZE.width * scale).toBeGreaterThanOrEqual(width - 0.5);
   });
 });
+
+describe("floors 4 and 5", () => {
+  it("floor 5 brings its later waves and the guest on at the times of the log", () => {
+    const battle = fightFloor(5, 3, undefined, undefined, true);
+    const timeline = new Timeline(battle.result, battle.units);
+    const guest = battle.units.find((u) => u.uid === "H")!;
+    expect(guest).toMatchObject({ guest: true, side: "ally", look: { type: "hero", hero: "rhea" }, level: 4 });
+    // Rhea comes with the second wave out of the rift.
+    expect(timeline.arrivalOf("H")).toBe(timeline.waves[1]);
+    expect(timeline.arrivalOf("A0")).toBe(0);
+    expect(timeline.arrivalOf("E0-0")).toBe(0);
+    expect(timeline.waves[0]).toBe(0);
+    for (const [i, at] of timeline.waves.entries()) for (const unit of battle.units.filter((u) => u.uid.startsWith(`E${i}-`))) expect(timeline.arrivalOf(unit.uid)).toBe(at);
+    const posts = (uid: string) => postOf(battle.units.find((u) => u.uid === uid)!);
+    expect(fightPose(guest, timeline, posts, timeline.waves[1]! - 0.1, 0)).toBeNull();
+    expect(fightPose(guest, timeline, posts, timeline.waves[1]! + 0.5, 0)).not.toBeNull();
+    // Everything on floor 5 steps out of the rift, the first wave included.
+    const first = battle.units.find((u) => u.uid === "E0-0")!;
+    expect(fightPose(first, timeline, posts, 0, 0)).toMatchObject(first.from!);
+  });
+
+  it("has no guest on floor 5 unless asked, and none on floor 4", () => {
+    expect(fightFloor(5, 3).units.some((u) => u.guest)).toBe(false);
+    expect(fightFloor(4, 3, undefined, undefined, true).units.some((u) => u.guest)).toBe(false);
+  });
+
+  it("the Goblin Shaman's heal is its own action, aimed at a goblin", () => {
+    const battle = fightFloor(4, 1, NEWCOMERS.map((m) => ({ ...m, level: 2 })));
+    const timeline = new Timeline(battle.result, battle.units);
+    const heals = timeline.cues.filter((c) => c.skill === "M06-S");
+    expect(heals.length).toBeGreaterThan(0);
+    for (const cue of heals) expect(cue.targets.every((uid) => uid.startsWith("E"))).toBe(true);
+  });
+});
+
