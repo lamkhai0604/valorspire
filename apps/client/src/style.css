@@ -400,6 +400,10 @@ button.summon-chip:hover { background: #26355e; }
 .summon-card { position: relative; padding-bottom: 7px; border: 3px solid var(--light); border-radius: 7px; background: var(--navy); text-align: center; overflow: hidden; animation: summon-in 0.4s ease-out both; }
 .summon-card.is-epic { box-shadow: 0 0 22px #ffcf5a99; }
 .summon-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.summon-gift { display: flex; align-items: center; gap: 12px; margin: 12px auto 0; padding: 8px 14px 8px 8px; max-width: 420px; border: 3px solid var(--gold, #ffcf5a); border-radius: 9px; background: var(--navy); text-align: left; animation: summon-in 0.4s ease-out 0.6s both; }
+.summon-gift img { width: 64px; height: 64px; border-radius: 6px; object-fit: cover; }
+.summon-gift b { display: block; color: var(--gold, #ffcf5a); }
+@media (prefers-reduced-motion: reduce) { .summon-gift { animation: none; } }
 .summon-card b { display: block; margin-top: 5px; font: 700 20px/1.1 var(--display); }
 .summon-card small { font-size: 15px; font-weight: 700; color: var(--light); }
 .summon-card i { position: absolute; right: 5px; top: 5px; padding: 0 8px; border-radius: 3px; background: var(--gold); color: var(--navy-deep); font: 700 15px/21px var(--body); }

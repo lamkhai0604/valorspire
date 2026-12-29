@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { summon as draw, placeholderData } from "@valorspire/game-data";
+import { EPIC_GUARANTEE, summon as draw, placeholderData } from "@valorspire/game-data";
 import { TEST_DATABASE_URL, client, makeApp, newKey, register, type TestApp } from "./helpers.ts";
 
 interface SummonReply {
-  summon: { id: string; count: number; cost: number; epicWithin: number; results: Array<{ heroId: string; rarity: string; fresh: boolean }> };
+  summon: { id: string; count: number; cost: number; epicWithin: number; results: Array<{ heroId: string; rarity: string; fresh: boolean }>; welcomeGift: { heroId: string; rarity: string; fresh: boolean } | null };
   replayed: boolean;
 }
 
@@ -30,11 +30,11 @@ describe.skipIf(!TEST_DATABASE_URL)("summoning circle", () => {
     const first = (await call(10)).json() as SummonReply;
     expect(first.summon.cost).toBe(0);
     expect(first.summon.results).toHaveLength(10);
-    expect(first.summon.results.some((r) => r.fresh)).toBe(true);
+    expect(first.summon.results.some((r) => r.fresh) || first.summon.welcomeGift !== null).toBe(true);
     const me = await c.me();
     expect(me.summon).toMatchObject({ shards: 12, freeTen: false });
-    // Every call is a new hero or a Soul.
-    expect(me.heroes.length - 4 + me.heroes.reduce((s, h) => s + h.souls, 0)).toBe(10);
+    // Every call is a new hero or a Soul, and the welcome gift, if any, is one more hero.
+    expect(me.heroes.length - 4 + me.heroes.reduce((s, h) => s + h.souls, 0)).toBe(10 + (first.summon.welcomeGift ? 1 : 0));
     expect(me.heroes.find((h) => h.templateId === "H08")).toMatchObject({ level: 1, stars: 1, origin: "GACHA", squadSlot: null });
 
     expect(((await call(10)).json() as SummonReply).summon.cost).toBe(10);
@@ -76,21 +76,40 @@ describe.skipIf(!TEST_DATABASE_URL)("summoning circle", () => {
     const { summon } = (await call(10)).json() as SummonReply;
     const row = await t.db.summon.findUniqueOrThrow({ where: { id: summon.id } });
     const again = draw(placeholderData.heroes, { count: 10, seed: Number(row.seed), pity: row.pityBefore, wish: row.wishedHero, owned: new Set(["H01", "H02", "H03", "H04"]), welcome: true });
-    expect(again).toEqual({ results: summon.results, pity: row.pityAfter });
+    expect(again).toEqual({ results: summon.results, pity: row.pityAfter, welcomeGift: summon.welcomeGift });
   });
 
-  it("the free ten bring a new hero to an account that already has Rhea, also when no Rare is called (GD-R01)", async () => {
+  it("the free ten keep every call as drawn and add a welcome gift once when none is new (GD-R01b)", async () => {
     await open(0);
     const accountId = (await t.db.player.findFirstOrThrow({ where: { gachaUnlocked: true }, orderBy: { createdAt: "desc" } })).accountId;
-    await t.db.hero.create({ data: { accountId, templateId: "H05", origin: "HELPER", level: 4 } });
-    t.seeds.push(268);
-    const { summon } = (await call(10)).json() as SummonReply;
-    expect(summon.results.filter((r) => r.fresh).map((r) => r.heroId)).toEqual(["H08"]);
+    for (const templateId of ["H05", "H06", "H09"]) await t.db.hero.create({ data: { accountId, templateId, origin: "GACHA" } });
+    t.seeds.push(18545);
+    const key = newKey();
+    const first = await call(10, key);
+    const { summon } = first.json() as SummonReply;
+    expect(summon.results.some((r) => r.fresh)).toBe(false);
+    expect(summon.welcomeGift).toEqual({ heroId: "H08", rarity: "common", fresh: true });
+    expect(summon.epicWithin).toBe(EPIC_GUARANTEE - 6);
     const row = await t.db.summon.findUniqueOrThrow({ where: { id: summon.id } });
-    expect(row.rules).toBe(2);
+    expect([row.rules, row.cost, row.pityAfter]).toEqual([3, 0, 6]);
+    // The same key returns the stored gift and grants nothing more.
+    const replay = (await call(10, key)).json() as SummonReply;
+    expect(replay.summon).toEqual(summon);
     const me = await c.me();
     expect(me.heroes.filter((h) => h.templateId === "H08")).toHaveLength(1);
-    expect(me.heroes.filter((h) => h.templateId === "H05")).toHaveLength(1);
+    expect(me.summon.freeTen).toBe(false);
+  });
+
+  it("gives the free ten once when two first-ten requests arrive together", async () => {
+    await open(10);
+    t.seeds.push(268, 269);
+    const replies = await Promise.all([call(10), call(10)]);
+    const ids = replies.map((r) => (r.json() as SummonReply).summon.id);
+    const rows = await t.db.summon.findMany({ where: { id: { in: ids } } });
+    expect(rows.map((r) => r.cost).sort()).toEqual([0, 10]);
+    expect(replies.map((r) => r.statusCode).sort()).toEqual([201, 201]);
+    const gifts = rows.filter((r) => r.welcomeGift !== null);
+    expect(gifts.length).toBeLessThanOrEqual(1);
   });
 
   it("only an Epic can be wished for", async () => {

@@ -322,20 +322,22 @@ export class Save {
   }
 
   /** Pays, draws and grants at once, like the server, so closing the page during the show loses nothing. */
-  summon(count: SummonSize, seed: number): SummonedHero[] | null {
+  summon(count: SummonSize, seed: number): { results: SummonedHero[]; welcomeGift: SummonedHero | null } | null {
     const cost = this.summonCost(count);
     if (this.data.shards < cost) return null;
     const welcome = cost === 0;
-    const { results, pity } = summon(placeholderData.heroes, { count, seed, pity: this.data.pity, wish: this.data.wish, owned: new Set(Object.keys(this.data.heroes)), welcome });
+    const { results, pity, welcomeGift } = summon(placeholderData.heroes, { count, seed, pity: this.data.pity, wish: this.data.wish, owned: new Set(Object.keys(this.data.heroes)), welcome });
     for (const { heroId, fresh } of results) {
       const hero = this.hero(heroId);
       this.data.heroes[heroId] = fresh ? hero : { ...hero, souls: hero.souls + 1 };
     }
+    // Saved in the same write as welcomeUsed, so a reload never gives it twice.
+    if (welcomeGift) this.data.heroes[welcomeGift.heroId] = this.hero(welcomeGift.heroId);
     this.data.shards -= cost;
     this.data.pity = pity;
     if (welcome) this.data.welcomeUsed = true;
     this.write();
-    return results;
+    return { results, welcomeGift };
   }
 
   /** TEST BUILD ONLY: the prototype has too few floors to earn many. */

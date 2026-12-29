@@ -6,7 +6,7 @@ import type { HeroDef } from "./types.ts";
  * TRIAL value until ChatGPT has reviewed it. The same code draws on the server
  * and in the prototype, and one seed always gives the same calls.
  */
-export const SUMMON_RULES = 2;
+export const SUMMON_RULES = 3;
 /** Chance per call, in per mille. */
 export const SUMMON_RATES: Readonly<Record<Rarity, number>> = { common: 700, rare: 250, epic: 50 };
 /** An Epic comes by this call at the latest, counted from the last one. */
@@ -40,7 +40,7 @@ export interface SummonRequest {
   /** The Epic the player wants. Any Epic call is this hero. */
   wish: string | null;
   owned: ReadonlySet<string>;
-  /** The player's first ten calls hold at least one hero they do not have, if there is one below Epic. */
+  /** The player's free first ten. If none of the calls is a new hero, a welcome gift brings one, if there is one below Epic. */
   welcome?: boolean;
 }
 
@@ -51,7 +51,28 @@ export interface SummonedHero {
   fresh: boolean;
 }
 
-export function summon(pool: Pool, request: SummonRequest): { results: SummonedHero[]; pity: number } {
+export interface SummonOutcome {
+  /** The calls exactly as drawn. The welcome gift never changes one. */
+  results: SummonedHero[];
+  pity: number;
+  /** One extra new hero, outside the calls and the Epic counter, given once with the free first ten when no call was new. */
+  welcomeGift: SummonedHero | null;
+}
+
+/**
+ * The welcome gift of the free first ten (rules 3). Rules 1 and 2 swapped a call for the newcomer and
+ * could find no call to swap (GD-R01, GD-R01b). The gift is the first hero below Epic that the player
+ * does not have, Common before Rare, in pool order. It needs no RNG, so it cannot change any call.
+ */
+export function welcomeGiftFor(pool: Pool, owned: ReadonlySet<string>): SummonedHero | null {
+  for (const rarity of ["common", "rare"] as const) {
+    const heroId = heroesOf(pool, rarity).find((id) => !owned.has(id));
+    if (heroId) return { heroId, rarity, fresh: true };
+  }
+  return null;
+}
+
+export function summon(pool: Pool, request: SummonRequest): SummonOutcome {
   const rng = new Rng(request.seed);
   const rates = summonRates(pool);
   const has = (tier: Rarity) => heroesOf(pool, tier).length > 0;
@@ -72,26 +93,12 @@ export function summon(pool: Pool, request: SummonRequest): { results: SummonedH
     const pick = heroes[rng.int(heroes.length)]!;
     return tier === "epic" && request.wish !== null && heroes.includes(request.wish) ? request.wish : pick;
   });
-  if (request.welcome && drawn.every((id) => request.owned.has(id))) {
-    // Rules 1 tried only the first unknown hero and gave up when no call had its rarity (GD-R01).
-    // Rules 2: the newcomer takes the latest call of its own rarity, Rare first, then Common, each
-    // in pool order. If the only unknown heroes are Rare and no call was Rare (an Epic took the
-    // ten-call Rare), the latest Common call becomes that Rare hero: a call is only ever raised,
-    // never lowered, and the rates dialog says so. With every Rare and Common hero owned, nothing changes.
-    const newcomer = (tier: Rarity) => heroesOf(pool, tier).find((id) => !request.owned.has(id));
-    const choice =
-      (["rare", "common"] as const).map((tier) => ({ tier, id: newcomer(tier), place: tiers.lastIndexOf(tier) })).find((c) => c.id && c.place >= 0) ??
-      { tier: "rare" as const, id: newcomer("rare"), place: tiers.lastIndexOf("common") };
-    if (choice.id && choice.place >= 0) {
-      drawn[choice.place] = choice.id;
-      tiers[choice.place] = choice.tier;
-    }
-  }
   const known = new Set(request.owned);
   const results = drawn.map((heroId, i) => {
     const fresh = !known.has(heroId);
     known.add(heroId);
     return { heroId, rarity: tiers[i]!, fresh };
   });
-  return { results, pity };
+  const welcomeGift = request.welcome && !results.some((r) => r.fresh) ? welcomeGiftFor(pool, known) : null;
+  return { results, pity, welcomeGift };
 }
