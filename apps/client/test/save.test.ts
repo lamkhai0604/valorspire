@@ -176,8 +176,9 @@ describe("prototype save", () => {
     const store = memory();
     const save = new Save(store);
     expect(save.summon(1, 1)).toBeNull();
-    const first = save.summon(10, 7)!;
+    const { results: first, welcomeGift } = save.summon(10, 7)!;
     expect(first).toHaveLength(10);
+    expect(welcomeGift).toBeNull();
     expect(first.some((r) => r.fresh)).toBe(true);
     expect([save.shards, save.summonCost(10)]).toEqual([0, 10]);
     expect(save.summon(10, 8)).toBeNull();
@@ -186,13 +187,30 @@ describe("prototype save", () => {
     const souls = (s: Save) => [...s.lineup, ...s.reserve].reduce((sum, id) => sum + s.hero(id).souls, 0);
     expect(souls(save)).toBe(echoes);
     save.addTestShards(1);
-    expect(save.summon(1, 9)).toHaveLength(1);
+    expect(save.summon(1, 9)!.results).toHaveLength(1);
     expect(save.shards).toBe(0);
 
     const again = new Save(store);
     expect([again.reserve, again.epicWithin, souls(again), again.summonCost(10)]).toEqual([save.reserve, save.epicWithin, souls(save), 10]);
     const newcomer = first.find((r) => r.fresh)!.heroId;
     expect(again.setLineup([newcomer, "H02", "H04", "H03"], "2-2")).toBe(true);
+  });
+
+  it("gives the welcome gift once, apart from the ten calls, when none is new (GD-R01b)", () => {
+    const store = memory();
+    const hero = { level: 1, xp: 0, stars: 1, souls: 0 };
+    // Seed 18545 calls only Rare and Epic heroes. With every hero but H08 owned, all ten are known.
+    const heroes = Object.fromEntries(["H01", "H02", "H03", "H04", "H05", "H06", "H09"].map((id) => [id, hero]));
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.11-placeholder/0.12.0/3", heroes, lineup: ["H01", "H02", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3, 4, 5], gold: 0, shards: 0, auto: null }));
+    const save = new Save(store);
+    expect(save.summonCost(10)).toBe(0);
+    const { results, welcomeGift } = save.summon(10, 18545)!;
+    expect(results.some((r) => r.fresh)).toBe(false);
+    expect(welcomeGift).toEqual({ heroId: "H08", rarity: "common", fresh: true });
+    expect(save.owns("H08")).toBe(true);
+    expect(save.epicWithin).toBe(40 - 6);
+    const again = new Save(store);
+    expect([again.owns("H08"), again.summonCost(10)]).toEqual([true, 10]);
   });
 
   it("only takes an Epic as the wished name", () => {

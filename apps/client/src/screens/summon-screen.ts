@@ -196,17 +196,18 @@ export class SummonScreen implements Screen {
   private call(count: SummonSize): void {
     // A batch under way pays first, so its experience and the new heroes do not cross.
     this.save.tickAuto(Date.now());
-    const results = this.save.summon(count, crypto.getRandomValues(new Uint32Array(1))[0]!);
-    if (!results) return;
+    const outcome = this.save.summon(count, crypto.getRandomValues(new Uint32Array(1))[0]!);
+    if (!outcome) return;
+    const { results, welcomeGift } = outcome;
     sound.wake();
     this.result.hidden = true;
     this.lobby.classList.add("is-away");
     this.lobby.inert = true;
     this.draw();
-    if (!this.show) return this.reveal(results);
+    if (!this.show) return this.reveal(results, welcomeGift);
     this.skip.hidden = false;
     this.skip.focus({ preventScroll: true });
-    this.show.play(results, () => this.reveal(results));
+    this.show.play(results, () => this.reveal(results, welcomeGift));
   }
 
   private toLobby(): void {
@@ -217,7 +218,7 @@ export class SummonScreen implements Screen {
     this.calls[1].focus({ preventScroll: true });
   }
 
-  private reveal(results: readonly SummonedHero[]): void {
+  private reveal(results: readonly SummonedHero[], welcomeGift: SummonedHero | null = null): void {
     this.skip.hidden = true;
     if (results.length > 1) this.show?.rest();
     const count = results.length > 1 ? 10 : 1;
@@ -228,7 +229,7 @@ export class SummonScreen implements Screen {
     buttons.append(again);
     if (count === 1) buttons.append(press("panel-close", STRINGS.heroes, () => this.actions.heroes(results[0]!.heroId)));
     buttons.append(press("panel-close", STRINGS.done, () => this.toLobby()));
-    this.result.replaceChildren(...(count === 1 ? this.oneResult(results[0]!) : this.tenResults(results)), buttons);
+    this.result.replaceChildren(...(count === 1 ? this.oneResult(results[0]!) : this.tenResults(results, welcomeGift)), buttons);
     this.result.hidden = false;
     (again.disabled ? buttons.querySelector<HTMLElement>("button:last-child")! : again).focus({ preventScroll: true });
   }
@@ -244,7 +245,7 @@ export class SummonScreen implements Screen {
     ];
   }
 
-  private tenResults(results: readonly SummonedHero[]): Node[] {
+  private tenResults(results: readonly SummonedHero[], welcomeGift: SummonedHero | null): Node[] {
     const grid = el("ul", "summon-grid");
     results.forEach(({ heroId, rarity, fresh }, i) => {
       const card = el("li", `summon-card is-${rarity}`);
@@ -253,7 +254,13 @@ export class SummonScreen implements Screen {
       if (fresh) card.append(el("i", "", STRINGS.fresh));
       grid.append(card);
     });
-    return [el("h2", "", STRINGS.tenAnswered), grid];
+    if (!welcomeGift) return [el("h2", "", STRINGS.tenAnswered), grid];
+    // Shown apart from the ten calls: it is not one of them and did not touch the Epic counter.
+    const gift = el("div", `summon-gift is-${welcomeGift.rarity}`);
+    const words = el("div", "");
+    words.append(el("b", "", STRINGS.welcomeGiftTitle), el("span", "", STRINGS.welcomeGift(firstName(welcomeGift.heroId), STRINGS.rarity[welcomeGift.rarity])));
+    gift.append(picture("", this.stage.artUrl(heroArt(welcomeGift.heroId).portrait)), words);
+    return [el("h2", "", STRINGS.tenAnswered), grid, gift];
   }
 
   update(seconds: number): void {
