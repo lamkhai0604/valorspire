@@ -324,6 +324,8 @@ describe("hero kits: Lyra's support tools (engine 0.15)", () => {
     expect(echoes.map((e) => [e.t, e.src, e.dst])).toEqual([[40, "A0", "E0-0"], [40, "A0", "E0-0"]]);
     const energyOfP = of(log, "cast").filter((c) => c.src === "A1").map((c) => c.energy);
     expect(energyOfP).toEqual([12, 20, 32, 40, 52]);
+    // Each used charge is logged as removed at once, so a replay never shows it waiting (S38-R01).
+    expect(of(log, "remove").filter((r) => r.status === "echo").map((r) => [r.t, r.src, r.dst])).toEqual([[40, "A0", "A0"], [40, "A0", "A1"]]);
   });
 
   it("an echo whose attack killed its target lands on the nearest enemy left", () => {
@@ -344,6 +346,11 @@ describe("hero kits: Lyra's support tools (engine 0.15)", () => {
     expect(of(log, "shield").filter((s) => s.skill === "P").map((s) => [s.t, s.src])).toEqual([[20, "A0"], [80, "A0"]]);
     const solo = fight([hero("l", { passive: resonance, attack: loud, ultimate: nova }, { matk: 100 })], [dummy("x")], 60);
     expect(of(solo.log, "shield")).toEqual([]);
+    // An enemy's ultimate never wakes it (S38-R02).
+    const foe = unit("foe", { stats: stats({ hp: 100_000, atk: 1, range: 3 }), kit: kit({ attack: loud, ultimate: { ...nova, target: { pick: "allEnemies" } } }) });
+    const versus = fight([hero("l", { passive: resonance }, { matk: 100 }), hero("p", {})], [foe], 90);
+    expect(of(versus.log, "cast").filter((c) => c.src === "E0-0" && c.slot === "ultimate").length).toBeGreaterThan(0);
+    expect(of(versus.log, "shield")).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   AUTO_RULES,
+  autoRulesFit,
   EPIC_GUARANTEE,
   REGROUP_TICKS,
   SHARDS_PER_CALL,
@@ -155,7 +156,7 @@ export class Save {
       const data = JSON.parse(this.store?.getItem(KEY) ?? "null") as SaveData | null;
       if (data && EARLIER.has(data.version)) {
         const gear = data.gear ?? earnedGear(data.cleared);
-        return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), gear, nextGear: data.nextGear ?? gear.length + 1, version: VERSION, auto: null };
+        return { ...fresh(), ...data, shards: data.shards ?? earnedShards(data.cleared), gear, nextGear: data.nextGear ?? gear.length + 1, version: VERSION, auto: data.auto && autoRulesFit(data.auto.plan.rules) ? data.auto : null };
       }
       return data?.version === VERSION ? data : null;
     } catch {

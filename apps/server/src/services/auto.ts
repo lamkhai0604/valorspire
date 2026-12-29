@@ -1,5 +1,6 @@
 import {
   AUTO_RULES,
+  autoRulesFit,
   REGROUP_TICKS,
   advanceAuto,
   autoTicks,
@@ -221,7 +222,7 @@ export class AutoService {
       const { plan, squad } = planOf(batch);
       const state = stateOf(batch);
       const units = (allies: ReturnType<typeof currentAutoBattle>["allies"]) => allies.map(({ uid, templateId, maxHp }) => ({ uid, heroId: templateId, maxHp }));
-      if (plan.rules !== AUTO_RULES) throw new AppError("NOT_FOUND", "This battle was fought under older rules and can no longer be shown.");
+      if (!autoRulesFit(plan.rules)) throw new AppError("NOT_FOUND", "This battle was fought under older rules and can no longer be shown.");
       if (index < state.battles.length) {
         const r = replayAutoBattle(plan, squad, index, state.battles);
         return { index, live: false, units: units(r.allies), outcome: r.outcome, ticks: r.ticks, log: r.log };

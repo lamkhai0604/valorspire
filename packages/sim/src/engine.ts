@@ -680,7 +680,9 @@ class Battle {
   private echo(u: Unit, target: Unit): void {
     const echo = this.status(u, "echo");
     if (!echo) return;
+    // Logged as removed, so a replay never shows a spent charge as still waiting.
     delete u.statuses.echo;
+    this.log.push({ t: this.tick, type: "remove", src: echo.src.uid, dst: u.uid, status: "echo" });
     const victim = target.alive ? target : this.kitTargets(u, { pick: "nearest" })[0];
     if (!victim) return;
     const { value, crit } = this.rollDamage(echo.src, victim, "magic", echo.pct, 0);
@@ -707,9 +709,9 @@ class Battle {
     }
   }
 
-  /** After another ally's ultimate. Runs once per hero with the passive, in slot order. */
+  /** After the ultimate of another unit on the same side. Runs once per hero with the passive, in slot order. */
   private resonance(caster: Unit): void {
-    for (const u of this.allies) {
+    for (const u of caster.side === "ally" ? this.allies : this.enemies) {
       const passive = u.template.kit?.passive;
       if (u === caster || !u.alive || passive?.type !== "resonance" || this.tick < u.passiveReadyAt) continue;
       const target = mostHurt(this.living(u.side).sort(bySlot));

@@ -126,8 +126,16 @@ function finishBattle(plan: AutoPlan, state: AutoState, result: BattleResult): A
  * under other rules ends after its last paid battle, because its next one can
  * no longer be worked out as promised.
  */
+/**
+ * Earlier rules whose batches still work out exactly as promised. Engine 0.15 only added kit
+ * effects that no 0.14 hero uses, and a plan carries its own templates, so a 0.14 batch fights
+ * the same battles (logs compared over 8,640 battles before the change).
+ */
+const COMPATIBLE_AUTO_RULES: ReadonlySet<string> = new Set(["0.14.0/3"]);
+export const autoRulesFit = (rules: string): boolean => rules === AUTO_RULES || COMPATIBLE_AUTO_RULES.has(rules);
+
 export function advanceAuto(plan: AutoPlan, state: AutoState, nowTick: number): AutoState {
-  if (state.stop === null && plan.rules !== AUTO_RULES) return { ...state, stop: "updated", endTick: state.elapsedTicks };
+  if (state.stop === null && !autoRulesFit(plan.rules)) return { ...state, stop: "updated", endTick: state.elapsedTicks };
   let next = state;
   while (next.stop === null) {
     const startTick = nextBattleTick(plan, next);

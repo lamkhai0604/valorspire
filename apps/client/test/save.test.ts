@@ -205,6 +205,30 @@ describe("prototype save", () => {
     expect(save.worn("H01", "weapon")).toMatchObject({ id: 1, plus: 2 });
   });
 
+  it("keeps a batch running across the 0.14 to 0.15 upgrade and pays each battle once (S38-R03)", () => {
+    const store = memory();
+    const save = new Save(store, { cleared: [1] });
+    save.startAuto(1, 10, 3, 0);
+    save.tickAuto(60_000);
+    const paidBefore = save.auto!.state.battles.length;
+    // The same save as engine 0.14 wrote it.
+    const old = JSON.parse(store.getItem("valorspire.prototype")!);
+    old.version = "0.0.13-placeholder/0.14.0/3";
+    old.auto.plan.rules = "0.14.0/3";
+    store.setItem("valorspire.prototype", JSON.stringify(old));
+    const upgraded = new Save(store);
+    expect(upgraded.auto?.state.battles.length).toBe(paidBefore);
+    expect(upgraded.autoActive).toBe(true);
+    upgraded.tickAuto(HOUR);
+    expect(upgraded.auto!.state.stop).toBe("completed");
+    expect(upgraded.auto!.state.battles).toHaveLength(10);
+    // A batch from rules that are not compatible still ends without a guess.
+    old.version = "0.0.12-placeholder/0.13.0/3";
+    old.auto.plan.rules = "0.13.0/3";
+    store.setItem("valorspire.prototype", JSON.stringify(old));
+    expect(new Save(store).auto).toBeNull();
+  });
+
   it("only takes an Epic as the wished name", () => {
     const save = new Save(null);
     save.setWish("H01");
