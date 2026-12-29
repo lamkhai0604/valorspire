@@ -22,6 +22,34 @@ describe("prototype save", () => {
     expect(save.settle(1, "win").first).toBeNull();
   });
 
+  it("pays floor materials once with the first clear, for every repeated win, and never for a loss", () => {
+    const store = memory();
+    const save = new Save(store);
+    save.settle(1, "loss");
+    expect(save.materials).toEqual({});
+    expect(save.settle(1, "win").first!.materials).toEqual({ starshard: 3 });
+    expect(save.materials).toEqual({ starshard: 3 });
+    save.startAuto(1, 10, 1, 0);
+    save.tickAuto(HOUR);
+    const run = save.auto!;
+    const wins = run.state.battles.filter((b) => b.outcome === "win").length;
+    expect(wins).toBeGreaterThan(0);
+    expect(run.materials).toEqual({ starshard: wins });
+    expect(save.materials).toEqual({ starshard: 3 + wins });
+    // Settling again later pays nothing twice, also after a reload.
+    save.tickAuto(2 * HOUR);
+    const again = new Save(store);
+    again.tickAuto(3 * HOUR);
+    expect(again.materials).toEqual({ starshard: 3 + wins });
+  });
+
+  it("gives a save from before materials what its cleared floors paid", () => {
+    const store = memory();
+    const hero = { level: 5, xp: 0, stars: 1, souls: 0 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version: "0.0.12-placeholder/0.13.0/3", heroes: { H01: hero, H02: hero, H03: hero, H04: hero }, lineup: ["H01", "H02", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3], gold: 10, shards: 0, auto: null }));
+    expect(new Save(store).materials).toEqual({ starshard: 3, hide: 3, ironScrap: 3 });
+  });
+
   it("raises a hero once per Soul price, uses its reserve, and shows in battle", () => {
     const save = new Save(null);
     save.ascend("H01");

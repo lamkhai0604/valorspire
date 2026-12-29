@@ -1,4 +1,4 @@
-import { GEAR_LINES, GEAR_SLOTS, MAX_PLUS, canWear, enhanceCost, gearBonus, gearLine, gearName, gearScore, gearStats, placeholderData, salvageGold, type GearDrop, type GearLineId, type GearSlot } from "@valorspire/game-data";
+import { GEAR_LINES, GEAR_SLOTS, MAX_PLUS, canWear, enhanceCost, gearBonus, gearLine, gearName, gearScore, gearStats, placeholderData, salvageGold, type GearDrop, type GearLineId, type GearSlot, MATERIALS, MATERIAL_IDS } from "@valorspire/game-data";
 import type { StatBonus } from "@valorspire/sim";
 import type { OwnedGear, Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
@@ -186,7 +186,29 @@ export class EquipScreen implements Screen {
       grid.append(this.key(card, `gear-${item.id}`));
     }
     const item = bag.find((g) => g.id === this.chosen);
-    this.info.replaceChildren(tabs, grid, ...(item ? [this.detail(item)] : []));
+    this.info.replaceChildren(tabs, grid, ...(item ? [this.detail(item)] : []), this.materialsPanel());
+  }
+
+  /** What floors have paid in materials. Nothing spends them yet, and the note says so. */
+  private materialsPanel(): HTMLElement {
+    const box = el("section", "materials");
+    box.append(el("h3", "rewards-title", STRINGS.materialsTitle));
+    const bag = this.save.materials;
+    const owned = MATERIAL_IDS.filter((id) => bag[id]);
+    if (owned.length === 0) {
+      box.append(el("p", "heroes-place", STRINGS.materialsEmpty));
+      return box;
+    }
+    const list = el("ul", "");
+    for (const id of owned) {
+      const row = el("li", `reward-tile is-material is-${id}`);
+      const text = el("span", "");
+      text.append(el("b", "", STRINGS.materialCount(bag[id]!, MATERIALS[id].name)), el("small", "", STRINGS.materialUse(MATERIALS[id].use)));
+      row.append(el("span", "reward-mark"), text);
+      list.append(row);
+    }
+    box.append(list, el("p", "panel-note", STRINGS.materialsNote));
+    return box;
   }
 
   /** The chosen piece, the stats before and after, and what can be done with it. */

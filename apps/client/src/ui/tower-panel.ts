@@ -1,9 +1,9 @@
-import { AUTO_BATCH_SIZES, gainXp, placeholderData, towerXp, xpEfficiencyPct } from "@valorspire/game-data";
+import { AUTO_BATCH_SIZES, DROP_CHANCE, floorMaterials, gainXp, placeholderData, towerXp, xpEfficiencyPct } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import type { Save } from "../battle/save.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
 import { el, press } from "./dom.ts";
-import { rewardText } from "./gains.ts";
+import { materialWords, rewardText } from "./gains.ts";
 import { STRINGS, floorName } from "./strings.ts";
 
 /** One battle has its own button. */
@@ -84,5 +84,6 @@ export function repeatPicker(save: Save, floor: number, actions: Pick<TowerActio
   const row = el("div", "panel-buttons");
   row.append(sizes, start);
   box.append(row, time, el("p", "repeat-line", save.reservesFull ? STRINGS.reservesFull : STRINGS.repeatXp(Math.min(...xp), Math.max(...xp), efficiency)));
+  box.append(el("p", "repeat-line", STRINGS.repeatMaterials(materialWords(floorMaterials(floor, "repeat")).join(", "), DROP_CHANCE)));
   return box;
 }
