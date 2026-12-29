@@ -37,7 +37,7 @@ export const STRINGS = {
   goldTile: (n: number) => `${n} gold`,
   shardsTile: (n: number) => `${n} Name Shards`,
   materialCount: (n: number, name: string) => `${n} ${name}`,
-  repeatMaterials: (words: string, gearPct: number) => `Each win also brings ${words} and has a ${gearPct}% chance of a piece of gear. A loss or a stopped battle brings neither.`,
+  repeatMaterials: (words: string, gearPct: number) => `Each win: ${words}, ${gearPct}% gear chance. None on a loss.`,
   materialsTitle: "Materials",
   materialsNote: "Earned on floors. The forge that turns them into new gear opens in a later update.",
   materialsEmpty: "None yet. Floors give materials on the first clear and on every repeated win.",

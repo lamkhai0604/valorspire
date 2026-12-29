@@ -126,11 +126,24 @@ const DROP_RARITY: Readonly<Record<number, { rare: number; epic: number }>> = {
   10: { rare: 40, epic: 10 },
 };
 
-/** What a won battle of a batch drops. It depends only on the batch and the battle's number, so settling twice cannot change it. */
-export function gearDrop(floor: number, batchSeed: number, battle: number): GearDrop | null {
+/** The gear odds of one floor, kept with a batch so a rule change later never changes its drops. */
+export interface GearDropRules {
+  chance: number;
+  rare: number;
+  epic: number;
+}
+/** A floor without a row is a data mistake once it can be played, so it throws instead of dropping Common by default. */
+export function gearDropRules(floor: number): GearDropRules {
+  const odds = DROP_RARITY[floor];
+  if (!odds) throw new Error(`floor ${floor} has no gear drop row`);
+  return { chance: DROP_CHANCE, ...odds };
+}
+
+/** What a won battle of a batch drops. It depends only on the batch, the battle's number and the odds kept with the batch, so settling twice cannot change it. */
+export function gearDrop(floor: number, batchSeed: number, battle: number, odds: GearDropRules = gearDropRules(floor)): GearDrop | null {
   const rng = new Rng(parseInt(cyrb53(`gear:${batchSeed}:${battle}`).slice(-8), 16));
-  if (rng.int(100) >= DROP_CHANCE) return null;
-  const { rare, epic } = DROP_RARITY[floor] ?? { rare: 0, epic: 0 };
+  if (rng.int(100) >= odds.chance) return null;
+  const { rare, epic } = odds;
   const roll = rng.int(100);
   return { line: DROP_LINES[rng.int(DROP_LINES.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
 }

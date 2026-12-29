@@ -43,6 +43,26 @@ describe("prototype save", () => {
     expect(again.materials).toEqual({ starshard: 3 + wins });
   });
 
+  it("pays a batch by the loot rules kept when it started, also across a reload (L39-R01)", () => {
+    const store = memory();
+    const save = new Save(store, { cleared: [1] });
+    save.startAuto(1, 10, 1, 0);
+    expect(save.auto!.loot).toMatchObject({ rules: 1, repeat: { starshard: 1 }, gear: { chance: 35, rare: 8, epic: 0 } });
+    save.tickAuto(90_000);
+    const paid = save.auto!.state.battles.filter((b) => b.outcome === "win").length;
+    expect(save.materials).toEqual({ starshard: paid });
+    // Stand in for a rule change between two visits: the batch keeps its own copy.
+    const stored = JSON.parse(store.getItem("valorspire.prototype")!);
+    stored.auto.loot.repeat = { starshard: 5 };
+    store.setItem("valorspire.prototype", JSON.stringify(stored));
+    const later = new Save(store);
+    later.tickAuto(HOUR);
+    const wins = later.auto!.state.battles.filter((b) => b.outcome === "win").length;
+    expect(later.materials).toEqual({ starshard: paid + 5 * (wins - paid) });
+    later.tickAuto(2 * HOUR);
+    expect(new Save(store).materials).toEqual(later.materials);
+  });
+
   it("gives a save from before materials what its cleared floors paid", () => {
     const store = memory();
     const hero = { level: 5, xp: 0, stars: 1, souls: 0 };

@@ -8,6 +8,9 @@ import {
   FIRST_CLEAR_GEAR,
   addMaterials,
   floorMaterials,
+  gearDropRules,
+  LOOT_RULES,
+  type GearDropRules,
   type MaterialBag,
   bestGear,
   canWear,
@@ -84,6 +87,8 @@ export interface AutoRun {
   found: GearDrop[];
   /** Materials this batch has brought home. */
   materials?: MaterialBag;
+  /** What each win pays, fixed when the batch starts (loot rules version, materials and gear odds). */
+  loot?: { rules: number; repeat: MaterialBag; gear: GearDropRules };
   startedAt: number;
 }
 
@@ -145,6 +150,8 @@ const newGear = (drops: readonly GearDrop[], from: number): OwnedGear[] => drops
 const earnedGear = (cleared: readonly number[]) => newGear(cleared.flatMap((n) => firstClearOf(n).gear), 1);
 /** The same for saves from before floor materials. Repeats they won earlier are not counted. */
 const earnedMaterials = (cleared: readonly number[]) => addMaterials(...cleared.map((n) => floorMaterials(n, "first")));
+/** What a batch on this floor pays per win, under the rules of today. */
+const lootFor = (floor: number) => ({ rules: LOOT_RULES, repeat: floorMaterials(floor, "repeat"), gear: gearDropRules(floor) });
 /** The same for saves from before Name Shards. */
 const earnedShards = (cleared: readonly number[]) => cleared.reduce((sum, n) => sum + placeholderData.floors[n - 1]!.firstClearReward.shards, 0);
 
@@ -468,7 +475,7 @@ export class Save {
   startAuto(floor: number, requested: number, seed: number, now: number): void {
     if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
-    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], materials: {}, startedAt: now };
+    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], materials: {}, loot: lootFor(floor), startedAt: now };
     this.write();
   }
 
@@ -495,11 +502,13 @@ export class Save {
     if (state === run.state) return;
     const { battles } = run.state;
     // The same battle always drops the same thing, however often or late it is settled.
-    const found = state.battles.slice(battles.length).flatMap((b, i) => (b.outcome === "win" ? (gearDrop(run.plan.floor, run.plan.seed, battles.length + i) ?? []) : []));
+    // A batch from before loot was pinned takes today's rules once, and keeps them from then on.
+    const loot = (run.loot ??= lootFor(run.plan.floor));
+    const found = state.battles.slice(battles.length).flatMap((b, i) => (b.outcome === "win" ? (gearDrop(run.plan.floor, run.plan.seed, battles.length + i, loot.gear) ?? []) : []));
     run.found = [...run.found, ...found];
     this.addGear(found);
     // Each new win pays the floor's repeat materials once; a loss or a stopped battle pays none.
-    const won = state.battles.slice(battles.length).filter((b) => b.outcome === "win").map(() => floorMaterials(run.plan.floor, "repeat"));
+    const won = state.battles.slice(battles.length).filter((b) => b.outcome === "win").map(() => loot.repeat);
     run.materials = addMaterials(run.materials ?? {}, ...won);
     this.data.materials = addMaterials(this.data.materials, ...won);
     run.state = state;

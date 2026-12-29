@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FLOOR_MATERIALS, FORGE_RECIPES, GEAR_LINES, MATERIAL_IDS, addMaterials, bestGear, canForge, canWear, floorMaterials, gearDrop, payForge, placeholderData as d, repeatMaterials } from "../src/index.ts";
+import { FLOOR_MATERIALS, FORGE_RECIPES, GEAR_LINES, MATERIAL_IDS, addMaterials, bestGear, canForge, canWear, floorMaterials, gearDrop, gearDropRules, payForge, placeholderData as d, repeatMaterials } from "../src/index.ts";
 
 describe("floor materials (loot rules 1)", () => {
   it("has a first-clear and a repeat row for floors 1 to 10, and every built floor is covered", () => {
@@ -53,6 +53,13 @@ describe("alternative Common lines and the forge", () => {
     expect(() => payForge({ ...wallet, materials: { ironScrap: 2 } }, recipe)).toThrow();
     // The floor 3 first clear alone pays the material for one iron recipe.
     expect((FLOOR_MATERIALS[3]!.first.ironScrap ?? 0) >= recipe.count).toBe(true);
+  });
+
+  it("declares gear odds for every floor up to 10 and refuses a floor without them", () => {
+    for (let floor = 1; floor <= 10; floor++) expect(gearDropRules(floor).chance).toBe(35);
+    expect(() => gearDropRules(11)).toThrow();
+    // Kept odds decide the drop, not the table of the day.
+    expect(gearDrop(5, 42, 1, { chance: 0, rare: 0, epic: 0 })).toBeNull();
   });
 
   it("leave earlier repeat drops on floors 1 to 5 as they were", () => {
