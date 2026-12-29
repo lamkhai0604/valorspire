@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fightFloor, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
+import { fightFloor, levelledUnits, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
 import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../src/battle/stage.ts";
 import { bannerAt, isCloseMove, Timeline } from "../src/battle/timeline.ts";
 
@@ -172,3 +172,12 @@ describe("floors 4 and 5", () => {
   });
 });
 
+describe("level-up burst", () => {
+  it("marks only squad heroes whose level went up, never the guest", () => {
+    const battle = fightFloor(5, 1, undefined, undefined, true);
+    const gain = (templateId: string, from: number, to: number) => ({ templateId, before: { level: from }, after: { level: to } });
+    const uids = levelledUnits(battle.units, [gain("H01", 1, 2), gain("H02", 3, 3), gain("H05", 4, 5)]);
+    const kaelen = battle.units.find((u) => u.look.type === "hero" && u.look.hero === "kaelen")!;
+    expect(uids).toEqual([kaelen.uid]);
+  });
+});

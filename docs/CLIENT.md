@@ -46,9 +46,10 @@ Tower Gate, then **Enter floor**. The simulator runs first and returns its log; 
 - **Moving heroes** (`src/scene/hero-rig.ts`): each hero is drawn from parts on a small canvas on every frame. Kaelen's parts are painted. Garrick changes between seven painted poses. Rhea is her standing picture with the sword arm cut free. The other three are cut from their standing picture, with arms, bow and book drawn in code until painted parts exist.
 - **Skill effects** (`src/scene/skill-effects.ts`): built once from the timeline and drawn on two canvases, one under the units and one over them. Marks that stay (shields, stun, taunt, weakening, the compass) follow the state of the log at that moment.
 - The blue bar on a party card is energy. At 100 the card glows, and the ultimate is announced with a banner. With reduced motion set, the banner does not slide and the field does not shake.
-- Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`.
+- Heroes gain experience and level up by the rules in `packages/game-data/src/xp.ts`. When a fight ends, a hero who levelled up gets a column of gold light and "LEVEL UP!" over them (`src/scene/level-up-show.ts`) and the new level on their party card; the result waits a little longer so it can be seen.
+- **Result:** after every fight, `src/ui/result-panel.ts` shows who levelled up in one line, the rewards as tiles (first-clear gold, Name Shards, Souls, gear and any hero who joins, or the gear repeats found), and each hero's bar filling from where it started. Before a floor is first cleared the retry button reads "Try again"; repeats and Auto Repeat open only after the first clear. The Auto Repeat summary uses the same line and tiles.
 - Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
-- Only floors 1 to 3 have art. Other floors are refused.
+- Only floors 1 to 5 have art. Other floors are refused.
 - Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04), Rhea warrior (H05) and Garrick tank (H08). Only the main squad walks around the base. Stats are still placeholders.
 
 ## Structure

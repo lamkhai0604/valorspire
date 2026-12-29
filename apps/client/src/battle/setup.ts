@@ -95,3 +95,16 @@ export function stageBattle(floorNumber: number, result: BattleResult, squad: re
   );
   return { floor: floorNumber, result, units: [...allies, ...guests, ...enemies] };
 }
+
+/** Enough of a hero's gain to tell whether a level went up. */
+export interface LevelChange {
+  templateId: string;
+  before: { level: number };
+  after: { level: number };
+}
+
+/** Squad units whose hero gained a level in this fight. The guest is not the player's hero. */
+export function levelledUnits(units: readonly UnitInfo[], gains: readonly LevelChange[]): string[] {
+  const up = new Set(gains.filter((g) => g.after.level > g.before.level).map((g) => HERO_FOR_TEMPLATE[g.templateId]));
+  return units.filter((u) => u.side === "ally" && !u.guest && u.look.type === "hero" && up.has(u.look.hero)).map((u) => u.uid);
+}

@@ -497,3 +497,28 @@ button.summon-chip:hover { background: #26355e; }
 
 /* The list of heroes grows; the way out stays in view. */
 .heroes-list .heroes-back { position: sticky; bottom: 0; left: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px var(--navy); }
+
+/* Level ups and rewards after a fight (Khai's play test, 2026-12-28). */
+.level-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 12px; padding: 8px 14px; border-radius: 4px; color: var(--navy-deep); background: linear-gradient(100deg, #f3c95a 0%, #fff0b8 45%, #f3c95a 60%, #e9b949 100%); background-size: 220% 100%; box-shadow: 0 0 0 2px #fff3c4 inset, 0 4px 14px rgb(233 185 73 / 0.45); animation: shine 2.4s ease-in-out 0.3s 2 both; }
+.level-banner-title { font: 700 22px/1 var(--display); }
+.level-banner-who { font-weight: 700; }
+@keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.rewards { margin: 0 0 12px; }
+.rewards-title { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: #6a5344; }
+.reward-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.reward-tile { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 10px 3px 4px; border: 2px solid #d8c6a8; border-radius: 6px; background: #fbf3e2; color: var(--navy); font-size: 14px; font-weight: 700; animation: pop 0.35s ease-out both; }
+.reward-tile:nth-child(2) { animation-delay: 0.06s; } .reward-tile:nth-child(3) { animation-delay: 0.12s; } .reward-tile:nth-child(4) { animation-delay: 0.18s; } .reward-tile:nth-child(n+5) { animation-delay: 0.24s; }
+.reward-mark { width: 22px; height: 22px; flex: none; }
+.reward-face { width: 26px; height: 26px; flex: none; border-radius: 4px; object-fit: cover; }
+.is-gold .reward-mark { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff1b5, #e9b949 55%, #a8741a); box-shadow: 0 0 0 2px #a8741a inset; }
+.is-shards .reward-mark { clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%); background: linear-gradient(160deg, #e6fbff, #57c8e8 55%, #2a6f9c); }
+.reward-tile.is-gear { border-color: var(--light); }
+.is-gear .reward-mark { border-radius: 4px; background: var(--light); box-shadow: 0 0 8px var(--light); }
+.reward-tile.is-joins { border-color: var(--gold); background: #fff2c6; }
+@keyframes pop { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: none; } }
+.gain.is-up .gain-level { color: #9a5c00; }
+.gain.is-flash .gain-face { animation: flash 0.7s ease-out; }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 rgb(255 217 130 / 0.9); } 100% { box-shadow: 0 0 0 12px rgb(255 217 130 / 0); } }
+.party-hero.is-levelled .portrait-level { animation: level-pop 0.6s ease-out both; box-shadow: 0 0 10px #ffd982; }
+@keyframes level-pop { 0% { transform: scale(1); } 40% { transform: scale(1.5); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .level-banner, .reward-tile, .gain.is-flash .gain-face, .party-hero.is-levelled .portrait-level { animation: none; } }
