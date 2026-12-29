@@ -7,12 +7,22 @@ import { el } from "./dom.ts";
 import { STRINGS } from "./strings.ts";
 
 let parts: Promise<{ image: HTMLImageElement; shields: ShieldLooks }> | null = null;
+/** Loads once. A failure is not kept, so the next preview tries again. */
 const loadParts = (url: string) =>
-  (parts ??= new Promise((resolve, reject) => {
+  (parts ??= new Promise<{ image: HTMLImageElement; shields: ShieldLooks }>((resolve, reject) => {
     const image = new Image();
-    image.onload = () => resolve({ image, shields: paintShields(image) });
-    image.onerror = reject;
+    image.onload = () => {
+      try {
+        resolve({ image, shields: paintShields(image) });
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.onerror = () => reject(new Error(`could not load ${url}`));
     image.src = url;
+  }).catch((error: unknown) => {
+    parts = null;
+    throw error;
   }));
 
 /** Heroes whose battle look this piece would change. */
@@ -20,7 +30,8 @@ export const changesLook = (templateId: string, item: GearDrop): boolean => appe
 
 /** The standing battle pose, cropped to the hero, `height` CSS pixels tall. */
 function pose(look: { image: HTMLImageElement; shields: ShieldLooks }, worn: readonly GearDrop[], templateId: string, height: number): HTMLCanvasElement {
-  const crop = { x: RIG.left + RIG_FEET.kaelen.x - 150, y: RIG.top + RIG_FEET.kaelen.y - 300, width: 300, height: 330 };
+  // Room above the hair and below the boots.
+  const crop = { x: RIG.left + RIG_FEET.kaelen.x - 160, y: RIG.top + RIG_FEET.kaelen.y - 350, width: 320, height: 385 };
   const canvas = document.createElement("canvas");
   const ratio = Math.min(2, window.devicePixelRatio || 1);
   canvas.style.height = `${height}px`;
@@ -35,8 +46,8 @@ function pose(look: { image: HTMLImageElement; shields: ShieldLooks }, worn: rea
   return canvas;
 }
 
-/** Without and with the chosen piece, side by side: large, and at battle size. */
-export function lookPreview(templateId: string, without: readonly GearDrop[], next: readonly GearDrop[], artUrl: (file: string) => string): HTMLElement {
+/** Two looks side by side, each large and at battle size: what the hero wears now, and the change the piece would make. */
+export function lookPreview(templateId: string, now: { label: string; worn: readonly GearDrop[] }, then: { label: string; worn: readonly GearDrop[] }, artUrl: (file: string) => string): HTMLElement {
   const box = el("div", "look-preview");
   box.append(el("p", "panel-note", STRINGS.lookLoading));
   loadParts(artUrl("kaelen-parts.webp")).then(
@@ -46,7 +57,7 @@ export function lookPreview(templateId: string, without: readonly GearDrop[], ne
         column.append(pose(look, worn, templateId, 150), pose(look, worn, templateId, 85), el("figcaption", "", label));
         return column;
       };
-      box.replaceChildren(el("h3", "rewards-title", STRINGS.lookTitle), pair(STRINGS.lookNow, without), pair(STRINGS.lookWith, next));
+      box.replaceChildren(el("h3", "rewards-title", STRINGS.lookTitle), pair(now.label, now.worn), pair(then.label, then.worn));
     },
     () => box.replaceChildren(el("p", "panel-note", STRINGS.lookMissing)),
   );

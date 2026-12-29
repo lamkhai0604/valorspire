@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Save, autoGains, secondsIntoBattle, type Store } from "../src/battle/save.ts";
+import { Save, autoGains, batchLooks, secondsIntoBattle, type Store } from "../src/battle/save.ts";
 import { fightFloor } from "../src/battle/setup.ts";
 
 const memory = (): Store & { data: Map<string, string> } => {
@@ -213,6 +213,13 @@ describe("prototype save", () => {
     expect(save.wear(shield.id, "H01")).toBe(true);
     save.startAuto(1, 5, 1, 0);
     expect(save.auto!.looks).toEqual(save.looks);
+    expect(batchLooks(save.auto!)).toEqual({ H01: ["shield-epic"], H02: [], H04: [], H03: [] });
+    // Moving the shield during a batch is refused, and the batch keeps its looks after a reload.
+    expect(save.wear(shield.id, "H02")).toBe(false);
+    // Looks made under other appearance rules fall back to the painted art.
+    expect(batchLooks({ ...save.auto!, lookRules: 99 })).toEqual({});
+    const { lookRules: _old, ...unpinned } = save.auto!;
+    expect(batchLooks(unpinned)).toEqual({});
   });
 
   it("only takes an Epic as the wished name", () => {

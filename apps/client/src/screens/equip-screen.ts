@@ -235,7 +235,8 @@ export class EquipScreen implements Screen {
     }
     box.append(gearTile(this.slot, item), title, changes, buttons);
     // Gear with a look: how the hero stands in battle now, and with this piece.
-    if (changesLook(this.hero, item)) box.append(lookPreview(this.hero, others, [...others, item], this.artUrl));
+    // Worn piece: now, and taken off. Another piece: now, with whatever is worn there, and with this one instead.
+    if (changesLook(this.hero, item)) box.append(lookPreview(this.hero, { label: STRINGS.lookNow, worn }, here ? { label: STRINGS.lookOff, worn: others } : { label: STRINGS.lookWith, worn: [...others, item] }, this.artUrl));
     if (away) box.append(el("p", "gear-away", STRINGS.gearAway));
     return box;
   }

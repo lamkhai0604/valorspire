@@ -14,6 +14,7 @@ import {
   gearBonus,
   gearDrop,
   heroAppearance,
+  APPEARANCE_RULES,
   type AppearanceId,
   gearLine,
   MAX_PLUS,
@@ -81,6 +82,8 @@ export interface AutoRun {
   found: GearDrop[];
   /** How the squad looked when the batch started; gear is locked while it runs. */
   looks?: Record<string, AppearanceId[]>;
+  /** The appearance rules those looks were made under. Looks from other rules show the painted art. */
+  lookRules?: number;
   startedAt: number;
 }
 
@@ -460,7 +463,7 @@ export class Save {
   startAuto(floor: number, requested: number, seed: number, now: number): void {
     if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
-    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], looks: this.looks, startedAt: now };
+    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], looks: this.looks, lookRules: APPEARANCE_RULES, startedAt: now };
     this.write();
   }
 
@@ -495,6 +498,9 @@ export class Save {
     this.write();
   }
 }
+
+/** A batch's looks, if they were made under today's appearance rules; otherwise none, so the painted art shows. */
+export const batchLooks = (run: AutoRun): Record<string, AppearanceId[]> => (run.lookRules === APPEARANCE_RULES ? (run.looks ?? {}) : {});
 
 export const secondsLeft = (run: AutoRun, now: number): number => estimateAutoSeconds(run.plan, run.state, autoTicks(run.startedAt, now));
 
