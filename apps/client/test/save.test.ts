@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Save, autoGains, secondsIntoBattle, type Store } from "../src/battle/save.ts";
+import { Save, autoGains, batchLooks, secondsIntoBattle, type Store } from "../src/battle/save.ts";
 import { fightFloor } from "../src/battle/setup.ts";
 
 const memory = (): Store & { data: Map<string, string> } => {
@@ -259,6 +259,8 @@ describe("prototype save", () => {
     expect(save.epicWithin).toBe(40 - 6);
     const again = new Save(store);
     expect([again.owns("H08"), again.summonCost(10)]).toEqual([true, 10]);
+  });
+
   it("keeps a save from engine 0.14 with its heroes, gear and progress (engine 0.15 adds kits only)", () => {
     const store = memory();
     const hero = { level: 4, xp: 12, stars: 1, souls: 2 };
@@ -291,6 +293,33 @@ describe("prototype save", () => {
     old.auto.plan.rules = "0.13.0/3";
     store.setItem("valorspire.prototype", JSON.stringify(old));
     expect(new Save(store).auto).toBeNull();
+  });
+
+  it("fixes the squad's looks when a battle or a batch starts, and a look never changes the battle", () => {
+    const save = new Save(null, { cleared: [1] });
+    save.addTestGear([{ line: "shield", rarity: "epic" }], 0);
+    const shield = save.gear.find((g) => g.line === "shield")!;
+    expect(save.wear(shield.id, "H01")).toBe(true);
+    expect(save.looks).toMatchObject({ H01: ["shield-epic"], H02: [] });
+    const battle = fightFloor(1, 9, save.squad, save.formation, false, save.looks);
+    const kaelen = battle.units.find((u) => u.uid === "A0")!;
+    expect(kaelen.look).toMatchObject({ type: "hero", hero: "kaelen", wears: ["shield-epic"] });
+    // Taking the shield off later changes neither the started battle nor its result.
+    save.takeOff(shield.id);
+    expect(kaelen.look).toMatchObject({ wears: ["shield-epic"] });
+    expect(Object.isFrozen((kaelen.look as { wears: readonly string[] }).wears)).toBe(true);
+    const plain = fightFloor(1, 9, save.squad, save.formation, false, {});
+    expect(plain.result.hash).toBe(fightFloor(1, 9, save.squad, save.formation, false, { H01: ["shield-epic"] }).result.hash);
+    expect(save.wear(shield.id, "H01")).toBe(true);
+    save.startAuto(1, 5, 1, 0);
+    expect(save.auto!.looks).toEqual(save.looks);
+    expect(batchLooks(save.auto!)).toEqual({ H01: ["shield-epic"], H02: [], H04: [], H03: [] });
+    // Moving the shield during a batch is refused, and the batch keeps its looks after a reload.
+    expect(save.wear(shield.id, "H02")).toBe(false);
+    // Looks made under other appearance rules fall back to the painted art.
+    expect(batchLooks({ ...save.auto!, lookRules: 99 })).toEqual({});
+    const { lookRules: _old, ...unpinned } = save.auto!;
+    expect(batchLooks(unpinned)).toEqual({});
   });
 
   it("only takes an Epic as the wished name", () => {

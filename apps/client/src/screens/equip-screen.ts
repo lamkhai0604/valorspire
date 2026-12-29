@@ -5,6 +5,7 @@ import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { el, picture, press } from "../ui/dom.ts";
 import { firstName, heroArt, rarityBadge } from "../ui/gains.ts";
 import { gearTile } from "../ui/gear-art.ts";
+import { changesLook, lookPreview } from "../ui/look-preview.ts";
 import { HERO_PROFILES, shownStats } from "../ui/hero-card.ts";
 import { icon } from "../ui/icons.ts";
 import { paperArt } from "../ui/paper-art.ts";
@@ -255,6 +256,9 @@ export class EquipScreen implements Screen {
       buttons.append(this.key(salvage, "salvage"));
     }
     box.append(gearTile(this.slot, item), title, changes, buttons);
+    // Gear with a look: how the hero stands in battle now, and with this piece.
+    // Worn piece: now, and taken off. Another piece: now, with whatever is worn there, and with this one instead.
+    if (changesLook(this.hero, item)) box.append(lookPreview(this.hero, { label: STRINGS.lookNow, worn }, here ? { label: STRINGS.lookOff, worn: others } : { label: STRINGS.lookWith, worn: [...others, item] }, this.artUrl));
     if (away) box.append(el("p", "gear-away", STRINGS.gearAway));
     return box;
   }

@@ -34,7 +34,7 @@ export class BattleScreen implements Screen {
 
   constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: (speed: Speed) => ResultActions) {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    this.battle = fightFloor(floor, seed, save.squad, save.formation, save.hasGuest(floor));
+    this.battle = fightFloor(floor, seed, save.squad, save.formation, save.hasGuest(floor), save.looks);
     // Settled at once, as the server will do, so leaving early changes nothing.
     ({ gains: this.gains, first: this.first } = save.settle(floor, this.battle.result.outcome));
     this.timeline = new Timeline(this.battle.result, this.battle.units);

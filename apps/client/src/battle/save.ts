@@ -20,6 +20,9 @@ import {
   gainXp,
   gearBonus,
   gearDrop,
+  heroAppearance,
+  APPEARANCE_RULES,
+  type AppearanceId,
   gearLine,
   MAX_PLUS,
   newAutoState,
@@ -90,6 +93,10 @@ export interface AutoRun {
   materials?: MaterialBag;
   /** What each win pays, fixed when the batch starts (loot rules version, materials and gear odds). */
   loot?: { rules: number; repeat: MaterialBag; gear: GearDropRules };
+  /** How the squad looked when the batch started; gear is locked while it runs. */
+  looks?: Record<string, AppearanceId[]>;
+  /** The appearance rules those looks were made under. Looks from other rules show the painted art. */
+  lookRules?: number;
   startedAt: number;
 }
 
@@ -382,6 +389,11 @@ export class Save {
     this.data.nextGear += drops.length;
   }
 
+  /** How the squad looks with what it wears now, for a battle about to start. */
+  get looks(): Record<string, AppearanceId[]> {
+    return Object.fromEntries(this.lineup.map((id) => [id, heroAppearance(id, this.data.gear.filter((g) => g.wearer === id))]));
+  }
+
   worn(templateId: string, slot: GearSlot): OwnedGear | null {
     return this.data.gear.find((g) => g.wearer === templateId && gearLine(g).slot === slot) ?? null;
   }
@@ -478,7 +490,7 @@ export class Save {
   startAuto(floor: number, requested: number, seed: number, now: number): void {
     if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
-    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], materials: {}, loot: lootFor(floor), startedAt: now };
+    this.data.auto = { plan, squad, state: newAutoState(squad), found: [], materials: {}, loot: lootFor(floor), looks: this.looks, lookRules: APPEARANCE_RULES, startedAt: now };
     this.write();
   }
 
@@ -519,6 +531,9 @@ export class Save {
     this.write();
   }
 }
+
+/** A batch's looks, if they were made under today's appearance rules; otherwise none, so the painted art shows. */
+export const batchLooks = (run: AutoRun): Record<string, AppearanceId[]> => (run.lookRules === APPEARANCE_RULES ? (run.looks ?? {}) : {});
 
 export const secondsLeft = (run: AutoRun, now: number): number => estimateAutoSeconds(run.plan, run.state, autoTicks(run.startedAt, now));
 

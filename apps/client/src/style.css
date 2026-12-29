@@ -541,3 +541,7 @@ button.summon-chip:hover { background: #26355e; }
 .party-hero.is-levelled .portrait-level { animation: level-pop 0.6s ease-out both; box-shadow: 0 0 10px #ffd982; }
 @keyframes level-pop { 0% { transform: scale(1); } 40% { transform: scale(1.5); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .level-banner, .reward-tile, .gain.is-flash .gain-face, .party-hero.is-levelled .portrait-level { animation: none; } }
+.look-preview { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-around; gap: 8px; margin-top: 10px; padding: 8px 10px; border: 2px solid #d8c6a8; border-radius: 8px; background: linear-gradient(#e7efd9, #c9d9b1); }
+.look-preview h3 { flex-basis: 100%; margin: 0; }
+.look-column { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; }
+.look-column figcaption { color: var(--navy); font-size: 13px; font-weight: 700; }

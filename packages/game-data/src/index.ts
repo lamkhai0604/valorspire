@@ -8,3 +8,4 @@ export * from "./kits.ts";
 export * from "./summon.ts";
 export * from "./gear.ts";
 export * from "./loot.ts";
+export * from "./appearance.ts";

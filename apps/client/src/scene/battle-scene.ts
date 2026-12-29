@@ -15,6 +15,7 @@ import { CELL, HERO_HEIGHT, HEROES, WALK_CELL, walkFrame, type HeroArt, type Her
 import type { BaseArt } from "./base-scene.ts";
 import { Brush } from "./brush.ts";
 import { RIG, RIG_DENSITY, RIG_FEET, drawRig, type RigAction } from "./hero-rig.ts";
+import { paintShields, shieldTier, type ShieldLooks } from "./shield-looks.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
 import { cutFrame, loadImage, loadTexture } from "./textures.ts";
 
@@ -56,6 +57,8 @@ export interface BattleArt {
   elyraWalk: Texture[];
   /** What hero-rig.ts moves: Kaelen's separate parts, and the standing picture of the others. */
   rigs: Record<HeroId, CanvasImageSource>;
+  /** Kaelen's shield in each gear tier. */
+  shields: ShieldLooks;
   monsters: Record<MonsterId, Record<keyof MonsterArt["frames"], Texture>>;
 }
 
@@ -82,6 +85,7 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
   return {
     arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
     elyraWalk: Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL)),
+    shields: paintShields(kaelenParts),
     rigs: { kaelen: kaelenParts, elyra: elyraStand, mira: miraStand, corin: corinStand, rhea: rheaParts, garrick: garrickPoses, sylas: sylasPoses, seraphine: seraphinePoses },
     monsters: Object.fromEntries(monsters) as BattleArt["monsters"],
   };
@@ -308,7 +312,9 @@ export class BattleScene {
     brush.g.setTransform(1, 0, 0, 1, 0, 0);
     brush.g.clearRect(0, 0, canvas.width, canvas.height);
     brush.g.setTransform(RIG_DENSITY, 0, 0, RIG_DENSITY, 0, 0);
-    drawRig(brush, hero.id, this.art.battle.rigs[hero.id], this.action(view.unit.uid, t), this.clock, view.unit.slot);
+    const wears = view.unit.look.type === "hero" ? view.unit.look.wears : [];
+    const tier = shieldTier(wears);
+    drawRig(brush, hero.id, this.art.battle.rigs[hero.id], this.action(view.unit.uid, t), this.clock, view.unit.slot, tier ? this.art.battle.shields[tier] : null);
     texture.source.update();
     const feet = RIG_FEET[hero.id];
     body.anchor.set((RIG.left + feet.x) / RIG.width, (RIG.top + feet.y) / RIG.height);
