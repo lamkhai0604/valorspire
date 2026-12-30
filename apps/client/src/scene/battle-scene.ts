@@ -314,7 +314,7 @@ export class BattleScene {
     brush.g.setTransform(RIG_DENSITY, 0, 0, RIG_DENSITY, 0, 0);
     const wears = view.unit.look.type === "hero" ? view.unit.look.wears : [];
     const tier = shieldTier(wears);
-    drawRig(brush, hero.id, this.art.battle.rigs[hero.id], this.action(view.unit.uid, t), this.clock, view.unit.slot, tier ? this.art.battle.shields[tier] : null);
+    drawRig(brush, hero.id, this.art.battle.rigs[hero.id], this.action(view.unit.uid, t), this.clock, view.unit.slot, tier ? (this.art.battle.shields[tier] ?? null) : null);
     texture.source.update();
     const feet = RIG_FEET[hero.id];
     body.anchor.set((RIG.left + feet.x) / RIG.width, (RIG.top + feet.y) / RIG.height);

@@ -42,7 +42,7 @@ function pose(look: { image: HTMLImageElement; shields: ShieldLooks }, worn: rea
   const scale = canvas.height / crop.height;
   g.setTransform(scale, 0, 0, scale, -crop.x * scale, -crop.y * scale);
   const tier = shieldTier(heroAppearance(templateId, worn));
-  drawRig(new Brush(g), HERO_FOR_TEMPLATE[templateId]!, look.image, null, 0, 0, tier ? look.shields[tier] : null);
+  drawRig(new Brush(g), HERO_FOR_TEMPLATE[templateId]!, look.image, null, 0, 0, tier ? (look.shields[tier] ?? null) : null);
   return canvas;
 }
 
@@ -50,16 +50,17 @@ function pose(look: { image: HTMLImageElement; shields: ShieldLooks }, worn: rea
 export function lookPreview(templateId: string, now: { label: string; worn: readonly GearDrop[] }, then: { label: string; worn: readonly GearDrop[] }, artUrl: (file: string) => string): HTMLElement {
   const box = el("div", "look-preview");
   box.append(el("p", "panel-note", STRINGS.lookLoading));
-  loadParts(artUrl("kaelen-parts.webp")).then(
-    (look) => {
+  loadParts(artUrl("kaelen-parts.webp"))
+    .then((look) => {
       const pair = (label: string, worn: readonly GearDrop[]) => {
         const column = el("figure", "look-column");
         column.append(pose(look, worn, templateId, 150), pose(look, worn, templateId, 85), el("figcaption", "", label));
         return column;
       };
       box.replaceChildren(el("h3", "rewards-title", STRINGS.lookTitle), pair(now.label, now.worn), pair(then.label, then.worn));
-    },
-    () => box.replaceChildren(el("p", "panel-note", STRINGS.lookMissing)),
-  );
+    })
+    // A failed load, or a pose that throws while it is drawn, leaves a note in place of the picture.
+    // The preview only shows; nothing a player owns or wears depends on it.
+    .catch(() => box.replaceChildren(el("p", "panel-note", STRINGS.lookMissing)));
   return box;
 }
