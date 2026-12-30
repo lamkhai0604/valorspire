@@ -27,6 +27,8 @@ export class EquipScreen implements Screen {
   private readonly owned: string[];
   private hero: string;
   private slot: GearSlot = "weapon";
+  /** The Materials tab is open instead of a slot. */
+  private showsMaterials = false;
   private chosen: number | null = null;
   /** Salvage was pressed once and waits for the second press. */
   private salvaging = false;
@@ -150,6 +152,7 @@ export class EquipScreen implements Screen {
   }
 
   private openSlot(slot: GearSlot): void {
+    this.showsMaterials = false;
     this.slot = slot;
     this.pickDefault();
   }
@@ -164,12 +167,18 @@ export class EquipScreen implements Screen {
     for (const slot of GEAR_SLOTS) {
       const button = press("heroes-tab", STRINGS.slots[slot], () => this.change(() => this.openSlot(slot)));
       button.setAttribute("role", "tab");
-      button.setAttribute("aria-selected", String(slot === this.slot));
+      button.setAttribute("aria-selected", String(slot === this.slot && !this.showsMaterials));
       tabs.append(this.key(button, `tab-${slot}`));
     }
+    const goods = press("heroes-tab", STRINGS.materialsTitle, () => this.change(() => (this.showsMaterials = true)));
+    goods.setAttribute("role", "tab");
+    goods.setAttribute("aria-selected", String(this.showsMaterials));
+    tabs.append(this.key(goods, "tab-materials"));
     const purse = el("span", "equip-gold");
     purse.append(icon("gold"), el("span", "sr-only", STRINGS.gold), this.save.gold.toLocaleString("en-US"));
     tabs.append(purse);
+
+    if (this.showsMaterials) return this.info.replaceChildren(tabs, this.materialsPanel());
 
     const { bag } = this;
     const grid = el("div", "gear-bag");
@@ -187,13 +196,13 @@ export class EquipScreen implements Screen {
       grid.append(this.key(card, `gear-${item.id}`));
     }
     const item = bag.find((g) => g.id === this.chosen);
-    this.info.replaceChildren(tabs, grid, ...(item ? [this.detail(item)] : []), this.materialsPanel());
+    this.info.replaceChildren(tabs, grid, ...(item ? [this.detail(item)] : []));
   }
 
   /** What floors have paid in materials. Nothing spends them yet, and the note says so. */
   private materialsPanel(): HTMLElement {
     const box = el("section", "materials");
-    box.append(el("h3", "rewards-title", STRINGS.materialsTitle));
+    box.setAttribute("role", "tabpanel");
     const bag = this.save.materials;
     const owned = MATERIAL_IDS.filter((id) => bag[id]);
     if (owned.length === 0) {

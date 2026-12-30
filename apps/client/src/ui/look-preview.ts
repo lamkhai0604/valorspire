@@ -46,7 +46,7 @@ function pose(look: { image: HTMLImageElement; shields: ShieldLooks }, worn: rea
   return canvas;
 }
 
-/** Two looks side by side, each large and at battle size: what the hero wears now, and the change the piece would make. */
+/** Two looks side by side, a little larger than in battle: what the hero wears now, and the change the piece would make. */
 export function lookPreview(templateId: string, now: { label: string; worn: readonly GearDrop[] }, then: { label: string; worn: readonly GearDrop[] }, artUrl: (file: string) => string): HTMLElement {
   const box = el("div", "look-preview");
   box.append(el("p", "panel-note", STRINGS.lookLoading));
@@ -54,10 +54,12 @@ export function lookPreview(templateId: string, now: { label: string; worn: read
     .then((look) => {
       const pair = (label: string, worn: readonly GearDrop[]) => {
         const column = el("figure", "look-column");
-        column.append(pose(look, worn, templateId, 150), pose(look, worn, templateId, 85), el("figcaption", "", label));
+        column.append(pose(look, worn, templateId, 118), el("figcaption", "", label));
         return column;
       };
-      box.replaceChildren(el("h3", "rewards-title", STRINGS.lookTitle), pair(now.label, now.worn), pair(then.label, then.worn));
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", STRINGS.lookTitle);
+      box.replaceChildren(pair(now.label, now.worn), pair(then.label, then.worn));
     })
     // A failed load, or a pose that throws while it is drawn, leaves a note in place of the picture.
     // The preview only shows; nothing a player owns or wears depends on it.
