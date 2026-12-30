@@ -350,7 +350,7 @@ describe("prototype save", () => {
     expect(staged.units.find((u) => u.uid === "A0")!.look).toMatchObject({ hero: "kaelen", wears: ["shield-epic"] });
     reopened.tickAuto(2 * HOUR);
     expect(reopened.auto!.state).toEqual(held.auto!.state);
-    expect([reopened.gear, reopened.gold]).toEqual([held.gear, held.gold]);
+    expect([reopened.gear, reopened.materials, reopened.gold]).toEqual([held.gear, held.materials, held.gold]);
     // Once the batch is done the shield can move, and the finished batch keeps the look it had.
     const shield = reopened.gear.find((g) => g.line === "shield")!;
     reopened.takeOff(shield.id);
