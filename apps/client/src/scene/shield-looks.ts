@@ -132,5 +132,19 @@ export function paintShield(parts: CanvasImageSource, tier: Tier): HTMLCanvasEle
   return c;
 }
 
-export type ShieldLooks = Record<Tier, HTMLCanvasElement>;
-export const paintShields = (parts: CanvasImageSource): ShieldLooks => ({ common: paintShield(parts, "common"), rare: paintShield(parts, "rare"), epic: paintShield(parts, "epic") });
+export type ShieldLooks = Partial<Record<Tier, HTMLCanvasElement>>;
+/**
+ * The three tiers, each drawn on its own canvas. A tier that fails to draw is left out, and Kaelen then
+ * carries the painted shield for it. Looks are only shown: a failure here never stops a battle or changes it.
+ */
+export const paintShields = (parts: CanvasImageSource): ShieldLooks => {
+  const looks: ShieldLooks = {};
+  for (const tier of ["common", "rare", "epic"] as const) {
+    try {
+      looks[tier] = paintShield(parts, tier);
+    } catch (error) {
+      console.warn(`shield look ${tier} could not be drawn`, error);
+    }
+  }
+  return looks;
+};

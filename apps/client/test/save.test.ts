@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Save, autoGains, batchLooks, secondsIntoBattle, type Store } from "../src/battle/save.ts";
-import { fightFloor } from "../src/battle/setup.ts";
+import { fightFloor, stageBattle } from "../src/battle/setup.ts";
+import { autoSquad, currentAutoBattle } from "@valorspire/game-data";
 
 const memory = (): Store & { data: Map<string, string> } => {
   const data = new Map<string, string>();
@@ -220,6 +221,41 @@ describe("prototype save", () => {
     expect(batchLooks({ ...save.auto!, lookRules: 99 })).toEqual({});
     const { lookRules: _old, ...unpinned } = save.auto!;
     expect(batchLooks(unpinned)).toEqual({});
+  });
+
+  it("keeps a batch's looks and its whole result across a real reload, with the shield moved after (S40-R02)", () => {
+    const begin = (store: Store | null) => {
+      const save = new Save(store, { cleared: [1] });
+      save.addTestGear([{ line: "shield", rarity: "epic" }], 0);
+      const shield = save.gear.find((g) => g.line === "shield")!;
+      save.wear(shield.id, "H01");
+      save.startAuto(1, 10, 42, 0);
+      return save;
+    };
+    // An open page that settles the batch in one go.
+    const held = begin(null);
+    held.tickAuto(2 * HOUR);
+    // A page that is closed after a minute and opened again later.
+    const store = memory();
+    const first = begin(store);
+    first.tickAuto(60_000);
+    const paid = first.auto!.state.battles.length;
+    expect(paid).toBeGreaterThan(0);
+    expect(first.autoActive).toBe(true);
+    const reopened = new Save(store);
+    expect(batchLooks(reopened.auto!)).toEqual({ H01: ["shield-epic"], H02: [], H04: [], H03: [] });
+    // The battle the watch screen stages after the reload still shows the Epic shield.
+    const run = reopened.auto!;
+    const staged = stageBattle(run.plan.floor, currentAutoBattle(run.plan, run.state), autoSquad(run.state.heroes), batchLooks(run));
+    expect(staged.units.find((u) => u.uid === "A0")!.look).toMatchObject({ hero: "kaelen", wears: ["shield-epic"] });
+    reopened.tickAuto(2 * HOUR);
+    expect(reopened.auto!.state).toEqual(held.auto!.state);
+    expect([reopened.gear, reopened.gold]).toEqual([held.gear, held.gold]);
+    // Once the batch is done the shield can move, and the finished batch keeps the look it had.
+    const shield = reopened.gear.find((g) => g.line === "shield")!;
+    reopened.takeOff(shield.id);
+    expect(batchLooks(new Save(store).auto!)).toEqual({ H01: ["shield-epic"], H02: [], H04: [], H03: [] });
+    expect(new Save(store).auto!.state).toEqual(held.auto!.state);
   });
 
   it("only takes an Epic as the wished name", () => {
