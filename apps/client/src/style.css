@@ -40,6 +40,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2c4a3a; fon
 .party-status { font-size: 15px; color: #c9cfe2; }
 
 .panel { position: absolute; width: min(380px, calc(100vw - 32px)); max-height: calc(100% - 210px); padding: 18px 20px 20px; overflow: auto; background: var(--stone); border-top: 5px solid var(--gold); border-radius: 4px; pointer-events: auto; box-shadow: 0 10px 30px rgb(18 26 51 / 0.35); }
+/* A panel taller than the room left scrolls. The shades at its edges show only when there is more to read,
+   and the panel takes keyboard focus so arrow keys scroll it too. */
+.panel {
+  scrollbar-width: thin; scrollbar-color: #a8927b transparent;
+  background:
+    linear-gradient(var(--stone) 30%, rgb(244 230 207 / 0)) center top / 100% 36px no-repeat local,
+    linear-gradient(rgb(244 230 207 / 0), var(--stone) 70%) center bottom / 100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgb(18 26 51 / 0.28), transparent) center top / 100% 14px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgb(18 26 51 / 0.28), transparent) center bottom / 100% 14px no-repeat scroll,
+    var(--stone);
+}
+.panel:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
 .panel.is-right { right: 16px; bottom: 112px; }
 .panel.is-left { left: var(--edge); bottom: 112px; }
 .panel.is-centre { left: 50%; top: 46%; width: min(500px, calc(100vw - 32px)); transform: translate(-50%, -50%); }

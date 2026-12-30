@@ -66,4 +66,15 @@ describe("alternative Common lines and the forge", () => {
     // Fixed values from before the alternative lines existed.
     expect([1, 2, 3, 4, 5, 6, 7, 8].map((n) => gearDrop(4, n * 7919, n))).toMatchSnapshot();
   });
+  it("keeps the drop way and ordered pool with the odds, and pays only by them", () => {
+    const rules = gearDropRules(5);
+    expect(rules).toMatchObject({ algorithm: 1, pool: ["shield", "greatsword", "bow", "daggers", "staff", "tome", "plate", "coat", "robe", "vigor", "might", "focus", "ward"] });
+    // Odds kept before the pool was stored pay exactly as pool 1 does.
+    const { algorithm, pool, ...bare } = rules;
+    for (let n = 0; n < 200; n++) expect(gearDrop(5, 31, n, bare)).toEqual(gearDrop(5, 31, n, rules));
+    const one = { ...rules, chance: 100, pool: ["ward" as const] };
+    for (let n = 0; n < 50; n++) expect(gearDrop(5, 31, n, one)!.line).toBe("ward");
+    expect(() => gearDrop(5, 31, 0, { ...rules, algorithm: 2 })).toThrow();
+    expect(() => gearDrop(5, 31, 0, { ...rules, pool: [] })).toThrow();
+  });
 });
