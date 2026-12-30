@@ -1,4 +1,4 @@
-import { placeholderData } from "@valorspire/game-data";
+import { UPCOMING_HEROES, placeholderData } from "@valorspire/game-data";
 import { scaleStats } from "@valorspire/sim";
 import { describe, expect, it } from "vitest";
 import { HERO_FOR_TEMPLATE, fightFloor } from "../src/battle/setup.ts";
@@ -28,5 +28,18 @@ describe("hero card", () => {
       expect(HERO_PROFILES[HERO_FOR_TEMPLATE[id]!].story.length).toBeGreaterThan(0);
     }
     expect(shownSkills("H04")[1]).toMatchObject({ name: "Fire Burst", cooldown: "6 s", text: "Hits every enemy for 85% of magic. Used against two or more." });
+  });
+
+  it("already describes Lyra and Aurel from their kits, before they join the roster", () => {
+    for (const id of ["H07", "H10"]) {
+      const kit = UPCOMING_HEROES[id]!.kit!;
+      const shown = shownSkills(id);
+      expect(shown.map((s) => s.name)).toEqual([kit.ultimate, kit.a, kit.b, kit.attack, kit.passive, kit.talent].map((s) => s.name));
+      expect(shown.map((s) => s.text).join(" ")).not.toMatch(/undefined|NaN|\[object/);
+    }
+    expect(shownSkills("H07")[0]!.text).toBe("For 6 s, each ally's next basic attack that deals damage adds one hit of 65% of her magic. One extra hit per ally. Skills never add one.");
+    expect(shownSkills("H07").at(-1)!.text).toBe("Melody of Courage lasts 1 s longer when at least 3 allies, Lyra included, are standing.");
+    expect(shownSkills("H10")[2]!.text).toBe("Heals the most hurt ally for 30% of magic every 1 s for 4 s. Stops if that ally falls.");
+    expect(Object.keys(placeholderData.heroes)).not.toContain("H07");
   });
 });

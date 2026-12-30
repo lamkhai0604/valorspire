@@ -156,6 +156,15 @@ export class BattleHud {
     setText(this.live, text);
   }
 
+  /** Shows a hero's new level on its card, with a short flash. */
+  levelUp(uid: string, level: number): void {
+    const card = this.party.get(uid)?.card;
+    const badge = card?.querySelector<HTMLElement>(".portrait-level");
+    if (!card || !badge) return;
+    badge.textContent = STRINGS.level(level);
+    card.classList.add("is-levelled");
+  }
+
   showResult(panel: HTMLElement): void {
     this.controls.hidden = true;
     this.root.append(panel);

@@ -1,6 +1,6 @@
 import { autoSquad, currentAutoBattle } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
-import { autoGains, secondsIntoBattle, type Save } from "../battle/save.ts";
+import { autoGains, secondsIntoBattle, type Save, batchLooks } from "../battle/save.ts";
 import { stageBattle, type Battle } from "../battle/setup.ts";
 import { ENTRANCE_SECONDS } from "../battle/stage.ts";
 import { Timeline } from "../battle/timeline.ts";
@@ -36,10 +36,11 @@ export class AutoWatchScreen implements Screen {
   }
 
   private openBattle(): void {
-    const { plan, state } = this.save.auto!;
+    const run = this.save.auto!;
+    const { plan, state } = run;
     this.view?.scene.destroy();
     this.index = state.battles.length;
-    const battle = stageBattle(plan.floor, currentAutoBattle(plan, state), autoSquad(state.heroes));
+    const battle = stageBattle(plan.floor, currentAutoBattle(plan, state), autoSquad(state.heroes), batchLooks(run));
     const timeline = new Timeline(battle.result, battle.units);
     const scene = new BattleScene(this.stage.app, { base: this.stage.art, battle: this.art }, plan.floor, battle.units, timeline, this.stage.calm);
     const hud = new BattleHud(this.stage.hudRoot, plan.floor, battle.units, this.stage.artUrl, { kind: "live", label: STRINGS.liveBattle(this.index + 1, plan.requested) }, this.stage.calm, { leave: () => this.actions.leave() });

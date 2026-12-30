@@ -56,11 +56,13 @@ export class SummonService {
 
       const owned = new Set<string>((await tx.hero.findMany({ where: { accountId }, select: { templateId: true } })).map((h) => h.templateId));
       const seed = this.deps.seed();
-      const { results, pity } = summon(data.heroes, { count, seed, pity: player.summonPity, wish: player.wishedHero, owned, welcome });
+      const { results, pity, welcomeGift } = summon(data.heroes, { count, seed, pity: player.summonPity, wish: player.wishedHero, owned, welcome });
       for (const { heroId, fresh } of results) {
         if (fresh) await tx.hero.create({ data: { accountId, templateId: heroId, origin: "GACHA" } });
         else await tx.hero.update({ where: { accountId_templateId: { accountId, templateId: heroId } }, data: { souls: { increment: 1 } } });
       }
+      // The gift is a hero the player does not have, granted in the same transaction as welcomeUsed, so it comes once.
+      if (welcomeGift) await tx.hero.create({ data: { accountId, templateId: welcomeGift.heroId, origin: "GACHA" } });
       await tx.player.update({ where: { accountId }, data: { nameShards: { decrement: cost }, summonPity: pity, ...(welcome ? { welcomeUsed: true } : {}) } });
       const created = await tx.summon.create({
         data: {
@@ -75,6 +77,7 @@ export class SummonService {
           pityBefore: player.summonPity,
           pityAfter: pity,
           results: results as unknown as Prisma.InputJsonValue,
+          ...(welcomeGift ? { welcomeGift: welcomeGift as unknown as Prisma.InputJsonValue } : {}),
           createdAt: now,
         },
       });
@@ -90,6 +93,6 @@ export class SummonService {
   }
 
   private view(s: Summon) {
-    return { id: s.id, count: s.count, cost: s.cost, epicWithin: EPIC_GUARANTEE - s.pityAfter, results: s.results as unknown as SummonedHero[], createdAt: s.createdAt.toISOString() };
+    return { id: s.id, count: s.count, cost: s.cost, epicWithin: EPIC_GUARANTEE - s.pityAfter, results: s.results as unknown as SummonedHero[], welcomeGift: (s.welcomeGift ?? null) as SummonedHero | null, createdAt: s.createdAt.toISOString() };
   }
 }

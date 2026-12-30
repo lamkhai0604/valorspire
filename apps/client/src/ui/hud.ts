@@ -5,7 +5,7 @@ import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { BUILDINGS, type Building } from "../world/base-map.ts";
 import type { Camera } from "../world/camera.ts";
 import { el, picture, press, setText } from "./dom.ts";
-import { foundText, gainList, heroArt } from "./gains.ts";
+import { gainList, heroArt, levelBanner, rewardTiles } from "./gains.ts";
 import { HOME_COUNTERS, SUMMON_OPENS } from "./home-config.ts";
 import { icon } from "./icons.ts";
 import { BUILDING_TEXT, STRINGS } from "./strings.ts";
@@ -171,6 +171,8 @@ export class Hud {
     this.opened = open;
     this.panel.className = `panel is-${side}`;
     this.panel.replaceChildren(el("h2", "panel-title", title), ...body);
+    this.panel.tabIndex = 0;
+    this.panel.setAttribute("aria-label", title);
     this.panel.hidden = false;
     this.hint.hidden = true;
   }
@@ -202,11 +204,15 @@ export class Hud {
     const run = this.save.auto;
     if (!run || run.state.stop === null) return;
     const wins = run.state.battles.filter((b) => b.outcome === "win").length;
+    const gains = autoGains(run);
+    const banner = levelBanner(gains);
+    const found = rewardTiles(null, run.found, this.artUrl, run.materials ?? {});
     const body = [
       el("p", "panel-text", STRINGS.stopReason[run.state.stop satisfies AutoStop]),
       el("p", "panel-note", STRINGS.autoTotals(run.state.battles.length, run.plan.requested, wins, run.state.battles.length - wins, STRINGS.duration(run.state.endTick! / TICKS_PER_SECOND))),
-      ...(run.found.length > 0 ? [el("p", "result-reward", foundText(run.found))] : []),
-      gainList(autoGains(run), this.artUrl),
+      ...(banner ? [banner] : []),
+      ...(found ? [found] : []),
+      gainList(gains, this.artUrl),
       press("panel-main", STRINGS.done, () => {
         this.save.dismissAuto();
         this.actions.closePanel();

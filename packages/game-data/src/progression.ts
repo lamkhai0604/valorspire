@@ -25,7 +25,7 @@ export const CARD_STAT_KEYS = ["hp", "atk", "def", "mag", "spd", "luk"] as const
 /** Seven combat classes. Each hero has one, and it never changes (owner decision, 2026-12-26). */
 export type HeroClass = "tanker" | "warrior" | "mage" | "assassin" | "healer" | "support" | "archer";
 
-/** The simulator's role for each class. Support has no role yet, and support heroes are deferred. */
+/** The simulator's role for each class. */
 export const ROLE_TO_CLASS: Readonly<Record<Role, HeroClass>> = {
   tank: "tanker",
   warrior: "warrior",
@@ -33,6 +33,7 @@ export const ROLE_TO_CLASS: Readonly<Record<Role, HeroClass>> = {
   archer: "archer",
   mage: "mage",
   healer: "healer",
+  support: "support",
 };
 
 /** Exactly one innate talent per hero, kept when stars rise. Example set from the sketch; effects ILLUSTRATIVE. */

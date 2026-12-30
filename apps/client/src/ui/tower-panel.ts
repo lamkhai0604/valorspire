@@ -1,9 +1,9 @@
-import { AUTO_BATCH_SIZES, gainXp, placeholderData, towerXp, xpEfficiencyPct } from "@valorspire/game-data";
+import { AUTO_BATCH_SIZES, DROP_CHANCE, floorMaterials, gainXp, placeholderData, towerXp, xpEfficiencyPct } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import type { Save } from "../battle/save.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
 import { el, press } from "./dom.ts";
-import { rewardText } from "./gains.ts";
+import { materialWords, rewardText } from "./gains.ts";
 import { STRINGS, floorName } from "./strings.ts";
 
 /** One battle has its own button. */
@@ -62,7 +62,7 @@ export function repeatPicker(save: Save, floor: number, actions: Pick<TowerActio
   const sizes = el("div", "speed");
   sizes.setAttribute("role", "group");
   sizes.setAttribute("aria-label", STRINGS.battles);
-  const time = el("p", "repeat-line");
+  const time = el("span", "");
   const buttons = SIZES.map((n) =>
     press("control", String(n), () => {
       battles = n;
@@ -83,6 +83,10 @@ export function repeatPicker(save: Save, floor: number, actions: Pick<TowerActio
   start.disabled = save.reservesFull;
   const row = el("div", "panel-buttons");
   row.append(sizes, start);
-  box.append(row, time, el("p", "repeat-line", save.reservesFull ? STRINGS.reservesFull : STRINGS.repeatXp(Math.min(...xp), Math.max(...xp), efficiency)));
+  // One line for what a win brings, so the panel stays short enough to read without scrolling.
+  const loot = STRINGS.repeatMaterials(materialWords(floorMaterials(floor, "repeat")).join(", "), DROP_CHANCE);
+  const line = el("p", "repeat-line");
+  line.append(time, ` ${loot}`);
+  box.append(row, line, el("p", "repeat-line", save.reservesFull ? STRINGS.reservesFull : STRINGS.repeatXp(Math.min(...xp), Math.max(...xp), efficiency)));
   return box;
 }

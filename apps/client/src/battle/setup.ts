@@ -1,4 +1,4 @@
-import { placeholderData, type FloorDef } from "@valorspire/game-data";
+import { placeholderData, type AppearanceId, type FloorDef } from "@valorspire/game-data";
 import { DEFAULT_FORMATION, runBattle, scaleStats, type BattleResult, type FormationId, type SquadMember, type UnitTemplate } from "@valorspire/sim";
 import type { Point } from "../world/geometry.ts";
 import type { HeroId } from "../world/heroes.ts";
@@ -16,7 +16,8 @@ export interface UnitInfo {
   /** Fights at close range, so it runs up to the front line. */
   melee: boolean;
   level: number;
-  look: { type: "hero"; hero: HeroId } | { type: "monster"; monster: MonsterId };
+  /** A hero's `wears` is fixed when the battle starts, so changing gear later never changes a battle or its replay. */
+  look: { type: "hero"; hero: HeroId; wears: readonly AppearanceId[] } | { type: "monster"; monster: MonsterId };
   /** A hero who helps on this floor without being in the squad. */
   guest?: boolean;
   /** Where it steps onto the field from, when that is not the edge, such as a rift. */
@@ -46,14 +47,14 @@ const isMelee = (template: UnitTemplate) => template.stats.range === 1;
  * real game the server runs it and sends this result; everything after this
  * function only replays the log and never decides anything.
  */
-export function fightFloor(floorNumber: number, seed: number, squad: readonly SquadMember[] = placeholderData.starterSquad, formation: FormationId = DEFAULT_FORMATION, guest = false): Battle {
+export function fightFloor(floorNumber: number, seed: number, squad: readonly SquadMember[] = placeholderData.starterSquad, formation: FormationId = DEFAULT_FORMATION, guest = false, looks: Readonly<Record<string, readonly AppearanceId[]>> = {}): Battle {
   const data = placeholderData;
   const { encounter, helper } = shownFloor(floorNumber);
   // The guest only helps before the first clear (COMBAT-VALUES section 8).
   // A guest who is already in the squad does not join a second time.
   const joins = guest && helper !== undefined && !squad.some((m) => m.templateId === helper.member.templateId);
   const input = { seed, dataVersion: data.dataVersion, heroes: data.heroes, enemies: data.enemies, squad: [...squad], formation, encounter, ...(joins ? { helper } : {}) };
-  return stageBattle(floorNumber, runBattle(input), squad);
+  return stageBattle(floorNumber, runBattle(input), squad, looks);
 }
 
 function shownFloor(floorNumber: number): FloorDef {
@@ -63,7 +64,7 @@ function shownFloor(floorNumber: number): FloorDef {
 }
 
 /** Matches a finished battle with the pictures and health bars that show it. */
-export function stageBattle(floorNumber: number, result: BattleResult, squad: readonly SquadMember[]): Battle {
+export function stageBattle(floorNumber: number, result: BattleResult, squad: readonly SquadMember[], looks: Readonly<Record<string, readonly AppearanceId[]>> = {}): Battle {
   const data = placeholderData;
   const floor = shownFloor(floorNumber);
   const homes = ALLY_HOMES[result.header.formation];
@@ -72,7 +73,7 @@ export function stageBattle(floorNumber: number, result: BattleResult, squad: re
     const hero = HERO_FOR_TEMPLATE[member.templateId];
     if (!hero) throw new Error(`no hero art for ${member.templateId}`);
     const template = data.heroes[member.templateId]!;
-    return { uid, side: "ally", slot: member.slot, home: homes[member.slot]!, level: member.level, maxHp: scaleStats(template.stats, member.level, member.stars, template.rarity, member.bonus).hp, melee: isMelee(template), look: { type: "hero", hero } };
+    return { uid, side: "ally", slot: member.slot, home: homes[member.slot]!, level: member.level, maxHp: scaleStats(template.stats, member.level, member.stars, template.rarity, member.bonus).hp, melee: isMelee(template), look: { type: "hero", hero, wears: Object.freeze([...(looks[member.templateId] ?? [])]) } };
   });
   const guests: UnitInfo[] = [];
   const helper = floor.helper;
@@ -81,7 +82,7 @@ export function stageBattle(floorNumber: number, result: BattleResult, squad: re
     if (!hero) throw new Error(`no hero art for ${helper.member.templateId}`);
     const template = data.heroes[helper.member.templateId]!;
     const { level, stars, bonus } = helper.member;
-    guests.push({ uid: "H", side: "ally", slot: HELPER_SLOT, home: GUEST_HOMES[result.header.formation], level, maxHp: scaleStats(template.stats, level, stars, template.rarity, bonus).hp, melee: isMelee(template), look: { type: "hero", hero }, guest: true });
+    guests.push({ uid: "H", side: "ally", slot: HELPER_SLOT, home: GUEST_HOMES[result.header.formation], level, maxHp: scaleStats(template.stats, level, stars, template.rarity, bonus).hp, melee: isMelee(template), look: { type: "hero", hero, wears: [] }, guest: true });
   }
   const rift = riftOf(floorNumber);
   const enemies = floor.encounter.waves.flatMap((wave, w) =>
@@ -94,4 +95,17 @@ export function stageBattle(floorNumber: number, result: BattleResult, squad: re
     }),
   );
   return { floor: floorNumber, result, units: [...allies, ...guests, ...enemies] };
+}
+
+/** Enough of a hero's gain to tell whether a level went up. */
+export interface LevelChange {
+  templateId: string;
+  before: { level: number };
+  after: { level: number };
+}
+
+/** Squad units whose hero gained a level in this fight. The guest is not the player's hero. */
+export function levelledUnits(units: readonly UnitInfo[], gains: readonly LevelChange[]): string[] {
+  const up = new Set(gains.filter((g) => g.after.level > g.before.level).map((g) => HERO_FOR_TEMPLATE[g.templateId]));
+  return units.filter((u) => u.side === "ally" && !u.guest && u.look.type === "hero" && up.has(u.look.hero)).map((u) => u.uid);
 }

@@ -23,7 +23,7 @@ export interface GearLine {
   names: Readonly<Record<Rarity, string>>;
 }
 
-const everyone: readonly Role[] = ["tank", "warrior", "archer", "healer", "mage", "assassin"];
+const everyone: readonly Role[] = ["tank", "warrior", "archer", "healer", "mage", "assassin", "support"];
 const line = (slot: GearSlot, roles: readonly Role[], stats: StatBonus, common: string, rare: string, epic: string): GearLine => ({ slot, roles, stats, names: { common, rare, epic } });
 
 export const GEAR_LINES = {
@@ -33,16 +33,35 @@ export const GEAR_LINES = {
   daggers: line("weapon", ["assassin"], { atk: 6 }, "Paired Daggers", "Twilight Daggers", "New Moon Daggers"),
   staff: line("weapon", ["healer"], { matk: 6 }, "Ash Staff", "Lantern Staff", "Staff of First Light"),
   tome: line("weapon", ["mage"], { matk: 7 }, "Worn Spellbook", "Inkbound Grimoire", "Book of Unwritten Names"),
+  /** Lyra's weapon line (P1 brief, trial stats). Not in DROP_LINES yet: drop tables come with the loot work. */
+  harp: line("weapon", ["support"], { matk: 6 }, "Traveler's Lyre", "Moonstring Harp", "Harp of the Seventh Star"),
   plate: line("armor", ["tank", "warrior"], { hp: 40, def: 5 }, "Iron Cuirass", "Gatekeeper Plate", "Spireguard Plate"),
   coat: line("armor", ["archer", "assassin"], { hp: 30, def: 3 }, "Leather Jerkin", "Ranger's Coat", "Starweave Coat"),
-  robe: line("armor", ["healer", "mage"], { hp: 25, mdef: 5 }, "Linen Robe", "Scholar's Robe", "Robe of Quiet Stars"),
+  robe: line("armor", ["healer", "mage", "support"], { hp: 25, mdef: 5 }, "Linen Robe", "Scholar's Robe", "Robe of Quiet Stars"),
   vigor: line("charm", everyone, { hp: 35 }, "Glass Heart", "Heartstone", "Ember Heart"),
   might: line("charm", ["tank", "warrior", "archer", "assassin"], { atk: 5 }, "Wolf Fang", "Warlord's Fang", "Fang of the Old King"),
-  focus: line("charm", ["healer", "mage"], { matk: 5 }, "Glass Nib", "Silver Nib", "Astral Nib"),
+  focus: line("charm", ["healer", "mage", "support"], { matk: 5 }, "Glass Nib", "Silver Nib", "Astral Nib"),
   ward: line("charm", everyone, { def: 3, mdef: 5 }, "Copper Bell", "Warding Bell", "Bell of the Last Hour"),
+  // Alternative lines (P1 brief §3, trial stats): a different choice at the same rarity, not an upgrade.
+  // Only the forge makes them, as Common pieces. They are not in DROP_LINES. Hearth has 5 magic, not the
+  // brief's 4, so that every enhancement adds something (4 and 4 round to no gain at +1).
+  bastion: line("weapon", ["tank"], { atk: 2, def: 8 }, "Bastion Guard", "Bastion Wall", "Bastion of the Bridge"),
+  sentinel: line("weapon", ["warrior"], { atk: 5, def: 3 }, "Sentinel Blade", "Sentinel's Oath", "Sentinel of Dawn"),
+  longwatch: line("weapon", ["archer"], { atk: 4, hp: 15 }, "Longwatch Bow", "Longwatch Recurve", "Longwatch Starbow"),
+  duskwatch: line("weapon", ["assassin"], { atk: 4, hp: 15 }, "Duskwatch Daggers", "Duskwatch Fangs", "Duskwatch Eclipse"),
+  hearth: line("weapon", ["healer"], { matk: 5, mdef: 4 }, "Hearth Staff", "Hearth Lantern", "Hearth of First Light"),
+  wardbound: line("weapon", ["mage"], { matk: 5, mdef: 3 }, "Wardbound Tome", "Wardbound Codex", "Wardbound Testament"),
 } as const satisfies Record<string, GearLine>;
 export type GearLineId = keyof typeof GEAR_LINES;
-const LINE_IDS = Object.keys(GEAR_LINES) as GearLineId[];
+/**
+ * Drop pool 1: the lines a repeat win can drop, in a fixed order. Never edit it. A new pool is a new
+ * constant, and a batch keeps the ordered pool it started with, so a batch already running never changes.
+ */
+const DROP_POOL_1: readonly GearLineId[] = ["shield", "greatsword", "bow", "daggers", "staff", "tome", "plate", "coat", "robe", "vigor", "might", "focus", "ward"];
+/** The pool a batch started today takes. */
+const DROP_LINES = DROP_POOL_1;
+/** How gearDrop turns a seed into a piece. A new way gets a new number, and a batch keeps the number it started with. */
+export const GEAR_DROP_ALGORITHM = 1;
 
 export interface GearDrop {
   line: GearLineId;
@@ -108,13 +127,39 @@ const DROP_RARITY: Readonly<Record<number, { rare: number; epic: number }>> = {
   3: { rare: 20, epic: 2 },
   4: { rare: 26, epic: 3 },
   5: { rare: 32, epic: 5 },
+  // Floors 6-10, P1 brief §4: Common/Rare/Epic 60/34/6 down to 50/40/10. TRIAL, data only until the floors are built.
+  6: { rare: 34, epic: 6 },
+  7: { rare: 35, epic: 7 },
+  8: { rare: 37, epic: 8 },
+  9: { rare: 39, epic: 9 },
+  10: { rare: 40, epic: 10 },
 };
 
-/** What a won battle of a batch drops. It depends only on the batch and the battle's number, so settling twice cannot change it. */
-export function gearDrop(floor: number, batchSeed: number, battle: number): GearDrop | null {
+/** The gear odds, drop way and ordered pool of one floor, kept with a batch so a rule change later never changes its drops. */
+export interface GearDropRules {
+  chance: number;
+  rare: number;
+  epic: number;
+  /** The drop way. Batches kept before it was stored use way 1. */
+  algorithm?: number;
+  /** The ordered pool. Batches kept before it was stored use pool 1. */
+  pool?: readonly GearLineId[];
+}
+/** A floor without a row is a data mistake once it can be played, so it throws instead of dropping Common by default. */
+export function gearDropRules(floor: number): GearDropRules {
+  const odds = DROP_RARITY[floor];
+  if (!odds) throw new Error(`floor ${floor} has no gear drop row`);
+  return { chance: DROP_CHANCE, ...odds, algorithm: GEAR_DROP_ALGORITHM, pool: [...DROP_LINES] };
+}
+
+/** What a won battle of a batch drops. It depends only on the batch, the battle's number and the odds kept with the batch, so settling twice cannot change it. */
+export function gearDrop(floor: number, batchSeed: number, battle: number, odds: GearDropRules = gearDropRules(floor)): GearDrop | null {
+  const { rare, epic, algorithm = 1, pool = DROP_POOL_1 } = odds;
+  // Only way 1 exists. A batch kept under a way this build does not know must not be paid by a guess.
+  if (algorithm !== 1) throw new Error(`gear drop way ${algorithm} is not known`);
+  if (pool.length === 0) throw new Error("gear drop pool is empty");
   const rng = new Rng(parseInt(cyrb53(`gear:${batchSeed}:${battle}`).slice(-8), 16));
-  if (rng.int(100) >= DROP_CHANCE) return null;
-  const { rare, epic } = DROP_RARITY[floor] ?? { rare: 0, epic: 0 };
+  if (rng.int(100) >= odds.chance) return null;
   const roll = rng.int(100);
-  return { line: LINE_IDS[rng.int(LINE_IDS.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
+  return { line: pool[rng.int(pool.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
 }

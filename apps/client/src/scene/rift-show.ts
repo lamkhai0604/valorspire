@@ -181,6 +181,8 @@ function speech(b: Brush, feet: Point, height: number, line: string, k: number, 
   g.fill();
   g.stroke();
   g.fillStyle = "#f0e2ff";
+  // Other drawing on this canvas centres its text, so the line sets its own alignment.
+  g.textAlign = "left";
   g.textBaseline = "middle";
   g.fillText(line, box.x + 20, box.y + box.h / 2 + 1);
   g.restore();
