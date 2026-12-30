@@ -53,8 +53,15 @@ export const GEAR_LINES = {
   wardbound: line("weapon", ["mage"], { matk: 5, mdef: 3 }, "Wardbound Tome", "Wardbound Codex", "Wardbound Testament"),
 } as const satisfies Record<string, GearLine>;
 export type GearLineId = keyof typeof GEAR_LINES;
-/** Lines a repeat win can drop, in a fixed order, so adding a line never changes an earlier drop. */
-const DROP_LINES: readonly GearLineId[] = ["shield", "greatsword", "bow", "daggers", "staff", "tome", "plate", "coat", "robe", "vigor", "might", "focus", "ward"];
+/**
+ * Drop pool 1: the lines a repeat win can drop, in a fixed order. Never edit it. A new pool is a new
+ * constant, and a batch keeps the ordered pool it started with, so a batch already running never changes.
+ */
+const DROP_POOL_1: readonly GearLineId[] = ["shield", "greatsword", "bow", "daggers", "staff", "tome", "plate", "coat", "robe", "vigor", "might", "focus", "ward"];
+/** The pool a batch started today takes. */
+const DROP_LINES = DROP_POOL_1;
+/** How gearDrop turns a seed into a piece. A new way gets a new number, and a batch keeps the number it started with. */
+export const GEAR_DROP_ALGORITHM = 1;
 
 export interface GearDrop {
   line: GearLineId;
@@ -128,24 +135,31 @@ const DROP_RARITY: Readonly<Record<number, { rare: number; epic: number }>> = {
   10: { rare: 40, epic: 10 },
 };
 
-/** The gear odds of one floor, kept with a batch so a rule change later never changes its drops. */
+/** The gear odds, drop way and ordered pool of one floor, kept with a batch so a rule change later never changes its drops. */
 export interface GearDropRules {
   chance: number;
   rare: number;
   epic: number;
+  /** The drop way. Batches kept before it was stored use way 1. */
+  algorithm?: number;
+  /** The ordered pool. Batches kept before it was stored use pool 1. */
+  pool?: readonly GearLineId[];
 }
 /** A floor without a row is a data mistake once it can be played, so it throws instead of dropping Common by default. */
 export function gearDropRules(floor: number): GearDropRules {
   const odds = DROP_RARITY[floor];
   if (!odds) throw new Error(`floor ${floor} has no gear drop row`);
-  return { chance: DROP_CHANCE, ...odds };
+  return { chance: DROP_CHANCE, ...odds, algorithm: GEAR_DROP_ALGORITHM, pool: [...DROP_LINES] };
 }
 
 /** What a won battle of a batch drops. It depends only on the batch, the battle's number and the odds kept with the batch, so settling twice cannot change it. */
 export function gearDrop(floor: number, batchSeed: number, battle: number, odds: GearDropRules = gearDropRules(floor)): GearDrop | null {
+  const { rare, epic, algorithm = 1, pool = DROP_POOL_1 } = odds;
+  // Only way 1 exists. A batch kept under a way this build does not know must not be paid by a guess.
+  if (algorithm !== 1) throw new Error(`gear drop way ${algorithm} is not known`);
+  if (pool.length === 0) throw new Error("gear drop pool is empty");
   const rng = new Rng(parseInt(cyrb53(`gear:${batchSeed}:${battle}`).slice(-8), 16));
   if (rng.int(100) >= odds.chance) return null;
-  const { rare, epic } = odds;
   const roll = rng.int(100);
-  return { line: DROP_LINES[rng.int(DROP_LINES.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
+  return { line: pool[rng.int(pool.length)]!, rarity: roll < epic ? "epic" : roll < epic + rare ? "rare" : "common" };
 }

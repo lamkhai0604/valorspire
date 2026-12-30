@@ -171,6 +171,8 @@ export class Hud {
     this.opened = open;
     this.panel.className = `panel is-${side}`;
     this.panel.replaceChildren(el("h2", "panel-title", title), ...body);
+    this.panel.tabIndex = 0;
+    this.panel.setAttribute("aria-label", title);
     this.panel.hidden = false;
     this.hint.hidden = true;
   }
