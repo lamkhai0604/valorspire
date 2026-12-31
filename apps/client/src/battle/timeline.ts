@@ -63,10 +63,10 @@ const SHOT: Timing = { windUp: 0.45, flight: 0.24, recover: 0.3 };
 const VOLLEY: Timing = { windUp: 0.5, flight: 0.36, recover: 0.3 };
 const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
   rhea: {
-    attack: { windUp: 0.36, flight: 0, recover: 0.36 },
-    a: { windUp: 0.42, flight: 0, recover: 0.4 },
-    b: { windUp: 0.45, flight: 0, recover: 0.4 },
-    ultimate: { windUp: 0.62, flight: 0, recover: 0.42 },
+    attack: { windUp: 0.46, flight: 0, recover: 0.52 },
+    a: { windUp: 0.54, flight: 0, recover: 0.62 },
+    b: { windUp: 0.54, flight: 0, recover: 0.66 },
+    ultimate: { windUp: 1, flight: 0, recover: 0.75 },
   },
   garrick: {
     attack: { windUp: 0.56, flight: 0, recover: 0.6 },
@@ -87,10 +87,10 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
     ultimate: { windUp: 0.66, flight: 0, recover: 0.62 },
   },
   lyra: {
-    attack: { windUp: 0.3, flight: 0.24, recover: 0.36 },
-    a: { windUp: 0.46, flight: 0, recover: 0.46 },
-    b: { windUp: 0.42, flight: 0, recover: 0.44 },
-    ultimate: { windUp: 0.62, flight: 0, recover: 0.7 },
+    attack: { windUp: 0.4, flight: 0.24, recover: 0.42 },
+    a: { windUp: 0.62, flight: 0, recover: 0.62 },
+    b: { windUp: 0.54, flight: 0, recover: 0.56 },
+    ultimate: { windUp: 0.95, flight: 0, recover: 0.9 },
   },
   seraphine: {
     attack: { windUp: 0.4, flight: 0.2, recover: 0.34 },
@@ -105,22 +105,22 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
     ultimate: { windUp: 0.68, flight: 0, recover: 0.72 },
   },
   elyra: {
-    attack: { windUp: 0.3, flight: 0.18, recover: 0.3 },
-    a: { windUp: 0.5, flight: 0.13, recover: 0.24 },
-    b: { windUp: 0.36, flight: 0.2, recover: 0.3 },
-    ultimate: { windUp: 0.4, flight: 0.35, recover: 0.3 },
+    attack: { windUp: 0.42, flight: 0.18, recover: 0.4 },
+    a: { windUp: 0.58, flight: 0.13, recover: 0.45 },
+    b: { windUp: 0.54, flight: 0.2, recover: 0.45 },
+    ultimate: { windUp: 0.72, flight: 0.35, recover: 0.5 },
   },
   mira: {
-    attack: { windUp: 0.3, flight: 0.35, recover: 0.3 },
-    a: { windUp: 0.42, flight: 0, recover: 0.4 },
-    b: { windUp: 0.42, flight: 0, recover: 0.4 },
-    ultimate: { windUp: 0.45, flight: 0.4, recover: 0.5 },
+    attack: { windUp: 0.42, flight: 0.35, recover: 0.4 },
+    a: { windUp: 0.56, flight: 0, recover: 0.56 },
+    b: { windUp: 0.5, flight: 0, recover: 0.6 },
+    ultimate: { windUp: 0.78, flight: 0.4, recover: 0.7 },
   },
   corin: {
-    attack: { windUp: 0.28, flight: 0.35, recover: 0.3 },
-    a: { windUp: 0.45, flight: 0.32, recover: 0.35 },
-    b: { windUp: 0.3, flight: 0.45, recover: 0.35 },
-    ultimate: { windUp: 0.4, flight: 0.5, recover: 0.5 },
+    attack: { windUp: 0.42, flight: 0.35, recover: 0.4 },
+    a: { windUp: 0.54, flight: 0.32, recover: 0.45 },
+    b: { windUp: 0.62, flight: 0.45, recover: 0.42 },
+    ultimate: { windUp: 0.86, flight: 0.5, recover: 0.6 },
   },
 };
 
