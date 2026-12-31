@@ -1,7 +1,13 @@
 import type { Facing } from "./facing.ts";
 import type { Point } from "./geometry.ts";
 
-export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick" | "sylas" | "seraphine";
+export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick" | "sylas" | "seraphine" | "lyra";
+
+/** Heroes shown from frames of a 3D model. The others still use their painted sheets. */
+export const MODEL_HEROES = ["kaelen", "lyra", "rhea", "sylas"] as const satisfies readonly HeroId[];
+export type ModelHero = (typeof MODEL_HEROES)[number];
+export type PaintedHero = Exclude<HeroId, ModelHero>;
+export const isModelHero = (id: HeroId): id is ModelHero => (MODEL_HEROES as readonly HeroId[]).includes(id);
 
 export interface HeroArt {
   id: HeroId;
@@ -10,6 +16,8 @@ export interface HeroArt {
   sheet: string;
   /** Walk cycle: one row per facing, WALK_FRAMES columns, WALK_CELL px cells, pivots scaled to match. */
   walkSheet: string;
+  /** Model heroes only: a standing loop, laid out like the walk sheet. */
+  idleSheet?: string;
   portrait: string;
   /** Map pixels per sheet pixel. Chosen so every body is HERO_HEIGHT tall. */
   scale: number;
@@ -33,10 +41,16 @@ export const walkFrame = (travelled: number): number => Math.floor((travelled / 
 export const HERO_HEIGHT = 85;
 
 const p = (x: number, y: number): Point => ({ x, y });
-const KAELEN = p(256, 440);
+/** Model frames share one camera, so every facing stands on the same spot and one scale fits them all. */
+const MODEL_SPOT = p(256, 440);
+const MODEL_PIVOTS: Record<Facing, Point> = { N: MODEL_SPOT, NE: MODEL_SPOT, E: MODEL_SPOT, SE: MODEL_SPOT, S: MODEL_SPOT, SW: MODEL_SPOT, W: MODEL_SPOT, NW: MODEL_SPOT };
+const MODEL_SCALE = 0.262;
+/** Standing frames per second. Sixteen frames make one slow breath. */
+const IDLE_FPS = 9;
+export const idleFrame = (seconds: number): number => Math.floor(seconds * IDLE_FPS) % WALK_FRAMES;
 
 /**
- * Every hero that has art, the four starters first. Pivots for Kaelen come from his atlas; the others
+ * Every hero that has art, the four starters first. The painted pivots
  * were measured from their sheets by hand. Corin's SW, W and NW frames
  * will be redrawn (the book is in the wrong hand).
  */
@@ -44,11 +58,12 @@ export const HEROES: readonly HeroArt[] = [
   {
     id: "kaelen",
     name: "Kaelen Veyr",
-    sheet: "kaelen-idle8.png",
+    sheet: "kaelen-idle8.webp",
     walkSheet: "kaelen-walk16.webp",
+    idleSheet: "kaelen-idle16.webp",
     portrait: "kaelen-portrait.webp",
-    scale: 0.2157,
-    pivots: { N: KAELEN, NE: KAELEN, E: KAELEN, SE: KAELEN, S: KAELEN, SW: KAELEN, W: KAELEN, NW: KAELEN },
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
     start: p(540, 540),
     startFacing: "SE",
   },
@@ -90,9 +105,10 @@ export const HEROES: readonly HeroArt[] = [
     name: "Rhea Voss",
     sheet: "rhea-idle8.webp",
     walkSheet: "rhea-walk16.webp",
+    idleSheet: "rhea-idle16.webp",
     portrait: "rhea-portrait.webp",
-    scale: 0.1977,
-    pivots: { N: p(256, 474), NE: p(256, 474), E: p(252, 480), SE: p(264, 474), S: p(256, 478), SW: p(250, 480), W: p(258, 480), NW: p(252, 474) },
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
     start: p(645, 392),
     startFacing: "SE",
   },
@@ -113,9 +129,10 @@ export const HEROES: readonly HeroArt[] = [
     name: "Sylas Nightveil",
     sheet: "sylas-idle8.webp",
     walkSheet: "sylas-walk16.webp",
+    idleSheet: "sylas-idle16.webp",
     portrait: "sylas-portrait.webp",
-    scale: 0.2,
-    pivots: { N: p(256, 470), NE: p(257, 473), E: p(246, 476), SE: p(262, 473), S: p(256, 476), SW: p(248, 476), W: p(264, 477), NW: p(251, 474) },
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
     start: p(645, 392),
     startFacing: "SE",
   },
@@ -128,6 +145,18 @@ export const HEROES: readonly HeroArt[] = [
     scale: 0.199,
     pivots: { N: p(256, 465), NE: p(262, 467), E: p(262, 469), SE: p(262, 465), S: p(258, 468), SW: p(252, 467), W: p(248, 469), NW: p(250, 468) },
     start: p(898, 636),
+    startFacing: "SE",
+  },
+  {
+    id: "lyra",
+    name: "Lyra Bellwyn",
+    sheet: "lyra-idle8.webp",
+    walkSheet: "lyra-walk16.webp",
+    idleSheet: "lyra-idle16.webp",
+    portrait: "lyra-portrait.webp",
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
+    start: p(1035, 473),
     startFacing: "SE",
   },
 ];

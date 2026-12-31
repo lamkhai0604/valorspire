@@ -11,11 +11,11 @@ import { drawRift } from "./rift-show.ts";
 import { STRINGS } from "../ui/strings.ts";
 import type { Point } from "../world/geometry.ts";
 import { FACINGS } from "../world/facing.ts";
-import { CELL, HERO_HEIGHT, HEROES, WALK_CELL, walkFrame, type HeroArt, type HeroId } from "../world/heroes.ts";
+import { CELL, HERO_HEIGHT, HEROES, MODEL_HEROES, WALK_CELL, isModelHero, walkFrame, type HeroArt, type HeroId, type ModelHero, type PaintedHero } from "../world/heroes.ts";
 import type { BaseArt } from "./base-scene.ts";
 import { Brush } from "./brush.ts";
+import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame } from "./hero-clips.ts";
 import { RIG, RIG_DENSITY, RIG_FEET, drawRig, type RigAction } from "./hero-rig.ts";
-import { paintShields, shieldTier, type ShieldLooks } from "./shield-looks.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
 import { cutFrame, loadImage, loadTexture } from "./textures.ts";
 
@@ -55,10 +55,10 @@ export interface BattleArt {
   /** By floor number. */
   arenas: Record<number, Texture>;
   elyraWalk: Texture[];
-  /** What hero-rig.ts moves: Kaelen's separate parts, and the standing picture of the others. */
-  rigs: Record<HeroId, CanvasImageSource>;
-  /** Kaelen's shield in each gear tier. */
-  shields: ShieldLooks;
+  /** What hero-rig.ts moves for the painted heroes. */
+  rigs: Record<PaintedHero, CanvasImageSource>;
+  /** Frames of the heroes made from 3D models, in the order of hero-clips.json. */
+  acts: Record<ModelHero, Texture[]>;
   monsters: Record<MonsterId, Record<keyof MonsterArt["frames"], Texture>>;
 }
 
@@ -68,16 +68,14 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
     const pose = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => cutFrame(sheet, x, y, width, height);
     return { stand: pose(art.frames.stand), crouch: pose(art.frames.crouch), leap: pose(art.frames.leap) };
   };
-  const [elyra, kaelenParts, elyraStand, miraStand, corinStand, rheaParts, garrickPoses, sylasPoses, seraphinePoses, monsters, ...arenas] = await Promise.all([
+  const [elyra, elyraStand, miraStand, corinStand, garrickPoses, seraphinePoses, acts, monsters, ...arenas] = await Promise.all([
     loadTexture(artUrl("elyra-battle.webp")),
-    loadImage(artUrl("kaelen-parts.webp")),
     loadStanding(artUrl, "elyra"),
     loadStanding(artUrl, "mira"),
     loadStanding(artUrl, "corin"),
-    loadImage(artUrl("rhea-parts.webp")),
     loadImage(artUrl("garrick-poses.webp")),
-    loadImage(artUrl("sylas-poses.webp")),
     loadImage(artUrl("seraphine-poses.webp")),
+    Promise.all(MODEL_HEROES.map(async (id) => [id, await loadActs(artUrl, id)] as const)),
     Promise.all(Object.entries(MONSTERS).map(async ([id, art]) => [id, await loadMonster(art)] as const)),
     ...PLAYABLE_FLOORS.map((floor) => loadTexture(artUrl(arenaFile(floor)))),
   ]);
@@ -85,10 +83,15 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
   return {
     arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
     elyraWalk: Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL)),
-    shields: paintShields(kaelenParts),
-    rigs: { kaelen: kaelenParts, elyra: elyraStand, mira: miraStand, corin: corinStand, rhea: rheaParts, garrick: garrickPoses, sylas: sylasPoses, seraphine: seraphinePoses },
+    rigs: { elyra: elyraStand, mira: miraStand, corin: corinStand, garrick: garrickPoses, seraphine: seraphinePoses },
+    acts: Object.fromEntries(acts) as BattleArt["acts"],
     monsters: Object.fromEntries(monsters) as BattleArt["monsters"],
   };
+}
+
+async function loadActs(artUrl: (file: string) => string, id: ModelHero): Promise<Texture[]> {
+  const sheet = await loadTexture(artUrl(`${id}-acts.webp`));
+  return framesOf(id).map(([x, y, width, height]) => cutFrame(sheet, x, y, width, height));
 }
 
 /** The south-east cell of a hero's standing sheet, on its own canvas. */
@@ -109,7 +112,7 @@ interface UnitView {
   shadow: Graphics;
   body: Sprite;
   bar: Graphics;
-  /** Heroes only: their moving picture. */
+  /** Painted heroes only: their moving picture. */
   rig: Layer | null;
   /** Trails behind the real value, so the player sees how much a blow took. */
   shownHp: number;
@@ -205,7 +208,7 @@ export class BattleScene {
     const bar = new Graphics();
     root.addChild(shadow, body, bar);
     this.unitLayer.addChild(root);
-    const rig = hero ? makeLayer(RIG.width * RIG_DENSITY, RIG.height * RIG_DENSITY) : null;
+    const rig = hero && !isModelHero(hero.id) ? makeLayer(RIG.width * RIG_DENSITY, RIG.height * RIG_DENSITY) : null;
     return { unit, hero, monster, root, shadow, body, bar, rig, shownHp: unit.maxHp };
   }
 
@@ -295,6 +298,8 @@ export class BattleScene {
   /** Picks the picture for a hero and returns its scale. */
   private dressHero(view: UnitView, hero: HeroArt, pose: Pose, t: number): number {
     const { body } = view;
+    const { id } = hero;
+    if (isModelHero(id)) return this.dressModel(view, id, pose, t);
     const scale = hero.scale * GROW;
     if (pose.clip === "walk") {
       const steps = walkFrame(pose.progress / GROW);
@@ -312,14 +317,27 @@ export class BattleScene {
     brush.g.setTransform(1, 0, 0, 1, 0, 0);
     brush.g.clearRect(0, 0, canvas.width, canvas.height);
     brush.g.setTransform(RIG_DENSITY, 0, 0, RIG_DENSITY, 0, 0);
-    const wears = view.unit.look.type === "hero" ? view.unit.look.wears : [];
-    const tier = shieldTier(wears);
-    drawRig(brush, hero.id, this.art.battle.rigs[hero.id], this.action(view.unit.uid, t), this.clock, view.unit.slot, tier ? (this.art.battle.shields[tier] ?? null) : null);
+    drawRig(brush, id, this.art.battle.rigs[id], this.action(view.unit.uid, t), this.clock, view.unit.slot);
     texture.source.update();
-    const feet = RIG_FEET[hero.id];
+    const feet = RIG_FEET[id];
     body.anchor.set((RIG.left + feet.x) / RIG.width, (RIG.top + feet.y) / RIG.height);
     body.texture = texture;
     return scale / RIG_DENSITY;
+  }
+
+  /** Picks the frame of a hero made from a 3D model. */
+  private dressModel({ unit, body }: UnitView, id: ModelHero, pose: Pose, t: number): number {
+    const action = pose.clip === "stand" || pose.clip === "act" ? this.action(unit.uid, t) : null;
+    const index =
+      pose.clip === "fall" ? fallFrame(id, pose.progress)
+      : pose.clip === "cheer" ? loopFrame(id, "cheer", pose.progress + unit.slot * 0.2)
+      : pose.clip === "walk" ? loopFrame(id, "run", pose.progress)
+      : action ? actionFrame(id, action)
+      : loopFrame(id, "idle", this.clock + unit.slot * 0.4);
+    const [, , width, height, footX, footY] = framesOf(id)[index]!;
+    body.anchor.set(footX / width, footY / height);
+    body.texture = this.art.battle.acts[id][index]!;
+    return BATTLE_HERO_HEIGHT / CLIP_HERO_HEIGHT;
   }
 
   private dressMonster(body: Sprite, id: MonsterId, pose: Pose): number {
@@ -344,7 +362,10 @@ export class BattleScene {
     if (counter) return { move: "counter", age: t - counter.at, cue: 0, length: 0.34 };
     if (this.timeline.shieldAt(uid, t)?.skill === "H08-A") return { move: "guard", age: 1, cue: 1, length: 2 };
     const hurt = this.timeline.sinceHurt(uid, t);
-    return hurt < 0.18 ? { move: "hurt", age: hurt, cue: 1, length: 0.18 } : null;
+    // A model has a drawn-out flinch; a painted picture only tips back.
+    const look = this.views.find((v) => v.unit.uid === uid)?.hero?.id;
+    const length = look && isModelHero(look) ? 0.32 : 0.18;
+    return hurt < length ? { move: "hurt", age: hurt, cue: 1, length } : null;
   }
 
   /** Clears a layer and sets it up in the effects' own units. */

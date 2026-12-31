@@ -9,12 +9,6 @@ export const STRINGS = {
   hint: "Tap a path to walk. Tap a building to visit it.",
   party: "Party",
   close: "Close",
-  lookTitle: "In battle",
-  lookNow: "Now",
-  lookOff: "Taken off",
-  lookWith: "With this piece",
-  lookLoading: "Drawing the battle look…",
-  lookMissing: "The battle look could not be drawn here.",
   loading: "Opening the gates…",
   artMissing: "The game art is missing",
   artMissingHelp: "Run npm run art:sync -- <path to ai-workspace>, then reload the page.",
@@ -209,11 +203,12 @@ export const HERO_ANSWER: Record<HeroId, string> = {
   rhea: "Three notes. I heard them. I am coming.",
   garrick: "Took you long enough. Now, which wall needs holding?",
   sylas: "You said it out loud. How careless. I like you.",
+  lyra: "There. Someone finally kept the beat.",
   seraphine: "Late frost. Even forgotten bulbs come up again.",
 };
 
 /** Fixed classes from the hero registry. */
-export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker", sylas: "Assassin", seraphine: "Mage" };
+export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker", sylas: "Assassin", lyra: "Support", seraphine: "Mage" };
 
 export interface BuildingText {
   name: string;

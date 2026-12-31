@@ -154,6 +154,18 @@ const WORDS: Record<HeroId, (kit: HeroKit) => Words> = {
       talent: ["talent", `Deals ${talentPct(k)}% more to enemies who are already chilled.`],
     };
   },
+  lyra: (k) => {
+    const res = passive(k, "resonance");
+    const encore = k.talent.type === "encore" ? k.talent : null;
+    return {
+      attack: ["prism", `Hits the nearest enemy for ${damage(k.attack)}.`],
+      a: ["bell", `Raises every ally's attack and magic by ${part(k.a, "empower").pct}% for ${seconds(part(k.a, "empower").ticks)}.`],
+      b: ["clock", `Another ally with the highest attack or magic acts ${part(k.b, "haste").pct}% faster for ${seconds(part(k.b, "haste").ticks)}. Not used when she stands alone.`],
+      ultimate: ["echo", `For ${seconds(part(k.ultimate, "echo").ticks)}, each ally's next basic attack that deals damage adds one hit of ${part(k.ultimate, "echo").matkPct}% of her magic. One extra hit per ally. Skills never add one.`],
+      passive: ["guard", `When another ally uses an ultimate, shields the most hurt ally for ${res.matkPct}% of her magic, for ${seconds(res.ticks)}. Ready again after ${seconds(res.cooldownTicks)}.`],
+      talent: ["talent", `${k.a.name} lasts ${talentPct(k)} s longer when at least ${encore?.minAllies ?? 0} allies, Lyra included, are standing.`],
+    };
+  },
 };
 const talentPct = ({ talent }: HeroKit): number => {
   switch (talent.type) {
@@ -168,20 +180,9 @@ const talentPct = ({ talent }: HeroKit): number => {
   }
 };
 
-/** Lyra and Aurel: written now from their kits, shown once their art joins the roster. */
+/** Lyra waits for the roster, Aurel for the roster and his battle art. */
 const UPCOMING_WORDS: Readonly<Record<string, (kit: HeroKit) => Words>> = {
-  H07: (k) => {
-    const res = passive(k, "resonance");
-    const encore = k.talent.type === "encore" ? k.talent : null;
-    return {
-      attack: ["prism", `Hits the nearest enemy for ${damage(k.attack)}.`],
-      a: ["bell", `Raises every ally's attack and magic by ${part(k.a, "empower").pct}% for ${seconds(part(k.a, "empower").ticks)}.`],
-      b: ["clock", `Another ally with the highest attack or magic acts ${part(k.b, "haste").pct}% faster for ${seconds(part(k.b, "haste").ticks)}. Not used when she stands alone.`],
-      ultimate: ["echo", `For ${seconds(part(k.ultimate, "echo").ticks)}, each ally's next basic attack that deals damage adds one hit of ${part(k.ultimate, "echo").matkPct}% of her magic. One extra hit per ally. Skills never add one.`],
-      passive: ["guard", `When another ally uses an ultimate, shields the most hurt ally for ${res.matkPct}% of her magic, for ${seconds(res.ticks)}. Ready again after ${seconds(res.cooldownTicks)}.`],
-      talent: ["talent", `${k.a.name} lasts ${talentPct(k)} s longer when at least ${encore?.minAllies ?? 0} allies, Lyra included, are standing.`],
-    };
-  },
+  H07: WORDS.lyra,
   H10: (k) => {
     const steady = passive(k, "steadyHands");
     const when = k.ultimate.when as Extract<KitAction["when"], { type: "allyBelow" }>;
@@ -288,6 +289,15 @@ export const HERO_PROFILES: Record<HeroId, HeroProfile> = {
     place: "Any rank. He reaches the enemy’s rear by himself, but falls quickly in front.",
     tint: "#a9a0c6",
     art: "sylas-master.webp",
+  },
+  // Title and story are a first draft until the story lead writes hers.
+  lyra: {
+    title: "The Star Harpist",
+    story: ["Lyra tunes her harp to the people beside her, never to the stars. When a friend finds the rhythm, the whole party moves with it.", "She came to the Spire because one voice went missing from the evening song."],
+    carries: "Floating concert harp",
+    place: "Rear rank. The more allies stand with her, the more she gives.",
+    tint: "#b8b4dc",
+    art: "lyra-master.webp",
   },
   seraphine: {
     title: "The Winter Botanist",

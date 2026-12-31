@@ -1,5 +1,5 @@
 import type { Move } from "../battle/timeline.ts";
-import type { HeroId } from "../world/heroes.ts";
+import type { PaintedHero } from "../world/heroes.ts";
 import { Brush, TAU, clamp01, ease } from "./brush.ts";
 
 /** What a hero is doing: seconds since the move began, and when it lands or lets go. */
@@ -16,151 +16,26 @@ export const RIG = { left: 110, top: 150, width: 760, height: 690 } as const;
 /** Canvas pixels per art pixel. */
 export const RIG_DENSITY = 0.75;
 /** Ground contact between the boots. */
-export const RIG_FEET: Record<HeroId, { x: number; y: number }> = { kaelen: { x: 258, y: 440 }, elyra: { x: 263, y: 457 }, corin: { x: 263, y: 457 }, mira: { x: 260, y: 466 }, rhea: { x: 264, y: 474 }, garrick: { x: 256, y: 440 }, sylas: { x: 256, y: 440 }, seraphine: { x: 256, y: 440 } };
-
-const PARTS = ["body", "head", "arm", "sword", "shield", "foot", "scarf"] as const;
-type Part = (typeof PARTS)[number];
-/** Kaelen's parts lie side by side in one strip, each in its own full-size cell. */
-const PART_CELL = { width: 490, height: 440 } as const;
+export const RIG_FEET: Record<PaintedHero, { x: number; y: number }> = { elyra: { x: 263, y: 457 }, corin: { x: 263, y: 457 }, mira: { x: 260, y: 466 }, garrick: { x: 256, y: 440 }, seraphine: { x: 256, y: 440 } };
 
 /**
- * Moves a hero's painted picture. Kaelen has separate parts from ChatGPT's
- * motion study. The others are cut from their standing picture, with drawn
- * arms, bow and book until painted parts exist (motion V3).
+ * Moves a hero's painted picture: painted poses for Garrick and Seraphine, and for
+ * the others a cut of their standing picture with drawn arms, bow and book. Heroes
+ * made from 3D models have frames instead, see hero-clips.ts.
  */
-export function drawRig(brush: Brush, hero: HeroId, art: CanvasImageSource, action: RigAction | null, clock: number, phase: number, shield: CanvasImageSource | null = null): void {
+export function drawRig(brush: Brush, hero: PaintedHero, art: CanvasImageSource, action: RigAction | null, clock: number, phase: number): void {
   const { g } = brush;
   g.save();
   g.translate(RIG.left, RIG.top);
   g.lineJoin = "round";
   g.lineCap = "round";
-  if (hero === "kaelen") {
-    g.translate(RIG_FEET.kaelen.x, RIG_FEET.kaelen.y);
-    drawKaelen(brush, art, action, clock, shield);
-  } else if (hero === "rhea") drawRhea(brush, art, action, clock);
-  else if (hero === "garrick" || hero === "sylas" || hero === "seraphine") drawPosed(brush, hero, art, action, clock);
+  if (hero === "garrick" || hero === "seraphine") drawPosed(brush, hero, art, action, clock);
   else drawCut(brush, hero, art, action, clock, phase);
   g.restore();
 }
 
-/** `shield` replaces the painted shield cell with a gear look of the same size, so it moves with the same transform. */
-function drawKaelen(brush: Brush, art: CanvasImageSource, action: RigAction | null, clock: number, shield: CanvasImageSource | null): void {
-  const { g } = brush;
-  const move = action?.move;
-  let wind = 0;
-  let act = 0;
-  let walk = 0;
-  let pendant = 0;
-  if (action) {
-    const { age, cue } = action;
-    const swing = ease((age - (cue - 0.2)) / 0.2);
-    wind = Math.max(0, ease(age / (cue - 0.18)) - swing);
-    act = Math.max(0, swing - ease((age - cue - 0.1) / 0.4));
-    if (move === "attack" || move === "a") walk = age < cue ? age / cue : 1 - clamp01((age - cue - 0.08) / 0.34);
-    if (move === "ultimate") pendant = ease(age / 0.4) * (1 - ease((age - cue - 0.4) / 0.5));
-  }
-  const at = (x: number, y: number, degrees: number, draw: () => void, sx = 1, sy = 1) => {
-    g.save();
-    g.translate(x, y);
-    g.rotate((degrees * Math.PI) / 180);
-    g.scale(sx, sy);
-    draw();
-    g.restore();
-  };
-  const part = (name: Part, x: number, y: number) =>
-    name === "shield" && shield ? g.drawImage(shield, x, y) : g.drawImage(art, PARTS.indexOf(name) * PART_CELL.width, 0, PART_CELL.width, PART_CELL.height, x, y, PART_CELL.width, PART_CELL.height);
-
-  const stride = Math.sin(walk * TAU) * 25;
-  const bash = move === "a" ? act : 0;
-  g.scale(0.98, 0.98);
-  at(32 + stride, -73, 0, () => part("foot", -367, -329));
-  at(-50 - stride, -64, -6, () => part("foot", -367, -329), -1);
-  const lean = -8 * wind + act * (move === "a" ? 17 : move === "ultimate" ? 11 : 6);
-  at(0, -80 + wind * 10, lean, () => {
-    at(-49, -120, 9 * Math.sin(clock * 5) + wind * 28, () => part("scarf", -285, -201));
-    const hand = { x: 90 + 96 * bash, y: -72 - 44 * bash };
-    brush.line({ x: 65, y: -98 }, hand, "#271b19", 38, 1);
-    brush.line({ x: 65, y: -98 }, hand, "#76523c", 26, 1);
-    at(87 + 105 * bash + wind * 14, -82 - 44 * bash, -13 * wind - 7 * bash, () => part("shield", -421, -261), 1 + 0.48 * bash, 1 + 0.48 * bash);
-    g.fillStyle = "#392a25";
-    g.beginPath();
-    g.ellipse(10, -51, 49, 64, 0, 0, TAU);
-    g.fill();
-    part("body", -335, -324);
-    at(21, -108, act * 5, () => part("head", -356, -216));
-    const back = move === "attack" ? 92 : move === "ultimate" ? 57 : move === "b" ? 52 : 22;
-    const forward = move === "attack" ? 75 : move === "b" ? 57 : move === "ultimate" ? 17 : 8;
-    at(-44, -94, back * wind - forward * act, () => {
-      part("arm", -291, -230);
-      const wristBack = move === "attack" ? 67 : move === "ultimate" ? 86 : 28;
-      const wristForward = move === "ultimate" ? 65 : move === "attack" ? 55 : move === "b" ? 7 : 0;
-      at(-26, 86, wristBack * wind + wristForward * act, () => {
-        part("sword", -265, -316);
-        g.fillStyle = "#543624";
-        g.beginPath();
-        g.arc(0, -1, 13, 0, TAU);
-        g.fill();
-      });
-    });
-    if (pendant > 0) {
-      brush.glow({ x: 39, y: -65 }, 90, "255,217,130", pendant);
-      g.globalAlpha = pendant;
-      g.fillStyle = "#fffee0";
-      g.beginPath();
-      g.arc(39, -65, 10, 0, TAU);
-      g.fill();
-      g.globalAlpha = 1;
-    }
-  });
-}
-
-/** Turns a value between marks: [time, value] pairs in order, eased. */
-function track(t: number, marks: ReadonlyArray<readonly [number, number]>): number {
-  let before = marks[0]!;
-  for (const mark of marks) {
-    if (t < mark[0]) return before[1] + (mark[1] - before[1]) * ease((t - before[0]) / Math.max(0.001, mark[0] - before[0]));
-    before = mark;
-  }
-  return before[1];
-}
-
-/** Rhea: her standing picture with the sword arm cut free, so it swings around the shoulder like a clock hand. */
-function drawRhea(brush: Brush, art: CanvasImageSource, action: RigAction | null, clock: number): void {
-  const { g } = brush;
-  const { move, age = 0, cue = 1, length = 2 } = action ?? {};
-  let arm = Math.sin(clock * 2) * 1.5;
-  let lean = 0;
-  let sink = 0;
-  if (move === "attack" || move === "a") {
-    // From behind her back to the front, wider for Cleave.
-    const back = move === "a" ? 118 : 92;
-    const front = move === "a" ? -88 : -58;
-    arm = track(age, [[0, 0], [cue * 0.62, back], [cue, -8], [cue + 0.07, front], [cue + 0.18, front], [length, 0]]);
-    lean = track(age, [[0, 0], [cue * 0.62, -9], [cue, 11], [cue + 0.18, 9], [length, 0]]);
-  } else if (move === "b") {
-    // Overhead, then straight down with her weight behind it.
-    arm = track(age, [[0, 0], [cue * 0.66, -168], [cue * 0.8, -174], [cue, -30], [cue + 0.06, 6], [length, 0]]);
-    lean = track(age, [[0, 0], [cue * 0.7, -8], [cue, 14], [cue + 0.2, 10], [length, 0]]);
-    sink = track(age, [[0, 0], [cue, 0], [cue + 0.05, 12], [cue + 0.2, 8], [length, 0]]);
-  } else if (move === "ultimate") {
-    // One full turn of the hour hand.
-    arm = track(age, [[0, 0], [cue * 0.45, 70], [cue, -290], [cue + 0.1, -360], [length, -360]]);
-    lean = track(age, [[0, 0], [cue * 0.45, -8], [cue, 12], [cue + 0.15, 8], [length, 0]]);
-    sink = track(age, [[0, 0], [cue, 0], [cue + 0.05, 16], [cue + 0.2, 10], [length, 0]]);
-  } else if (move === "hurt") lean = -7 * (1 - age / length);
-  const feet = RIG_FEET.rhea;
-  g.translate(feet.x, feet.y + sink);
-  g.rotate((lean * Math.PI) / 180);
-  g.scale(1, 1 - sink * 0.004);
-  g.translate(-feet.x, -feet.y);
-  g.drawImage(art, 0, 0, 512, 512, 0, 0, 512, 512);
-  g.translate(206, 230);
-  g.rotate((arm * Math.PI) / 180);
-  g.drawImage(art, 512, 0, 512, 512, -206, -230, 512, 512);
-}
-
 /** Heroes whose sheet H has seven painted poses, one 512 px cell each. */
-type PosedHero = "garrick" | "sylas" | "seraphine";
+type PosedHero = "garrick" | "seraphine";
 interface Pose {
   /** Column on the sheet. */
   cell: number;
@@ -173,7 +48,6 @@ interface Pose {
 }
 const POSES = {
   garrick: { rest: { cell: 0, pop: 0.03 }, swing: { cell: 1, pop: 0.09 }, brace: { cell: 2, pop: -0.1 }, recoil: { cell: 3, pop: 0.03 }, counterblow: { cell: 4, pop: 0.03 }, slam: { cell: 5, pop: -0.1 }, recovery: { cell: 6, pop: 0.03 } },
-  sylas: { rest: { cell: 0, pop: 0.02 }, cross: { cell: 1, pop: 0.06 }, crouch: { cell: 2, pop: -0.1 }, dash: { cell: 3, pop: 0.05 }, slash: { cell: 4, pop: -0.05 }, lunge: { cell: 5, pop: -0.06 }, guard: { cell: 6, pop: 0.03 } },
   seraphine: { rest: { cell: 0, pop: 0.02 }, ready: { cell: 1, pop: 0.04 }, shards: { cell: 2, pop: -0.05 }, sigil: { cell: 3, pop: 0.04, mirror: true }, plant: { cell: 4, pop: -0.05 }, winter: { cell: 5, pop: 0.1, grow: 1 / 0.86 }, calm: { cell: 6, pop: 0.02 } },
 } as const satisfies Record<PosedHero, Record<string, Pose>>;
 type Steps<H extends PosedHero> = ReadonlyArray<readonly [from: number, pose: keyof (typeof POSES)[H]]>;
@@ -185,14 +59,6 @@ function garrickSteps(move: RigAction["move"] | undefined, cue: number, length: 
   if (move === "ultimate") return [[0, "brace"], [cue * 0.32, "swing"], [cue - 0.06, "slam"], [cue + 0.42, "recovery"]];
   if (move === "counter") return [[0, "counterblow"]];
   return [[0, move === "hurt" ? "recoil" : "rest"]];
-}
-
-function sylasSteps(move: RigAction["move"] | undefined, cue: number, length: number): Steps<"sylas"> {
-  if (move === "attack") return [[0, "crouch"], [cue * 0.42, "dash"], [cue - 0.05, "slash"], [cue + 0.2, "guard"], [length - 0.06, "rest"]];
-  if (move === "a") return [[0, "cross"], [cue * 0.36, "dash"], [cue - 0.05, "slash"], [cue + 0.2, "guard"], [length - 0.06, "rest"]];
-  if (move === "b") return [[0, "crouch"], [cue * 0.42, "dash"], [cue - 0.05, "lunge"], [cue + 0.24, "guard"], [length - 0.06, "rest"]];
-  if (move === "ultimate") return [[0, "cross"], [cue * 0.4, "dash"], [cue - 0.05, "lunge"], [cue + 0.12, "slash"], [cue + 0.28, "guard"]];
-  return [[0, move === "hurt" ? "guard" : "rest"]];
 }
 
 function seraphineSteps(move: RigAction["move"] | undefined, cue: number, length: number): Steps<"seraphine"> {
@@ -211,7 +77,7 @@ function drawPosed(brush: Brush, hero: PosedHero, art: CanvasImageSource, action
     const [from, name] = steps.filter(([start]) => age >= start).at(-1) ?? steps[0]!;
     return [from, POSES[id][name] as Pose];
   };
-  const [from, pose] = hero === "garrick" ? pick("garrick", garrickSteps(move, cue, length)) : hero === "sylas" ? pick("sylas", sylasSteps(move, cue, length)) : pick("seraphine", seraphineSteps(move, cue, length));
+  const [from, pose] = hero === "garrick" ? pick("garrick", garrickSteps(move, cue, length)) : pick("seraphine", seraphineSteps(move, cue, length));
   const since = age - from;
   const pop = move && since < 0.13 ? 1 - since / 0.13 : 0;
   const breath = move ? 0 : Math.sin(clock * 2.4) * 0.008;

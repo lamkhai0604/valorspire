@@ -80,6 +80,12 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
     b: { windUp: 0.5, flight: 0, recover: 0.36 },
     ultimate: { windUp: 0.6, flight: 0, recover: 0.4 },
   },
+  lyra: {
+    attack: { windUp: 0.3, flight: 0.24, recover: 0.36 },
+    a: { windUp: 0.46, flight: 0, recover: 0.46 },
+    b: { windUp: 0.42, flight: 0, recover: 0.44 },
+    ultimate: { windUp: 0.62, flight: 0, recover: 0.7 },
+  },
   seraphine: {
     attack: { windUp: 0.2, flight: 0.24, recover: 0.3 },
     a: { windUp: 0.36, flight: 0.24, recover: 0.36 },
@@ -120,6 +126,9 @@ export const isCloseMove = (cue: Cue): boolean => cue.hero !== null && (CLOSE_MO
 const IN_PLACE: ReadonlySet<string> = new Set(["M07-S"]);
 export const isInPlace = (cue: Cue): boolean => cue.hero === null && cue.skill !== null && IN_PLACE.has(cue.skill);
 
+/** The skill whose charge an ally's basic attack sets off. */
+const ECHO = "H07-U";
+
 /** Passives answer someone else's action, so they are no action of their own. */
 const isPassive = (skill: string): boolean => skill.endsWith("-P");
 
@@ -148,6 +157,8 @@ export class Timeline {
   readonly counters: Array<{ at: number; from: string; to: string }> = [];
   /** Second cuts: part of the same action, so they have no pose of their own. */
   readonly cuts: Array<{ at: number; to: string }> = [];
+  /** Extra hits an ally's blow carries for Lyra: hers in the log, but no action of hers. */
+  readonly echoes: Array<{ at: number; from: string; to: string }> = [];
   /** Survival waves after the first, and the guest hero: when each unit comes onto the field. Everyone else is there from the start. */
   readonly arrivals = new Map<string, number>();
   /** When each wave came, in order. */
@@ -208,6 +219,7 @@ export class Timeline {
         case "skill":
           // Monsters have no cast event, so their blow is the action.
           if (e.type === "skill" && e.skill === "H06-P") this.cuts.push({ at, to: e.dst });
+          else if (e.type === "skill" && e.skill === ECHO) this.echoes.push({ at, from: e.src, to: e.dst });
           else if (e.type === "skill" && isPassive(e.skill)) this.counters.push({ at, from: e.src, to: e.dst });
           else if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", e.type === "skill" ? e.skill : null, at, e.dst);
           if (open?.unit === e.src) reach(e.dst);
@@ -238,7 +250,7 @@ export class Timeline {
           break;
         case "status":
           // Speed changes touch both sides and are not what the action aims at.
-          if (e.status !== "haste" && e.status !== "slow" && e.status !== "fortify") reach(e.dst);
+          if ((e.status !== "haste" || e.skill === "H07-B") && e.status !== "slow" && e.status !== "fortify") reach(e.dst);
           this.endStatus(e.dst, e.status, at);
           push(this.statuses, e.dst, { status: e.status, src: e.src, skill: e.skill, from: at, until: seconds(e.until) });
           break;

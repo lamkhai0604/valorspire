@@ -1,5 +1,6 @@
 import { lerp, type Point } from "../world/geometry.ts";
 import { MONSTERS } from "./monsters.ts";
+import { isModelHero } from "../world/heroes.ts";
 import type { UnitInfo } from "./setup.ts";
 import { isCloseMove, isInPlace, type Cue, type Timeline } from "./timeline.ts";
 
@@ -21,7 +22,7 @@ const ENTRANCE_DISTANCE = 520;
 const ARRIVAL_SECONDS = 1.1;
 
 /** "act" is a hero's own moving picture, see hero-rig.ts. */
-export type Clip = "stand" | "walk" | "act" | "crouch" | "leap";
+export type Clip = "stand" | "walk" | "act" | "crouch" | "leap" | "fall" | "cheer";
 
 export interface Pose {
   x: number;
@@ -33,7 +34,7 @@ export interface Pose {
   stretchX: number;
   stretchY: number;
   clip: Clip;
-  /** 0..1 through the clip; for "walk", the distance walked in arena pixels. */
+  /** 0..1 through the clip; for "walk", the distance walked in arena pixels; for "cheer", seconds. */
   progress: number;
   alpha: number;
 }
@@ -108,7 +109,7 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
   if (died !== undefined && t >= died) {
     // It falls where it was, even if that was in the middle of a leap.
     const last = fightPose(unit, timeline, positions, died - 1e-6, clock)!;
-    return fall(unit, { ...still(last), lift: last.lift * (1 - clamp01((t - died) / 0.15)) }, (t - died) / 0.45);
+    return fall(unit, { ...still(last), lift: last.lift * (1 - clamp01((t - died) / 0.15)) }, (t - died) / (hasModel(unit) ? 1.5 : 0.45));
   }
 
   const cue = timeline.cueAt(unit.uid, t);
@@ -147,7 +148,7 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
       // A leap that lands with the blow.
       return { ...base, clip: "act", lift: Math.sin(clamp01((windUp - 0.35) / 0.65) * Math.PI) * 74 * (t < cue.impact ? 1 : 0) };
     }
-    const raise = cue.hero === "kaelen" || cue.hero === "garrick" || cue.hero === "seraphine" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
+    const raise = cue.hero === "kaelen" || cue.hero === "garrick" || cue.hero === "seraphine" || cue.hero === "lyra" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
     return { ...base, clip: "act", lift: raise * 8 };
   }
 
@@ -195,8 +196,12 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
 /** Measured from the unit's post, not from where it is, so the answer never changes in the middle of a blow. */
 const isFar = (unit: UnitInfo, reach: Point): boolean => Math.hypot(reach.x - postOf(unit).x, reach.y - postOf(unit).y) > 380;
 
+const hasModel = (unit: UnitInfo): boolean => unit.look.type === "hero" && isModelHero(unit.look.hero);
+
 function fall(unit: UnitInfo, pose: Pose, k: number): Pose | null {
   if (k >= 1) return null;
+  // The model staggers, drops and lies there a moment before it fades.
+  if (hasModel(unit)) return { ...pose, clip: "fall", progress: clamp01(k / 0.6), alpha: 1 - ease((k - 0.75) / 0.25) };
   if (unit.look.type === "monster") return { ...pose, clip: "crouch", stretchX: 1 + 0.5 * k, stretchY: 1 - 0.8 * ease(k), alpha: 1 - ease((k - 0.3) / 0.7) };
   return { ...pose, tilt: -1.2 * ease(k), alpha: 1 - ease((k - 0.4) / 0.6) };
 }
@@ -204,6 +209,7 @@ function fall(unit: UnitInfo, pose: Pose, k: number): Pose | null {
 /** After a win the party hops in place. `since` is real time since the fight ended. */
 export function cheerPose(unit: UnitInfo, pose: Pose, since: number): Pose {
   if (unit.side !== "ally") return pose;
+  if (hasModel(unit)) return { ...pose, clip: "cheer", progress: since };
   return { ...pose, lift: Math.abs(Math.sin(since * 4.2 + unit.slot * 0.7)) * 20 };
 }
 

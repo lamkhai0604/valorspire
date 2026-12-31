@@ -115,6 +115,33 @@ function flake({ g }: Brush, x: number, y: number, r: number, colour: string, al
   g.stroke();
   g.restore();
 }
+const ROSE = "#ff9fc4";
+const TUNES = [GOLD, "#b9a2ff", MOTH] as const;
+
+/** A music note, Lyra's sign, with a dark edge so it reads on grass. */
+function note({ g }: Brush, p: Point, size: number, colour: string, alpha: number, lean = 0): void {
+  if (alpha <= 0) return;
+  g.save();
+  g.translate(p.x, p.y);
+  g.rotate(lean);
+  g.scale(size, size);
+  g.globalAlpha = Math.min(1, alpha);
+  g.lineCap = "round";
+  for (const [paint, grow] of [["#2b2350", 4], [colour, 0]] as const) {
+    g.strokeStyle = paint;
+    g.fillStyle = paint;
+    g.lineWidth = 3.4 + grow;
+    g.beginPath();
+    g.moveTo(6, 6);
+    g.lineTo(6, -19);
+    g.quadraticCurveTo(17, -15, 14, -4);
+    g.stroke();
+    g.beginPath();
+    g.ellipse(0, 7, 7.5 + grow / 2, 5.4 + grow / 2, -0.35, 0, TAU);
+    g.fill();
+  }
+  g.restore();
+}
 const ease01 = (k: number): number => k * k * (3 - 2 * k);
 
 /** Repeatable scatter, so a paused or reloaded battle looks the same. */
@@ -406,6 +433,77 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
       shake(cue.impact, 7);
       spikes(cue.impact - 0.03, () => feet(cue.target), 104, 5, 0.8);
       frostBurst(cue.impact, cue.target, 1.25);
+    },
+    "lyra.attack": (cue) => {
+      const start = hand(cue.unit, 34, -84);
+      add(cue.release, cue.impact - cue.release, (b, k) => {
+        const q = body(cue.target);
+        for (let i = 3; i >= 0; i--) {
+          const at = Math.max(0, k - i * 0.09);
+          const now = along(start(), q, at, 30);
+          if (i > 0) b.glow(now, 20 - i * 3, "200,180,255", 0.5);
+          else note(b, now, 1.05, GOLD, 1, Math.sin(k * 9) * 0.3);
+        }
+      });
+      add(cue.impact, 0.4, (b, k) => b.ring(body(cue.target), 14 + 56 * k, TUNES[1], 6 * (1 - k), 1 - k));
+      burst(cue.impact, () => body(cue.target), GOLD, 8);
+    },
+    "lyra.a": (cue) => {
+      add(cue.impact - 0.05, 0.75, (b, k) => b.ring(feet(cue.unit), 30 + 300 * k, GOLD, 9 * (1 - k), 1 - k, 0.4), true);
+      for (const uid of cue.targets) {
+        add(cue.impact, 0.95, (b, k) => {
+          const p = feet(uid);
+          const alpha = Math.sin(k * Math.PI);
+          b.column(p, 54, "255,214,120", alpha * 0.35);
+          for (let i = 0; i < 3; i++) note(b, { x: p.x + Math.sin(i * 2.1 + k * 4) * 38, y: p.y - 30 - ((k + i / 3) % 1) * 120 }, 0.7, TUNES[i]!, alpha, Math.sin(k * 6 + i) * 0.3);
+        });
+      }
+    },
+    "lyra.b": (cue) => {
+      add(cue.release, 0.5, (b, k) => {
+        const p = hand(cue.unit, 34, -84)();
+        const q = body(cue.target);
+        for (let i = 0; i < 4; i++) {
+          const at = k * 1.5 - i * 0.14;
+          if (at > 0 && at < 1) note(b, along(p, q, at, 70), 0.8, TUNES[i % 3]!, 1, Math.sin(at * 8) * 0.3);
+        }
+      });
+      add(cue.impact + 0.12, 0.85, (b, k) => {
+        const p = feet(cue.target);
+        // Two bands of time turn around the ally.
+        for (const [i, up] of [18, 78].entries()) b.ring({ x: p.x, y: p.y - up - 30 * k }, 44, i ? MOTH : TEAL, 6 * (1 - k * 0.6), 1 - k, 0.34);
+        b.burst({ x: p.x, y: p.y - 70 }, MOTH, 8, k, 0.4);
+      });
+    },
+    "lyra.ultimate": (cue) => {
+      const squad = () => middle(allies.map(places.post));
+      // Five lines of music run through the whole squad, then a note settles on each ally.
+      add(cue.impact - 0.3, 1.7, (b, k) => {
+        const p = squad();
+        const alpha = Math.sin(Math.min(1, k * 1.05) * Math.PI);
+        const wave = (x: number, line: number) => p.y - 150 + line * 17 + Math.sin(x / 95 + k * 7) * 24;
+        b.glow({ x: p.x, y: p.y - 110 }, 280, "196,176,255", 0.45 * alpha);
+        const { g } = b;
+        const reach = 330 * Math.min(1, k * 2.6);
+        for (let line = 0; line < 5; line++) {
+          for (const [colour, width] of [["#3a2f73", 5], ["#fff3cf", 2.4]] as const) {
+            g.globalAlpha = alpha * 0.9;
+            g.strokeStyle = colour;
+            g.lineWidth = width;
+            g.beginPath();
+            for (let x = -reach; x <= reach; x += 15) g.lineTo(p.x + x, wave(x, line));
+            g.stroke();
+          }
+        }
+        g.globalAlpha = 1;
+        for (let i = 0; i < 9; i++) {
+          const x = (((i / 9 + k * 0.35) % 1) * 2 - 1) * reach;
+          note(b, { x: p.x + x, y: wave(x, (i * 2) % 5) }, 1.05, i % 4 === 3 ? ROSE : TUNES[i % 3]!, alpha, Math.sin(k * 8 + i) * 0.2);
+        }
+      });
+      shake(cue.impact, 4);
+      for (let i = 0; i < 3; i++) add(cue.impact + i * 0.2, 1, (b, k) => b.ring(squad(), 40 + 400 * k, TUNES[i]!, 11 * (1 - k), (1 - k) * 0.9, 0.4), true);
+      for (const uid of cue.targets) burst(cue.impact + 0.35, () => body(uid), GOLD, 10);
     },
     "seraphine.ultimate": (cue) => {
       const post = () => feet(cue.unit);
@@ -977,6 +1075,15 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     crossCut(at + 0.13, to, 0.6, 1.2);
     burst(at + 0.15, () => body(to), "#ffffff", 8);
   }
+  for (const { at, to } of timeline.echoes) {
+    // Lyra's answer: a chord on the enemy an ally just struck.
+    add(at + 0.12, 0.6, (b, k) => {
+      const p = body(to);
+      b.ring(p, 18 + 74 * k, TUNES[1], 8 * (1 - k), 1 - k);
+      for (let i = 0; i < 3; i++) note(b, { x: p.x + (i - 1) * (18 + 34 * k), y: p.y - 14 - 62 * k - (i === 1 ? 14 : 0) }, 0.85, TUNES[i]!, 1 - k * k, (i - 1) * 0.3);
+    });
+    burst(at + 0.12, () => body(to), GOLD, 9);
+  }
   for (const { at, from, to } of timeline.counters) {
     add(at, 0.3, (b, k) => {
       const p = body(from);
@@ -1057,8 +1164,11 @@ export function drawStatuses(b: Brush, timeline: Timeline, places: Places, unit:
   if (weakAtk) badge("#3f8a3a", "↓");
   if (timeline.statusAt(uid, "weakenMdef", t)) badge("#6a3fc0", "↓");
   if (timeline.statusAt(uid, "haste", t)) badge("#1f8f7a", "»");
+  if (timeline.statusAt(uid, "empower", t)) badge("#c98a1e", "↑");
   if (timeline.statusAt(uid, "slow", t)) badge("#56627f", "«");
   if (timeline.statusAt(uid, "fortify", t)) badge("#9a6a2c", "◆");
+  // The charge from her ultimate waits beside the hero until the next blow spends it.
+  if (timeline.statusAt(uid, "echo", t)) note(b, { x: p.x + Math.cos(clock * 2.4) * 46, y: p.y - 78 + Math.sin(clock * 2.4) * 12 }, 0.75, GOLD, 0.95, Math.sin(clock * 3) * 0.2);
   if (timeline.statusAt(uid, "quarry", t)) moth(b, { x: p.x, y: bar - 26 + Math.sin(clock * 3) * 4 }, 0.62, 1, 0.7 + 0.3 * Math.cos(clock * 7));
   if (timeline.statusAt(uid, "chill", t)) {
     flake(b, x, bar + 24, 11, "#2f7fb8", 1, 0);
