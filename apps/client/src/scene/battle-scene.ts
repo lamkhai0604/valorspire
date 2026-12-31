@@ -10,8 +10,7 @@ import { drawLevelUp } from "./level-up-show.ts";
 import { drawRift } from "./rift-show.ts";
 import { STRINGS } from "../ui/strings.ts";
 import type { Point } from "../world/geometry.ts";
-import { FACINGS } from "../world/facing.ts";
-import { CELL, HERO_HEIGHT, HEROES, MODEL_HEROES, WALK_CELL, isModelHero, walkFrame, type HeroArt, type HeroId, type ModelHero, type PaintedHero } from "../world/heroes.ts";
+import { CELL, HERO_HEIGHT, HEROES, MODEL_HEROES, WALK_CELL, isModelHero, walkFrame, type HeroArt, type ModelHero, type PaintedHero } from "../world/heroes.ts";
 import type { BaseArt } from "./base-scene.ts";
 import { Brush } from "./brush.ts";
 import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame } from "./hero-clips.ts";
@@ -24,10 +23,6 @@ const INK = 0x14203a;
 /** Skill effects are drawn in the sample's units, where a hero is 138 tall. */
 const EFFECT_UNIT = BATTLE_HERO_HEIGHT / 138;
 
-/** Elyra's sheet is built from separate parts: 320 px cells, 8 per row. Only its walk is used; hero-rig.ts moves her in a fight. */
-const PARTS_CELL = 320;
-const PARTS_PIVOT = { x: 263 / 512, y: 457 / 512 } as const;
-const PARTS_WALK = { from: 32, frames: 16 } as const;
 
 const HIT_STYLE: Record<Hit["kind"], { colour: number; size: number; sign: string }> = {
   damage: { colour: 0xffffff, size: 36, sign: "" },
@@ -54,7 +49,6 @@ function makeLayer(width: number, height: number): Layer {
 export interface BattleArt {
   /** By floor number. */
   arenas: Record<number, Texture>;
-  elyraWalk: Texture[];
   /** What hero-rig.ts moves for the painted heroes. */
   rigs: Record<PaintedHero, CanvasImageSource>;
   /** Frames of the heroes made from 3D models, in the order of hero-clips.json. */
@@ -68,22 +62,16 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
     const pose = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => cutFrame(sheet, x, y, width, height);
     return { stand: pose(art.frames.stand), crouch: pose(art.frames.crouch), leap: pose(art.frames.leap) };
   };
-  const [elyra, elyraStand, miraStand, corinStand, garrickPoses, seraphinePoses, acts, monsters, ...arenas] = await Promise.all([
-    loadTexture(artUrl("elyra-battle.webp")),
-    loadStanding(artUrl, "elyra"),
-    loadStanding(artUrl, "mira"),
-    loadStanding(artUrl, "corin"),
+  const [garrickPoses, seraphinePoses, acts, monsters, ...arenas] = await Promise.all([
     loadImage(artUrl("garrick-poses.webp")),
     loadImage(artUrl("seraphine-poses.webp")),
     Promise.all(MODEL_HEROES.map(async (id) => [id, await loadActs(artUrl, id)] as const)),
     Promise.all(Object.entries(MONSTERS).map(async ([id, art]) => [id, await loadMonster(art)] as const)),
     ...PLAYABLE_FLOORS.map((floor) => loadTexture(artUrl(arenaFile(floor)))),
   ]);
-  const { from, frames } = PARTS_WALK;
   return {
     arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
-    elyraWalk: Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL)),
-    rigs: { elyra: elyraStand, mira: miraStand, corin: corinStand, garrick: garrickPoses, seraphine: seraphinePoses },
+    rigs: { garrick: garrickPoses, seraphine: seraphinePoses },
     acts: Object.fromEntries(acts) as BattleArt["acts"],
     monsters: Object.fromEntries(monsters) as BattleArt["monsters"],
   };
@@ -92,16 +80,6 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
 async function loadActs(artUrl: (file: string) => string, id: ModelHero): Promise<Texture[]> {
   const sheet = await loadTexture(artUrl(`${id}-acts.webp`));
   return framesOf(id).map(([x, y, width, height]) => cutFrame(sheet, x, y, width, height));
-}
-
-/** The south-east cell of a hero's standing sheet, on its own canvas. */
-async function loadStanding(artUrl: (file: string) => string, id: HeroId): Promise<HTMLCanvasElement> {
-  const sheet = await loadImage(artUrl(HEROES.find((h) => h.id === id)!.sheet));
-  const cell = document.createElement("canvas");
-  cell.width = cell.height = CELL;
-  const i = FACINGS.indexOf("SE");
-  cell.getContext("2d")!.drawImage(sheet, (i % 4) * CELL, Math.floor(i / 4) * CELL, CELL, CELL, 0, 0, CELL, CELL);
-  return cell;
 }
 
 interface UnitView {
@@ -303,12 +281,6 @@ export class BattleScene {
     const scale = hero.scale * GROW;
     if (pose.clip === "walk") {
       const steps = walkFrame(pose.progress / GROW);
-      if (hero.id === "elyra") {
-        const walk = this.art.battle.elyraWalk;
-        body.anchor.set(PARTS_PIVOT.x, PARTS_PIVOT.y);
-        body.texture = walk[steps % walk.length]!;
-        return (scale * CELL) / PARTS_CELL;
-      }
       body.anchor.set(hero.pivots.E.x / CELL, hero.pivots.E.y / CELL);
       body.texture = this.art.base.walks[hero.id].E[steps]!;
       return (scale * CELL) / WALK_CELL;
@@ -317,7 +289,7 @@ export class BattleScene {
     brush.g.setTransform(1, 0, 0, 1, 0, 0);
     brush.g.clearRect(0, 0, canvas.width, canvas.height);
     brush.g.setTransform(RIG_DENSITY, 0, 0, RIG_DENSITY, 0, 0);
-    drawRig(brush, id, this.art.battle.rigs[id], this.action(view.unit.uid, t), this.clock, view.unit.slot);
+    drawRig(brush, id, this.art.battle.rigs[id], this.action(view.unit.uid, t), this.clock);
     texture.source.update();
     const feet = RIG_FEET[id];
     body.anchor.set((RIG.left + feet.x) / RIG.width, (RIG.top + feet.y) / RIG.height);

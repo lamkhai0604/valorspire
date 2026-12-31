@@ -4,7 +4,7 @@ import type { Point } from "./geometry.ts";
 export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick" | "sylas" | "seraphine" | "lyra";
 
 /** Heroes shown from frames of a 3D model. The others still use their painted sheets. */
-export const MODEL_HEROES = ["kaelen", "lyra", "rhea", "sylas"] as const satisfies readonly HeroId[];
+export const MODEL_HEROES = ["kaelen", "elyra", "mira", "corin", "rhea", "sylas", "lyra"] as const satisfies readonly HeroId[];
 export type ModelHero = (typeof MODEL_HEROES)[number];
 export type PaintedHero = Exclude<HeroId, ModelHero>;
 export const isModelHero = (id: HeroId): id is ModelHero => (MODEL_HEROES as readonly HeroId[]).includes(id);
@@ -72,9 +72,10 @@ export const HEROES: readonly HeroArt[] = [
     name: "Elyra Sylven",
     sheet: "elyra-idle8.webp",
     walkSheet: "elyra-walk16.webp",
+    idleSheet: "elyra-idle16.webp",
     portrait: "elyra-portrait.webp",
-    scale: 0.1997,
-    pivots: { N: p(260, 470), NE: p(260, 459), E: p(265, 468), SE: p(263, 457), S: p(258, 470), SW: p(253, 463), W: p(243, 473), NW: p(257, 466) },
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
     start: p(645, 392),
     startFacing: "SE",
   },
@@ -83,9 +84,10 @@ export const HEROES: readonly HeroArt[] = [
     name: "Mira Venn",
     sheet: "mira-idle8.webp",
     walkSheet: "mira-walk16.webp",
+    idleSheet: "mira-idle16.webp",
     portrait: "mira-portrait.webp",
-    scale: 0.2015,
-    pivots: { N: p(253, 472), NE: p(252, 464), E: p(262, 470), SE: p(260, 466), S: p(258, 474), SW: p(256, 468), W: p(250, 474), NW: p(255, 466) },
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
     start: p(1035, 473),
     startFacing: "SE",
   },
@@ -94,9 +96,10 @@ export const HEROES: readonly HeroArt[] = [
     name: "Corin Vale",
     sheet: "corin-idle8.webp",
     walkSheet: "corin-walk16.webp",
+    idleSheet: "corin-idle16.webp",
     portrait: "corin-portrait.webp",
-    scale: 0.1997,
-    pivots: { N: p(260, 470), NE: p(260, 459), E: p(265, 470), SE: p(263, 457), S: p(258, 470), SW: p(253, 463), W: p(243, 474), NW: p(257, 467) },
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
     start: p(898, 636),
     startFacing: "SE",
   },
