@@ -1,5 +1,5 @@
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
-import { fightFloor, type Battle } from "../battle/setup.ts";
+import { HERO_FOR_TEMPLATE, fightFloor, levelledUnits, type Battle } from "../battle/setup.ts";
 import { entranceSeconds, riftOf } from "../battle/rift.ts";
 import { Timeline } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt, type Moment } from "../scene/battle-scene.ts";
@@ -12,6 +12,8 @@ import type { Screen, Stage } from "./screen.ts";
 const PACE = 0.75;
 /** Real seconds of cheering before the result appears. */
 export const OUTRO_SECONDS = 1.4;
+/** Real seconds before the result when someone levelled up, so the burst over them can be seen. */
+const LEVEL_UP_OUTRO = 2.8;
 
 /** A fight on a floor that is not cleared yet: the party walks in, the log plays back, the result is shown. */
 export class BattleScreen implements Screen {
@@ -28,16 +30,18 @@ export class BattleScreen implements Screen {
   private t = 0;
   private since = 0;
   private resultShown = false;
+  private levelsShown = false;
 
   constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: (speed: Speed) => ResultActions) {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    this.battle = fightFloor(floor, seed, save.squad, save.formation, save.hasGuest(floor));
+    this.battle = fightFloor(floor, seed, save.squad, save.formation, save.hasGuest(floor), save.looks);
     // Settled at once, as the server will do, so leaving early changes nothing.
     ({ gains: this.gains, first: this.first } = save.settle(floor, this.battle.result.outcome));
     this.timeline = new Timeline(this.battle.result, this.battle.units);
     this.entrance = entranceSeconds(floor);
     this.speed = speed;
     this.scene = new BattleScene(stage.app, { base: stage.art, battle: art }, floor, this.battle.units, this.timeline, stage.calm);
+    this.scene.celebrate(levelledUnits(this.battle.units, this.gains));
     this.hud = new BattleHud(stage.hudRoot, floor, this.battle.units, stage.artUrl, {
       kind: "replay",
       speed,
@@ -68,12 +72,27 @@ export class BattleScreen implements Screen {
     } else {
       this.since += seconds;
       moment = { phase: "over", since: this.since, won: this.won };
+      if (!this.levelsShown && this.since > 0.25) this.showLevels();
       // After a win on floor 5 the shadow says its line before the result covers the field.
-      const outro = this.won ? (riftOf(this.battle.floor)?.farewell ?? OUTRO_SECONDS) : OUTRO_SECONDS;
+      const story = this.won ? (riftOf(this.battle.floor)?.farewell ?? OUTRO_SECONDS) : OUTRO_SECONDS;
+      // A level up gets time to be seen before the result covers the field.
+      const outro = levelledUnits(this.battle.units, this.gains).length > 0 ? Math.max(story, LEVEL_UP_OUTRO) : story;
       if (this.since >= outro && !this.resultShown) this.finish();
     }
     this.scene.update(seconds, moment);
     this.hud.update(this.timeline, this.t);
+  }
+
+  /** The party cards take their new levels as the burst plays over those heroes. */
+  private showLevels(): void {
+    this.levelsShown = true;
+    const levelled = new Set(levelledUnits(this.battle.units, this.gains));
+    for (const unit of this.battle.units) {
+      if (!levelled.has(unit.uid) || unit.look.type !== "hero") continue;
+      const hero = unit.look.hero;
+      const gain = this.gains.find((g) => HERO_FOR_TEMPLATE[g.templateId] === hero);
+      if (gain) this.hud.levelUp(unit.uid, gain.after.level);
+    }
   }
 
   private finish(): void {
@@ -93,3 +112,4 @@ export class BattleScreen implements Screen {
     this.scene.destroy();
   }
 }
+

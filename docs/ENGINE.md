@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.14.0)
+# Battle simulator contract (engine 0.15.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -22,6 +22,7 @@ Given the same `BattleInput`, `runBattle` returns an identical result, log and h
 
 1. Survival only: if the field was cleared on the previous tick, the next wave arrives now (one wave). Then every wave whose `atTick` has come spawns, in wave order, so waves sharing a tick arrive together, including on the final tick. Waves scheduled at tick 0 arrive with the first wave.
 2. The helper joins if its `joinAtTick` has come.
+2b. Healing over time (`regen`) that is due heals, ally by ally in the same order as step 3, before anyone acts.
 3. Squad members act in slot order (0, 1, 2, 3), then the helper, then enemies in spawn order.
 4. Check the end, loss before win: no ally standing (`alliesDown`); squad down while only the helper stands, only when `requireSquadSurvivor` is set (`squadDown`); all enemies down with no waves left (`allEnemiesDown`).
 5. If the battle has not ended and this was the last tick: survival is a win, normal is a timeout (`timeLimit`).
@@ -146,3 +147,19 @@ Log events, in resolution order (array order within a tick is the order things h
 - **Quarry:** a mark only its owner can use. An action with `preferQuarry` goes to the owner's living quarry wherever it stands, `quarry` replaces the damage numbers against it, `secondCut` adds one hit for each new quarry, and the `wary` talent lowers what the owner takes from it.
 - **Chill:** does nothing alone. With the `frostBud` passive, a second chill is used up together with the first and stuns. The same target cannot freeze again before `cooldownTicks` have passed; until then a chill only renews its time. The `chilled` talent looks at the target before the new chill. There is no stun immunity yet.
 - **Wounded:** `wounded` replaces the damage numbers against a target that is below `belowPct` before the hit.
+
+## Support and healing over time (0.15)
+
+Added for Lyra (H07) and Aurel (H10). The eight earlier kits use none of these, and their battle logs are identical to 0.14.0 (8,640 battles over every floor and dungeon compared before the version bump).
+
+- **Empower:** `empower` raises the target's attack and magic by `pct` while it lasts. The `encore` talent adds `ticks` to skill A's empower when at least `minAllies` allies, the caster included, stand at the cast.
+- **Haste on one ally:** `haste` uses the same speed status as Rhea's tempo, on one target. The newer one replaces the older.
+- **Strongest other ally:** the target pick `strongestOtherAlly` takes another living ally with the highest attack or magic (whichever is larger), the lower slot on a tie, and finds nobody when the caster stands alone, so the action is skipped.
+- **Echo:** `echo` gives each target one charge, worked out at the cast from the caster's magic. The charged hero's next basic attack that deals damage adds one magic hit from the echo's caster, to the struck enemy or, if that attack killed it, the nearest enemy left. The charge is used then, and a `remove` event with status `echo` says so, so a replay never shows a spent charge as still waiting. Skills never use or add one, the extra hit gives nobody energy, and it cannot start another echo.
+- **Healing over time:** `regen` snapshots the heal at the cast and heals every `everyTicks` from one interval after the cast up to and including `ticks`. The same skill from the same caster starts again; others run side by side. A fallen target gets no more ticks; the healer falling does not stop it. A tick on a full-health target logs a heal of 0 with the rest as overheal.
+- **Ally below:** the condition `allyBelow` holds when any living ally is below `pct` of its health.
+- **Resonance:** after the ultimate of another unit on the same side resolves (an enemy's ultimate never triggers an ally's resonance), a hero with this passive shields the most hurt ally for `matkPct` of its own magic. Its own ultimate never triggers it, and the cooldown is shared by every trigger.
+- **Steady hands:** skill A on an ally who was below `belowPct` before the heal adds a second heal of `matkPct`, then waits `cooldownTicks`.
+- **First light:** the first skill A heal of each battle adds `matkPct` to that heal.
+
+- **Auto Repeat across the upgrade:** a batch planned under rules `0.14.0/3` keeps running under 0.15, because its plan carries only 0.14 templates and those fight identically (`autoRulesFit`). Batches from older rules still end as `updated` after their last paid battle.

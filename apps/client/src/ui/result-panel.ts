@@ -2,7 +2,7 @@ import type { GearDrop } from "@valorspire/game-data";
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
 import { el, press } from "./dom.ts";
-import { foundText, gainList, rewardText } from "./gains.ts";
+import { gainList, levelBanner, playGains, rewardTiles } from "./gains.ts";
 import { STRINGS } from "./strings.ts";
 import { repeatPicker } from "./tower-panel.ts";
 
@@ -33,15 +33,20 @@ export function resultPanel(save: Save, result: Result, artUrl: (file: string) =
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-label", title);
   box.append(el("h2", "result-title", title), el("p", "panel-text", message));
-  if (first) box.append(el("p", "result-reward", STRINGS.firstReward(rewardText(first))));
-  if (result.found?.length) box.append(el("p", "result-reward", foundText(result.found)));
-  box.append(gainList(gains, artUrl));
+  const banner = levelBanner(gains);
+  if (banner) box.append(banner);
+  const rewards = rewardTiles(first, result.found ?? [], artUrl);
+  if (rewards) box.append(rewards);
+  const list = gainList(gains, artUrl);
+  box.append(list);
+  playGains(list, gains, calm());
 
   const buttons = el("div", "panel-buttons");
   const next = PLAYABLE_FLOORS.find((n) => n === floor + 1);
   if (won && next !== undefined) buttons.append(press("panel-main", STRINGS.nextFloor(next), () => actions.prepare(next)));
   if (!won) buttons.append(press("panel-main", STRINGS.changeFormation, () => actions.prepare(floor)));
-  const again = press(buttons.childElementCount > 0 ? "panel-close" : "panel-main", STRINGS.again, () => actions.again());
+  // Before the first clear this is another try at the floor, not a repeat.
+  const again = press(buttons.childElementCount > 0 ? "panel-close" : "panel-main", save.isCleared(floor) ? STRINGS.again : STRINGS.tryAgain, () => actions.again());
   again.disabled = save.isCleared(floor) && save.reservesFull;
   buttons.append(again);
   if (won) {
@@ -58,3 +63,5 @@ export function resultPanel(save: Save, result: Result, artUrl: (file: string) =
   buttons.append(press("result-leave", STRINGS.leave, () => actions.leave()));
   return box;
 }
+
+const calm = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

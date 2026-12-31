@@ -25,7 +25,7 @@ const HIDE = "#7a4c30";
 
 const gem = (x: number, y: number, r: number, fill: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/><circle cx="${x - r * 0.3}" cy="${y - r * 0.35}" r="${r * 0.32}" fill="#fff" stroke="none" opacity=".85"/>`;
 
-const DRAW: Record<GearLineId, (p: Paint) => string> = {
+const DRAW = {
   shield: ({ a, b, c, gem: g }) =>
     `<path d="M32 5 56 13v18c0 15-10 23-24 28C18 54 8 46 8 31V13z" fill="${c}"/><path d="M32 11 50 17v14c0 11-7 17-18 21-11-4-18-10-18-21V17z" fill="${b}"/><path d="M32 11v41c-11-4-18-10-18-21V17z" fill="${a}" stroke="none"/><path d="M32 11v41M14 28h36" fill="none" stroke="${c}" stroke-width="3"/>${gem(32, 28, 6.5, g)}`,
   greatsword: ({ a, b, c, gem: g }) =>
@@ -38,6 +38,8 @@ const DRAW: Record<GearLineId, (p: Paint) => string> = {
     `<path d="M10 58 38 26" stroke="${LINE}" stroke-width="9"/><path d="M10 58 38 26" stroke="${WOOD}" stroke-width="5"/><path d="M15 50l5 4" stroke="${b}" stroke-width="4"/><circle cx="44" cy="19" r="14" fill="none" stroke="${LINE}" stroke-width="8"/><circle cx="44" cy="19" r="14" fill="none" stroke="${b}" stroke-width="4.500"/><path d="M34 9a14 14 0 0 1 14-3.500" fill="none" stroke="${a}" stroke-width="4"/>${gem(44, 19, 6.500, g)}<path d="M34 30l6 1" stroke="${c}" stroke-width="4"/>`,
   tome: ({ a, b, c, gem: g }) =>
     `<path d="M12 12c0-4 2-6 6-6h34v46H18c-4 0-6 2-6 5z" fill="${c}"/><path d="M12 57c0-4 2-6 6-6h34v7H18c-4 0-6 2-6-1z" fill="#f3e7cd"/><path d="M20 6h32v45H20z" fill="${b}"/><path d="M20 6h7v45h-7z" fill="${a}" stroke="none"/><path d="M31 12h16v32H31z" fill="none" stroke="${a}" stroke-width="2"/>${gem(39, 28, 6, g)}<path d="M39 15v4M39 37v4" stroke="${a}" stroke-width="2.500"/>`,
+  harp: ({ a, b, c, gem: g }) =>
+    `<path d="M16 58V10c14 0 30 10 36 26 2 7 0 14-4 18z" fill="none" stroke="${LINE}" stroke-width="8"/><path d="M16 58V10c14 0 30 10 36 26 2 7 0 14-4 18z" fill="none" stroke="${b}" stroke-width="4"/><path d="M16 10c8 0 16 4 22 10" fill="none" stroke="${a}" stroke-width="3"/><path d="M16 56h34" stroke="${c}" stroke-width="5"/><path d="M23 14v40M30 17v37M37 22v32M44 30v24" stroke="#efe6d2" stroke-width="1.400"/>${gem(16, 10, 5, g)}`,
   plate: ({ a, b, c, gem: g }) =>
     `<path d="M18 9l8 4c2 5 10 5 12 0l8-4 11 9-6 13-4-1v25c-9 5-21 5-30 0V30l-4 1-6-13z" fill="${b}"/><path d="M18 9l8 4c1 3 3 4 6 4v41c-6 0-11-1-15-3V30l-4 1-6-13z" fill="${a}" stroke="none"/><path d="M18 30c5 5 10 5 14 1 4 4 9 4 14-1M20 42c8 3 16 3 24 0M32 17v41" fill="none" stroke="${c}" stroke-width="2.500"/>${gem(32, 25, 4.500, g)}`,
   coat: ({ a, b, c, gem: g }) =>
@@ -52,7 +54,21 @@ const DRAW: Record<GearLineId, (p: Paint) => string> = {
     `<path d="M32 4 50 26 32 60 14 26z" fill="${b}"/><path d="M32 4v56L14 26z" fill="${a}" stroke="none"/><path d="M32 4 50 26 32 60 14 26z" fill="none"/><path d="M32 30v28" stroke="${c}" stroke-width="2.500"/>${gem(32, 26, 6.500, g)}`,
   ward: ({ a, b, c, gem: g }) =>
     `<circle cx="32" cy="9" r="5.500" fill="none" stroke="${LINE}" stroke-width="6"/><circle cx="32" cy="9" r="5.500" fill="none" stroke="${b}" stroke-width="2.500"/><path d="M12 48c5-5 5-10 5-17 0-10 6-16 15-16s15 6 15 16c0 7 0 12 5 17z" fill="${b}"/><path d="M12 48c5-5 5-10 5-17 0-10 6-16 15-16v33z" fill="${a}" stroke="none"/><path d="M17 38h30" stroke="${c}" stroke-width="3"/><circle cx="32" cy="54" r="5.500" fill="${c}"/>${gem(32, 29, 4.500, g)}`,
+} as Record<GearLineId, (p: Paint) => string>;
+
+/** Alternative lines: their base drawing with a forge star in the corner, so a bag tells them apart by shape as well as by colour. */
+const forged = (base: GearLineId) => (p: Paint) => `${DRAW[base](p)}<path d="M53 3l2.6 5.4 5.9.9-4.3 4.1 1 5.9L53 16.5l-5.2 2.8 1-5.9-4.3-4.1 5.9-.9z" fill="${p.gem}" stroke="${LINE}" stroke-width="1.6"/>`;
+const ALT: Partial<Record<GearLineId, (p: Paint) => string>> = {
+  // A tall square guard, where the shield is round-topped.
+  bastion: ({ a, b, c, gem: g }) =>
+    `<path d="M14 6h36v34c0 10-8 16-18 20-10-4-18-10-18-20z" fill="${c}"/><path d="M19 11h26v28c0 7-5 12-13 15-8-3-13-8-13-15z" fill="${b}"/><path d="M19 11h13v43c-8-3-13-8-13-15z" fill="${a}" stroke="none"/><path d="M19 24h26M19 37h26" stroke="${c}" stroke-width="3"/>${gem(32, 18, 4.500, g)}`,
+  sentinel: forged("greatsword"),
+  longwatch: forged("bow"),
+  duskwatch: forged("daggers"),
+  hearth: forged("staff"),
+  wardbound: forged("tome"),
 };
+Object.assign(DRAW, ALT);
 
 const EMPTY: Record<GearSlot, GearLineId> = { weapon: "greatsword", armor: "plate", charm: "vigor" };
 

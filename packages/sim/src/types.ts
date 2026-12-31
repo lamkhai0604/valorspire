@@ -6,7 +6,7 @@ import type { HeroKit, KitSlot } from "./kit.ts";
  * All numbers are integers. Time is measured in ticks (TICKS_PER_SECOND per second).
  */
 
-export type Role = "tank" | "warrior" | "assassin" | "archer" | "mage" | "healer";
+export type Role = "tank" | "warrior" | "assassin" | "archer" | "mage" | "healer" | "support";
 export type Rarity = "common" | "rare" | "epic";
 export type DamageType = "physical" | "magic";
 export type Side = "ally" | "enemy";
@@ -191,7 +191,7 @@ export type BattleEvent =
   | { t: number; type: "death"; unit: string }
   | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
 
-export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard" | "fortify" | "haste" | "slow" | "quarry" | "chill";
+export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard" | "fortify" | "haste" | "slow" | "quarry" | "chill" | "empower" | "echo";
 
 export type Outcome = "win" | "loss" | "timeout";
 

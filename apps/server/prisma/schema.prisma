@@ -193,6 +193,8 @@ model Summon {
   pityBefore     Int
   pityAfter      Int
   results        Json
+  /// Rules 3: the extra new hero given once with the free first ten when no call was new. Null otherwise and for older rules.
+  welcomeGift    Json?
   createdAt      DateTime
 
   @@unique([accountId, idempotencyKey])

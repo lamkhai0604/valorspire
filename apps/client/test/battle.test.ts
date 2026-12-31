@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fightFloor, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
+import { fightFloor, levelledUnits, PLAYABLE_FLOORS } from "../src/battle/setup.ts";
+import { levelBanner, listNames, rewardTiles } from "../src/ui/gains.ts";
 import { ARENA_SIZE, fightPose, fitArena, homeOf, PLAY_AREA, postOf } from "../src/battle/stage.ts";
 import { bannerAt, isCloseMove, Timeline } from "../src/battle/timeline.ts";
 
@@ -172,3 +173,39 @@ describe("floors 4 and 5", () => {
   });
 });
 
+describe("level-up burst", () => {
+  it("marks only squad heroes whose level went up, never the guest", () => {
+    const battle = fightFloor(5, 1, undefined, undefined, true);
+    const gain = (templateId: string, from: number, to: number) => ({ templateId, before: { level: from }, after: { level: to } });
+    const uids = levelledUnits(battle.units, [gain("H01", 1, 2), gain("H02", 3, 3), gain("H05", 4, 5)]);
+    const kaelen = battle.units.find((u) => u.look.type === "hero" && u.look.hero === "kaelen")!;
+    expect(uids).toEqual([kaelen.uid]);
+  });
+});
+
+describe("a big wave crowds the front", () => {
+  it("every melee monster on floor 5 fights from near the front line, not far behind it", () => {
+    const battle = fightFloor(5, 1);
+    const melee = battle.units.filter((u) => u.side === "enemy" && u.melee);
+    const front = Math.min(...melee.map((u) => postOf(u).x));
+    for (const u of melee) expect(postOf(u).x - front).toBeLessThanOrEqual(110);
+    // The squad keeps its formation's depth.
+    const kaelen = battle.units.find((u) => u.uid === "A0")!;
+    expect(postOf(kaelen).x).toBe(745);
+  });
+});
+
+describe("result after a fight", () => {
+  const gain = (templateId: string, from: number, to: number, gained = 50) => ({ templateId, stars: 1, gained, before: { level: from, xp: 0 }, after: { level: to, xp: 10 } });
+
+  it("a defeat with nothing found shows no reward tiles and no level line", () => {
+    expect(rewardTiles(null, [], (f) => f)).toBeNull();
+    expect(levelBanner([gain("H01", 3, 3, 0), gain("H02", 3, 3, 12)])).toBeNull();
+  });
+
+  it("names heroes who levelled together, grouped by the level they reached", () => {
+    expect(listNames(["Kaelen"])).toBe("Kaelen");
+    expect(listNames(["Kaelen", "Mira"])).toBe("Kaelen and Mira");
+    expect(listNames(["Kaelen", "Elyra", "Mira"])).toBe("Kaelen, Elyra and Mira");
+  });
+});

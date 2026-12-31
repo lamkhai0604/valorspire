@@ -6,6 +6,7 @@ import { BATTLE_HERO_HEIGHT } from "../battle/sizes.ts";
 import { bannerAt, type Hit, type Timeline } from "../battle/timeline.ts";
 import { ENTRANCE_SECONDS } from "../battle/stage.ts";
 import { riftOf, type Rift } from "../battle/rift.ts";
+import { drawLevelUp } from "./level-up-show.ts";
 import { drawRift } from "./rift-show.ts";
 import { STRINGS } from "../ui/strings.ts";
 import type { Point } from "../world/geometry.ts";
@@ -14,6 +15,7 @@ import { CELL, HERO_HEIGHT, HEROES, WALK_CELL, walkFrame, type HeroArt, type Her
 import type { BaseArt } from "./base-scene.ts";
 import { Brush } from "./brush.ts";
 import { RIG, RIG_DENSITY, RIG_FEET, drawRig, type RigAction } from "./hero-rig.ts";
+import { paintShields, shieldTier, type ShieldLooks } from "./shield-looks.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
 import { cutFrame, loadImage, loadTexture } from "./textures.ts";
 
@@ -55,6 +57,8 @@ export interface BattleArt {
   elyraWalk: Texture[];
   /** What hero-rig.ts moves: Kaelen's separate parts, and the standing picture of the others. */
   rigs: Record<HeroId, CanvasImageSource>;
+  /** Kaelen's shield in each gear tier. */
+  shields: ShieldLooks;
   monsters: Record<MonsterId, Record<keyof MonsterArt["frames"], Texture>>;
 }
 
@@ -81,6 +85,7 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
   return {
     arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
     elyraWalk: Array.from({ length: frames }, (_, i) => cutFrame(elyra, ((from + i) % 8) * PARTS_CELL, Math.floor((from + i) / 8) * PARTS_CELL, PARTS_CELL, PARTS_CELL)),
+    shields: paintShields(kaelenParts),
     rigs: { kaelen: kaelenParts, elyra: elyraStand, mira: miraStand, corin: corinStand, rhea: rheaParts, garrick: garrickPoses, sylas: sylasPoses, seraphine: seraphinePoses },
     monsters: Object.fromEntries(monsters) as BattleArt["monsters"],
   };
@@ -131,6 +136,8 @@ export class BattleScene {
   private readonly calm: boolean;
   private readonly rift: Rift | null;
   private clock = 0;
+  /** Units whose level went up in this fight, for the burst once it ends. */
+  private levelled: readonly string[] = [];
 
   constructor(app: Application, art: { base: BaseArt; battle: BattleArt }, floor: number, units: readonly UnitInfo[], timeline: Timeline, calm: boolean) {
     this.art = art;
@@ -211,6 +218,11 @@ export class BattleScene {
     this.stage.position.set(x, y);
   }
 
+  /** Marks the heroes who levelled up, by unit id, so the end of the fight can celebrate them. */
+  celebrate(uids: readonly string[]): void {
+    this.levelled = uids;
+  }
+
   update(seconds: number, moment: Moment): void {
     this.clock += this.calm ? 0 : seconds;
     const t = moment.phase === "entrance" ? 0 : moment.phase === "fight" ? moment.t : this.timeline.duration + moment.since * 0.5;
@@ -226,6 +238,12 @@ export class BattleScene {
     }
     const fighting = moment.phase === "fight";
     this.drawEffects(moment.phase === "entrance" ? -1 : t, fighting, (under, over) => {
+      if (moment.phase === "over") {
+        for (const uid of this.levelled) {
+          const view = this.views.find((v) => v.unit.uid === uid);
+          if (view?.root.visible) drawLevelUp(over, this.places.feet(uid), moment.since, this.clock, this.calm, STRINGS.levelUpBurst);
+        }
+      }
       if (!this.rift) return;
       const intro = moment.phase === "entrance" ? moment.k * this.rift.intro : null;
       const farewell = moment.phase === "over" && moment.won ? moment.since : null;
@@ -294,7 +312,9 @@ export class BattleScene {
     brush.g.setTransform(1, 0, 0, 1, 0, 0);
     brush.g.clearRect(0, 0, canvas.width, canvas.height);
     brush.g.setTransform(RIG_DENSITY, 0, 0, RIG_DENSITY, 0, 0);
-    drawRig(brush, hero.id, this.art.battle.rigs[hero.id], this.action(view.unit.uid, t), this.clock, view.unit.slot);
+    const wears = view.unit.look.type === "hero" ? view.unit.look.wears : [];
+    const tier = shieldTier(wears);
+    drawRig(brush, hero.id, this.art.battle.rigs[hero.id], this.action(view.unit.uid, t), this.clock, view.unit.slot, tier ? (this.art.battle.shields[tier] ?? null) : null);
     texture.source.update();
     const feet = RIG_FEET[hero.id];
     body.anchor.set((RIG.left + feet.x) / RIG.width, (RIG.top + feet.y) / RIG.height);

@@ -28,7 +28,7 @@ const PART_CELL = { width: 490, height: 440 } as const;
  * motion study. The others are cut from their standing picture, with drawn
  * arms, bow and book until painted parts exist (motion V3).
  */
-export function drawRig(brush: Brush, hero: HeroId, art: CanvasImageSource, action: RigAction | null, clock: number, phase: number): void {
+export function drawRig(brush: Brush, hero: HeroId, art: CanvasImageSource, action: RigAction | null, clock: number, phase: number, shield: CanvasImageSource | null = null): void {
   const { g } = brush;
   g.save();
   g.translate(RIG.left, RIG.top);
@@ -36,14 +36,15 @@ export function drawRig(brush: Brush, hero: HeroId, art: CanvasImageSource, acti
   g.lineCap = "round";
   if (hero === "kaelen") {
     g.translate(RIG_FEET.kaelen.x, RIG_FEET.kaelen.y);
-    drawKaelen(brush, art, action, clock);
+    drawKaelen(brush, art, action, clock, shield);
   } else if (hero === "rhea") drawRhea(brush, art, action, clock);
   else if (hero === "garrick" || hero === "sylas" || hero === "seraphine") drawPosed(brush, hero, art, action, clock);
   else drawCut(brush, hero, art, action, clock, phase);
   g.restore();
 }
 
-function drawKaelen(brush: Brush, art: CanvasImageSource, action: RigAction | null, clock: number): void {
+/** `shield` replaces the painted shield cell with a gear look of the same size, so it moves with the same transform. */
+function drawKaelen(brush: Brush, art: CanvasImageSource, action: RigAction | null, clock: number, shield: CanvasImageSource | null): void {
   const { g } = brush;
   const move = action?.move;
   let wind = 0;
@@ -66,7 +67,8 @@ function drawKaelen(brush: Brush, art: CanvasImageSource, action: RigAction | nu
     draw();
     g.restore();
   };
-  const part = (name: Part, x: number, y: number) => g.drawImage(art, PARTS.indexOf(name) * PART_CELL.width, 0, PART_CELL.width, PART_CELL.height, x, y, PART_CELL.width, PART_CELL.height);
+  const part = (name: Part, x: number, y: number) =>
+    name === "shield" && shield ? g.drawImage(shield, x, y) : g.drawImage(art, PARTS.indexOf(name) * PART_CELL.width, 0, PART_CELL.width, PART_CELL.height, x, y, PART_CELL.width, PART_CELL.height);
 
   const stride = Math.sin(walk * TAU) * 25;
   const bash = move === "a" ? act : 0;
