@@ -1,5 +1,4 @@
 import { lerp, type Point } from "../world/geometry.ts";
-import type { HeroId } from "../world/heroes.ts";
 import { MONSTERS } from "./monsters.ts";
 import type { UnitInfo } from "./setup.ts";
 import { isCloseMove, isInPlace, type Cue, type Timeline } from "./timeline.ts";
@@ -135,9 +134,6 @@ function travel(unit: UnitInfo, at: Point, walked: number, k: number): Pose {
   return { ...still(at), clip: hop < 0.25 || hop > 0.9 ? "crouch" : "leap", lift: Math.sin(clamp01((hop - 0.25) / 0.65) * Math.PI) * lift };
 }
 
-/** Their frames already hold every rise and fall. */
-const GROUNDED: ReadonlySet<HeroId> = new Set(["kaelen", "garrick", "seraphine", "lyra", "aurel"]);
-
 function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): Pose {
   const windUp = clamp01((t - cue.start) / (cue.release - cue.start));
   const after = clamp01((t - cue.impact) / (cue.end - cue.impact));
@@ -146,13 +142,8 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
 
   const closeRange = cue.move === "strike" || isCloseMove(cue);
   if (!closeRange) {
-    // The moving picture does the work; casters only rise a little.
-    if (cue.move === "ultimate" && cue.hero === "rhea") {
-      // A leap that lands with the blow.
-      return { ...base, clip: "act", lift: Math.sin(clamp01((windUp - 0.35) / 0.65) * Math.PI) * 74 * (t < cue.impact ? 1 : 0) };
-    }
-    const raise = cue.hero !== null && GROUNDED.has(cue.hero) ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
-    return { ...base, clip: "act", lift: raise * 8 };
+    // The frames already hold every rise and fall.
+    return { ...base, clip: "act" };
   }
 
   // Strike: lean back, dash in, land on the exact tick, step back.
