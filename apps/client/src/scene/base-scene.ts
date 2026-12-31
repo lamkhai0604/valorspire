@@ -4,7 +4,7 @@ import type { BaseWorld, HeroState } from "../world/base-world.ts";
 import type { Camera } from "../world/camera.ts";
 import { FACINGS, turnTowards, type Facing } from "../world/facing.ts";
 import type { Point } from "../world/geometry.ts";
-import { CELL, HEROES, WALK_CELL, walkFrame, type HeroId } from "../world/heroes.ts";
+import { CELL, HEROES, WALK_CELL, idleFrame, walkFrame, type HeroId } from "../world/heroes.ts";
 import { cutIdle, cutWalk, loadTexture } from "./textures.ts";
 
 const PETALS = 16;
@@ -16,19 +16,24 @@ export interface BaseArt {
   map: Texture;
   sheets: Record<HeroId, Record<Facing, Texture>>;
   walks: Record<HeroId, Record<Facing, Texture[]>>;
+  /** Standing loops, for heroes that have one. */
+  idles: Partial<Record<HeroId, Record<Facing, Texture[]>>>;
 }
 
 export async function loadBaseArt(artUrl: (file: string) => string): Promise<BaseArt> {
   const load = (file: string) => loadTexture(artUrl(file));
-  const [map, sheets, walkSheets] = await Promise.all([
+  const looping = HEROES.filter((h) => h.idleSheet !== undefined);
+  const [map, sheets, walkSheets, idleSheets] = await Promise.all([
     load("base-day.webp"),
     Promise.all(HEROES.map((h) => load(h.sheet))),
     Promise.all(HEROES.map((h) => load(h.walkSheet))),
+    Promise.all(looping.map((h) => load(h.idleSheet!))),
   ]);
   return {
     map,
     sheets: Object.fromEntries(HEROES.map((h, i) => [h.id, cutIdle(sheets[i]!)])) as BaseArt["sheets"],
     walks: Object.fromEntries(HEROES.map((h, i) => [h.id, cutWalk(walkSheets[i]!)])) as BaseArt["walks"],
+    idles: Object.fromEntries(looping.map((h, i) => [h.id, cutWalk(idleSheets[i]!)])),
   };
 }
 
@@ -123,13 +128,16 @@ export class BaseScene {
       }
       const pivot = art.pivots[view.shown];
       const moving = walker.walking;
-      body.texture = moving ? this.art.walks[art.id][view.shown][walkFrame(walker.travelled)]! : this.art.sheets[art.id][view.shown];
+      // Each hero breathes at its own moment, so four of them never move as one.
+      const idle = this.art.idles[art.id]?.[view.shown];
+      const standing = idle ? idle[this.calm ? 0 : idleFrame(this.time + art.name.length * 0.37)]! : this.art.sheets[art.id][view.shown];
+      body.texture = moving ? this.art.walks[art.id][view.shown][walkFrame(walker.travelled)]! : standing;
       body.anchor.set(pivot.x / CELL, pivot.y / CELL);
       root.position.set(walker.position.x, walker.position.y);
       root.zIndex = walker.position.y;
       ring.visible = art.id === world.selected;
-      const scale = art.scale * (moving ? CELL / WALK_CELL : 1);
-      const breath = this.calm || moving ? 0 : Math.sin(this.time * 2 + art.name.length) * 0.008;
+      const scale = art.scale * (moving || idle ? CELL / WALK_CELL : 1);
+      const breath = this.calm || moving || idle ? 0 : Math.sin(this.time * 2 + art.name.length) * 0.008;
       body.scale.set(scale, scale * (1 + breath));
     }
 

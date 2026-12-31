@@ -1,4 +1,5 @@
 import { lerp, type Point } from "../world/geometry.ts";
+import type { HeroId } from "../world/heroes.ts";
 import { MONSTERS } from "./monsters.ts";
 import type { UnitInfo } from "./setup.ts";
 import { isCloseMove, isInPlace, type Cue, type Timeline } from "./timeline.ts";
@@ -20,8 +21,8 @@ const ENTRANCE_DISTANCE = 520;
 /** A later wave or the guest walks on from the edge of the field in this time. */
 const ARRIVAL_SECONDS = 1.1;
 
-/** "act" is a hero's own moving picture, see hero-rig.ts. */
-export type Clip = "stand" | "walk" | "act" | "crouch" | "leap";
+/** "act" is a hero's own moving picture, see hero-clips.ts. */
+export type Clip = "stand" | "walk" | "act" | "crouch" | "leap" | "fall" | "cheer";
 
 export interface Pose {
   x: number;
@@ -33,7 +34,7 @@ export interface Pose {
   stretchX: number;
   stretchY: number;
   clip: Clip;
-  /** 0..1 through the clip; for "walk", the distance walked in arena pixels. */
+  /** 0..1 through the clip; for "walk", the distance walked in arena pixels; for "cheer", seconds. */
   progress: number;
   alpha: number;
 }
@@ -108,7 +109,7 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
   if (died !== undefined && t >= died) {
     // It falls where it was, even if that was in the middle of a leap.
     const last = fightPose(unit, timeline, positions, died - 1e-6, clock)!;
-    return fall(unit, { ...still(last), lift: last.lift * (1 - clamp01((t - died) / 0.15)) }, (t - died) / 0.45);
+    return fall(unit, { ...still(last), lift: last.lift * (1 - clamp01((t - died) / 0.15)) }, (t - died) / (unit.look.type === "hero" ? 1.5 : 0.45));
   }
 
   const cue = timeline.cueAt(unit.uid, t);
@@ -134,6 +135,9 @@ function travel(unit: UnitInfo, at: Point, walked: number, k: number): Pose {
   return { ...still(at), clip: hop < 0.25 || hop > 0.9 ? "crouch" : "leap", lift: Math.sin(clamp01((hop - 0.25) / 0.65) * Math.PI) * lift };
 }
 
+/** Their frames already hold every rise and fall. */
+const GROUNDED: ReadonlySet<HeroId> = new Set(["kaelen", "garrick", "seraphine", "lyra", "aurel"]);
+
 function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): Pose {
   const windUp = clamp01((t - cue.start) / (cue.release - cue.start));
   const after = clamp01((t - cue.impact) / (cue.end - cue.impact));
@@ -143,11 +147,11 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
   const closeRange = cue.move === "strike" || isCloseMove(cue);
   if (!closeRange) {
     // The moving picture does the work; casters only rise a little.
-    if (cue.move === "ultimate" && (cue.hero === "garrick" || cue.hero === "rhea")) {
+    if (cue.move === "ultimate" && cue.hero === "rhea") {
       // A leap that lands with the blow.
       return { ...base, clip: "act", lift: Math.sin(clamp01((windUp - 0.35) / 0.65) * Math.PI) * 74 * (t < cue.impact ? 1 : 0) };
     }
-    const raise = cue.hero === "kaelen" || cue.hero === "garrick" || cue.hero === "seraphine" ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
+    const raise = cue.hero !== null && GROUNDED.has(cue.hero) ? 0 : t < cue.release ? ease(windUp) : 1 - ease((t - cue.release) / (cue.end - cue.release));
     return { ...base, clip: "act", lift: raise * 8 };
   }
 
@@ -197,14 +201,14 @@ const isFar = (unit: UnitInfo, reach: Point): boolean => Math.hypot(reach.x - po
 
 function fall(unit: UnitInfo, pose: Pose, k: number): Pose | null {
   if (k >= 1) return null;
-  if (unit.look.type === "monster") return { ...pose, clip: "crouch", stretchX: 1 + 0.5 * k, stretchY: 1 - 0.8 * ease(k), alpha: 1 - ease((k - 0.3) / 0.7) };
-  return { ...pose, tilt: -1.2 * ease(k), alpha: 1 - ease((k - 0.4) / 0.6) };
+  // A hero staggers, drops and lies there a moment before it fades.
+  if (unit.look.type === "hero") return { ...pose, clip: "fall", progress: clamp01(k / 0.6), alpha: 1 - ease((k - 0.75) / 0.25) };
+  return { ...pose, clip: "crouch", stretchX: 1 + 0.5 * k, stretchY: 1 - 0.8 * ease(k), alpha: 1 - ease((k - 0.3) / 0.7) };
 }
 
-/** After a win the party hops in place. `since` is real time since the fight ended. */
+/** After a win the party cheers where it stands. `since` is real time since the fight ended. */
 export function cheerPose(unit: UnitInfo, pose: Pose, since: number): Pose {
-  if (unit.side !== "ally") return pose;
-  return { ...pose, lift: Math.abs(Math.sin(since * 4.2 + unit.slot * 0.7)) * 20 };
+  return unit.side === "ally" ? { ...pose, clip: "cheer", progress: since } : pose;
 }
 
 /** Scale and offset that keep the play area in view. Wide screens are filled; tall ones show a band of arena. */
