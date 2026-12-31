@@ -246,7 +246,7 @@ export class Timeline {
           // Healing over time comes back later, on its own. It belongs to the cast that began it, not to whoever acted last.
           if (open?.unit === e.src && open.impact === at) reach(e.dst);
           else {
-            const began = this.cues.findLast((c) => c.unit === e.src && c.skill === e.skill);
+            const began = this.cues.filter((c) => c.unit === e.src && c.skill === e.skill).at(-1);
             if (began && !began.targets.includes(e.dst)) began.targets.push(e.dst);
           }
           if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "heal", value: e.value, crit: false });
