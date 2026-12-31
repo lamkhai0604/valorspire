@@ -142,6 +142,26 @@ function note({ g }: Brush, p: Point, size: number, colour: string, alpha: numbe
   }
   g.restore();
 }
+/** Aurel's sign, from the hem of his coat: a little sun lying on the ground. */
+function sunMark(b: Brush, p: Point, size: number, alpha: number, turn: number): void {
+  if (alpha <= 0) return;
+  b.glow(p, size, "255,214,120", 0.45 * alpha);
+  b.ring(p, size * 0.62, "#ffd982", 4, alpha, 0.4);
+  const { g } = b;
+  g.save();
+  g.globalAlpha = alpha;
+  g.fillStyle = "#ffe7a6";
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU + turn;
+    const at = (angle: number, r: number) => g.lineTo(p.x + Math.cos(angle) * r, p.y + Math.sin(angle) * r * 0.4);
+    g.beginPath();
+    at(a - 0.13, size * 0.74);
+    at(a, size * (i % 2 ? 0.98 : 1.2));
+    at(a + 0.13, size * 0.74);
+    g.fill();
+  }
+  g.restore();
+}
 const ease01 = (k: number): number => k * k * (3 - 2 * k);
 
 /** Repeatable scatter, so a paused or reloaded battle looks the same. */
@@ -898,6 +918,74 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
         });
         burst(cue.impact, () => body(uid), "#e2d0ff", 12);
       });
+    },
+    "aurel.attack": (cue) => {
+      orb(cue, cue.target, "255,206,110", 14);
+      add(cue.impact, 0.45, (b, k) => {
+        b.glow(body(cue.target), 80 * (1 - k) + 14, "255,216,130", 0.8 * (1 - k));
+        b.ring(body(cue.target), 14 + 58 * k, WARM, 6 * (1 - k), 1 - k);
+      });
+    },
+    "aurel.a": (cue) => {
+      const palm = hand(cue.unit, 44, -92);
+      add(cue.impact - 0.1, 0.5, (b, k) => {
+        const p = palm();
+        b.glow(p, 46 * Math.sin(k * Math.PI), "255,226,150", 0.9);
+        for (const uid of cue.targets) if (uid !== cue.unit) b.glow(along(p, body(uid), Math.min(1, k * 2), 60), 20, "190,240,160", 0.9 * (1 - k));
+      });
+      for (const uid of cue.targets) add(cue.impact, 0.7, (b, k) => b.ring(feet(uid), 22 + 64 * k, GREEN, 6 * (1 - k), 1 - k, 0.4), true);
+    },
+    "aurel.b": (cue) => {
+      const lamp = hand(cue.unit, 16, -150);
+      add(cue.impact - 0.2, 0.9, (b, k) => {
+        const alpha = Math.sin(k * Math.PI);
+        b.glow(lamp(), 110 * alpha, "255,214,120", 0.85 * alpha);
+        for (const uid of cue.targets) {
+          const q = body(uid);
+          for (let i = 0; i < 7; i++) {
+            const at = k * 1.6 - i * 0.09;
+            if (at > 0 && at < 1) b.star(along(lamp(), q, at, 50).x, along(lamp(), q, at, 50).y, 9, "#fff1c4", 1 - at * 0.4, k * 5 + i);
+          }
+        }
+      });
+      // A small sun turns at the ally's feet for as long as the light heals.
+      const ticks = timeline.hits.filter((h) => h.kind === "heal" && cue.targets.includes(h.target) && h.at > cue.impact && h.at <= cue.impact + 4.05).map((h) => h.at);
+      const last = Math.max(cue.impact + 1, ...ticks) + 0.3;
+      for (const uid of cue.targets) add(cue.impact + 0.2, last - cue.impact - 0.2, (b, k) => sunMark(b, feet(uid), 58, Math.min(1, k * 8, (1 - k) * 8) * 0.85, k * 3), true);
+    },
+    "aurel.ultimate": (cue) => {
+      const squad = () => middle(allies.map(places.post));
+      // The sun comes up behind the squad: a half disc with rays, then its light runs along the ground.
+      add(cue.impact - 0.25, 1.9, (b, k) => {
+        const p = squad();
+        const alpha = Math.sin(Math.min(1, k * 1.04) * Math.PI);
+        const rise = Math.min(1, k * 2.4);
+        const { g } = b;
+        const y = p.y + 24 - 34 * rise;
+        b.glow({ x: p.x, y: y - 40 }, 360, "255,214,130", 0.55 * alpha);
+        g.save();
+        g.translate(p.x, y);
+        g.globalAlpha = 0.5 * alpha;
+        for (let i = 0; i < 11; i++) {
+          const a = Math.PI + ((i + 0.5) / 11) * Math.PI;
+          const far = (i % 2 ? 300 : 370) * rise;
+          g.fillStyle = i % 2 ? "#ffe9b0" : "#ffcf6e";
+          g.beginPath();
+          g.moveTo(Math.cos(a - 0.05) * 140, Math.sin(a - 0.05) * 118);
+          g.lineTo(Math.cos(a) * far, Math.sin(a) * far * 0.84);
+          g.lineTo(Math.cos(a + 0.05) * 140, Math.sin(a + 0.05) * 118);
+          g.fill();
+        }
+        g.globalAlpha = 0.6 * alpha;
+        g.fillStyle = "#fff0bf";
+        g.beginPath();
+        g.ellipse(0, 0, 122 * rise, 104 * rise, 0, Math.PI, TAU);
+        g.fill();
+        g.restore();
+      }, true);
+      shake(cue.impact, 4);
+      for (let i = 0; i < 3; i++) add(cue.impact + i * 0.2, 1.1, (b, k) => b.ring(squad(), 40 + 400 * k, i % 2 ? GREEN : GOLD, 11 * (1 - k), (1 - k) * 0.9, 0.4), true);
+      for (const uid of cue.targets) add(cue.impact + 0.2, 3.1, (b, k) => sunMark(b, feet(uid), 54, Math.min(1, k * 8, (1 - k) * 8) * 0.8, k * 2.4), true);
     },
     "mira.attack": (cue) => {
       orb(cue, cue.target, "255,217,130", 13);

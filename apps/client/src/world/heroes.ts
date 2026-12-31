@@ -1,13 +1,7 @@
 import type { Facing } from "./facing.ts";
 import type { Point } from "./geometry.ts";
 
-export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick" | "sylas" | "seraphine" | "lyra";
-
-/** Heroes shown from frames of a 3D model. The others still use their painted sheets. */
-export const MODEL_HEROES = ["kaelen", "elyra", "mira", "corin", "rhea", "sylas", "lyra"] as const satisfies readonly HeroId[];
-export type ModelHero = (typeof MODEL_HEROES)[number];
-export type PaintedHero = Exclude<HeroId, ModelHero>;
-export const isModelHero = (id: HeroId): id is ModelHero => (MODEL_HEROES as readonly HeroId[]).includes(id);
+export type HeroId = "kaelen" | "elyra" | "mira" | "corin" | "rhea" | "garrick" | "sylas" | "seraphine" | "lyra" | "aurel";
 
 export interface HeroArt {
   id: HeroId;
@@ -16,9 +10,11 @@ export interface HeroArt {
   sheet: string;
   /** Walk cycle: one row per facing, WALK_FRAMES columns, WALK_CELL px cells, pivots scaled to match. */
   walkSheet: string;
-  /** Model heroes only: a standing loop, laid out like the walk sheet. */
-  idleSheet?: string;
+  /** A standing loop, laid out like the walk sheet. */
+  idleSheet: string;
   portrait: string;
+  /** Height next to the other heroes, 1 when left out. */
+  stature?: number;
   /** Map pixels per sheet pixel. Chosen so every body is HERO_HEIGHT tall. */
   scale: number;
   /** Ground contact between the boots in each 512 px cell. */
@@ -45,15 +41,12 @@ const p = (x: number, y: number): Point => ({ x, y });
 const MODEL_SPOT = p(256, 440);
 const MODEL_PIVOTS: Record<Facing, Point> = { N: MODEL_SPOT, NE: MODEL_SPOT, E: MODEL_SPOT, SE: MODEL_SPOT, S: MODEL_SPOT, SW: MODEL_SPOT, W: MODEL_SPOT, NW: MODEL_SPOT };
 const MODEL_SCALE = 0.262;
+const DWARF = 0.9;
 /** Standing frames per second. Sixteen frames make one slow breath. */
 const IDLE_FPS = 9;
 export const idleFrame = (seconds: number): number => Math.floor(seconds * IDLE_FPS) % WALK_FRAMES;
 
-/**
- * Every hero that has art, the four starters first. The painted pivots
- * were measured from their sheets by hand. Corin's SW, W and NW frames
- * will be redrawn (the book is in the wrong hand).
- */
+/** Every hero that has art, the four starters first. All are shown from frames of a 3D model. */
 export const HEROES: readonly HeroArt[] = [
   {
     id: "kaelen",
@@ -116,14 +109,15 @@ export const HEROES: readonly HeroArt[] = [
     startFacing: "SE",
   },
   {
-    // A dwarf: 88% of the others.
     id: "garrick",
     name: "Garrick Ironroot",
     sheet: "garrick-idle8.webp",
     walkSheet: "garrick-walk16.webp",
+    idleSheet: "garrick-idle16.webp",
     portrait: "garrick-portrait.webp",
-    scale: 0.1848,
-    pivots: { N: p(258, 430), NE: p(258, 424), E: p(242, 432), SE: p(262, 432), S: p(258, 432), SW: p(238, 436), W: p(264, 438), NW: p(238, 432) },
+    stature: DWARF,
+    scale: MODEL_SCALE * DWARF,
+    pivots: MODEL_PIVOTS,
     start: p(540, 540),
     startFacing: "SE",
   },
@@ -144,9 +138,10 @@ export const HEROES: readonly HeroArt[] = [
     name: "Seraphine Vale",
     sheet: "seraphine-idle8.webp",
     walkSheet: "seraphine-walk16.webp",
+    idleSheet: "seraphine-idle16.webp",
     portrait: "seraphine-portrait.webp",
-    scale: 0.199,
-    pivots: { N: p(256, 465), NE: p(262, 467), E: p(262, 469), SE: p(262, 465), S: p(258, 468), SW: p(252, 467), W: p(248, 469), NW: p(250, 468) },
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
     start: p(898, 636),
     startFacing: "SE",
   },
@@ -157,6 +152,18 @@ export const HEROES: readonly HeroArt[] = [
     walkSheet: "lyra-walk16.webp",
     idleSheet: "lyra-idle16.webp",
     portrait: "lyra-portrait.webp",
+    scale: MODEL_SCALE,
+    pivots: MODEL_PIVOTS,
+    start: p(1035, 473),
+    startFacing: "SE",
+  },
+  {
+    id: "aurel",
+    name: "Aurel Dawncrest",
+    sheet: "aurel-idle8.webp",
+    walkSheet: "aurel-walk16.webp",
+    idleSheet: "aurel-idle16.webp",
+    portrait: "aurel-portrait.webp",
     scale: MODEL_SCALE,
     pivots: MODEL_PIVOTS,
     start: p(1035, 473),

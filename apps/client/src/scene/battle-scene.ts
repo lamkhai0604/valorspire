@@ -10,15 +10,15 @@ import { drawLevelUp } from "./level-up-show.ts";
 import { drawRift } from "./rift-show.ts";
 import { STRINGS } from "../ui/strings.ts";
 import type { Point } from "../world/geometry.ts";
-import { CELL, HERO_HEIGHT, HEROES, MODEL_HEROES, WALK_CELL, isModelHero, walkFrame, type HeroArt, type ModelHero, type PaintedHero } from "../world/heroes.ts";
+import { HEROES, type HeroArt, type HeroId } from "../world/heroes.ts";
 import type { BaseArt } from "./base-scene.ts";
 import { Brush } from "./brush.ts";
-import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame } from "./hero-clips.ts";
-import { RIG, RIG_DENSITY, RIG_FEET, drawRig, type RigAction } from "./hero-rig.ts";
+import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame, type HeroAction } from "./hero-clips.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
-import { cutFrame, loadImage, loadTexture } from "./textures.ts";
+import { cutFrame, loadTexture } from "./textures.ts";
 
-const GROW = BATTLE_HERO_HEIGHT / HERO_HEIGHT;
+/** Seconds a hero reels from a blow. */
+const FLINCH = 0.32;
 const INK = 0x14203a;
 /** Skill effects are drawn in the sample's units, where a hero is 138 tall. */
 const EFFECT_UNIT = BATTLE_HERO_HEIGHT / 138;
@@ -49,10 +49,8 @@ function makeLayer(width: number, height: number): Layer {
 export interface BattleArt {
   /** By floor number. */
   arenas: Record<number, Texture>;
-  /** What hero-rig.ts moves for the painted heroes. */
-  rigs: Record<PaintedHero, CanvasImageSource>;
-  /** Frames of the heroes made from 3D models, in the order of hero-clips.json. */
-  acts: Record<ModelHero, Texture[]>;
+  /** Frames of the heroes, in the order of hero-clips.json. */
+  acts: Record<HeroId, Texture[]>;
   monsters: Record<MonsterId, Record<keyof MonsterArt["frames"], Texture>>;
 }
 
@@ -62,22 +60,19 @@ export async function loadBattleArt(artUrl: (file: string) => string): Promise<B
     const pose = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => cutFrame(sheet, x, y, width, height);
     return { stand: pose(art.frames.stand), crouch: pose(art.frames.crouch), leap: pose(art.frames.leap) };
   };
-  const [garrickPoses, seraphinePoses, acts, monsters, ...arenas] = await Promise.all([
-    loadImage(artUrl("garrick-poses.webp")),
-    loadImage(artUrl("seraphine-poses.webp")),
-    Promise.all(MODEL_HEROES.map(async (id) => [id, await loadActs(artUrl, id)] as const)),
+  const [acts, monsters, ...arenas] = await Promise.all([
+    Promise.all(HEROES.map(async ({ id }) => [id, await loadActs(artUrl, id)] as const)),
     Promise.all(Object.entries(MONSTERS).map(async ([id, art]) => [id, await loadMonster(art)] as const)),
     ...PLAYABLE_FLOORS.map((floor) => loadTexture(artUrl(arenaFile(floor)))),
   ]);
   return {
     arenas: Object.fromEntries(PLAYABLE_FLOORS.map((floor, i) => [floor, arenas[i]!])),
-    rigs: { garrick: garrickPoses, seraphine: seraphinePoses },
     acts: Object.fromEntries(acts) as BattleArt["acts"],
     monsters: Object.fromEntries(monsters) as BattleArt["monsters"],
   };
 }
 
-async function loadActs(artUrl: (file: string) => string, id: ModelHero): Promise<Texture[]> {
+async function loadActs(artUrl: (file: string) => string, id: HeroId): Promise<Texture[]> {
   const sheet = await loadTexture(artUrl(`${id}-acts.webp`));
   return framesOf(id).map(([x, y, width, height]) => cutFrame(sheet, x, y, width, height));
 }
@@ -90,8 +85,6 @@ interface UnitView {
   shadow: Graphics;
   body: Sprite;
   bar: Graphics;
-  /** Painted heroes only: their moving picture. */
-  rig: Layer | null;
   /** Trails behind the real value, so the player sees how much a blow took. */
   shownHp: number;
 }
@@ -186,8 +179,7 @@ export class BattleScene {
     const bar = new Graphics();
     root.addChild(shadow, body, bar);
     this.unitLayer.addChild(root);
-    const rig = hero && !isModelHero(hero.id) ? makeLayer(RIG.width * RIG_DENSITY, RIG.height * RIG_DENSITY) : null;
-    return { unit, hero, monster, root, shadow, body, bar, rig, shownHp: unit.maxHp };
+    return { unit, hero, monster, root, shadow, body, bar, shownHp: unit.maxHp };
   }
 
   private origin: Point = { x: 0, y: 0 };
@@ -273,32 +265,8 @@ export class BattleScene {
     if (shield) view.bar.roundRect(-width / 2, y - 7, width * Math.min(1, shield.value / unit.maxHp), 5, 2).fill(0x9ad8ff);
   }
 
-  /** Picks the picture for a hero and returns its scale. */
-  private dressHero(view: UnitView, hero: HeroArt, pose: Pose, t: number): number {
-    const { body } = view;
-    const { id } = hero;
-    if (isModelHero(id)) return this.dressModel(view, id, pose, t);
-    const scale = hero.scale * GROW;
-    if (pose.clip === "walk") {
-      const steps = walkFrame(pose.progress / GROW);
-      body.anchor.set(hero.pivots.E.x / CELL, hero.pivots.E.y / CELL);
-      body.texture = this.art.base.walks[hero.id].E[steps]!;
-      return (scale * CELL) / WALK_CELL;
-    }
-    const { canvas, brush, texture } = view.rig!;
-    brush.g.setTransform(1, 0, 0, 1, 0, 0);
-    brush.g.clearRect(0, 0, canvas.width, canvas.height);
-    brush.g.setTransform(RIG_DENSITY, 0, 0, RIG_DENSITY, 0, 0);
-    drawRig(brush, id, this.art.battle.rigs[id], this.action(view.unit.uid, t), this.clock);
-    texture.source.update();
-    const feet = RIG_FEET[id];
-    body.anchor.set((RIG.left + feet.x) / RIG.width, (RIG.top + feet.y) / RIG.height);
-    body.texture = texture;
-    return scale / RIG_DENSITY;
-  }
-
-  /** Picks the frame of a hero made from a 3D model. */
-  private dressModel({ unit, body }: UnitView, id: ModelHero, pose: Pose, t: number): number {
+  /** Picks the frame for a hero and returns its scale. */
+  private dressHero({ unit, body }: UnitView, { id, stature = 1 }: HeroArt, pose: Pose, t: number): number {
     const action = pose.clip === "stand" || pose.clip === "act" ? this.action(unit.uid, t) : null;
     const index =
       pose.clip === "fall" ? fallFrame(id, pose.progress)
@@ -309,7 +277,7 @@ export class BattleScene {
     const [, , width, height, footX, footY] = framesOf(id)[index]!;
     body.anchor.set(footX / width, footY / height);
     body.texture = this.art.battle.acts[id][index]!;
-    return BATTLE_HERO_HEIGHT / CLIP_HERO_HEIGHT;
+    return (BATTLE_HERO_HEIGHT / CLIP_HERO_HEIGHT) * stature;
   }
 
   private dressMonster(body: Sprite, id: MonsterId, pose: Pose): number {
@@ -321,23 +289,19 @@ export class BattleScene {
     return scale;
   }
 
-  private action(uid: string, t: number): RigAction | null {
+  private action(uid: string, t: number): HeroAction | null {
     const cue = this.timeline.cueAt(uid, t);
     if (!cue || cue.move === "strike") return this.reaction(uid, t);
     return { move: cue.move, age: t - cue.start, cue: cue.release - cue.start, length: cue.end - cue.start };
   }
 
-  /** What a hero with no action of its own shows: a blow struck back, a flinch, or a raised shield. */
-  private reaction(uid: string, t: number): RigAction | null {
+  /** What a hero with no action of its own shows: a blow struck back or a flinch. */
+  private reaction(uid: string, t: number): HeroAction | null {
     if (!this.isUp(uid, t)) return null;
     const counter = this.timeline.counters.find((c) => c.from === uid && t >= c.at && t < c.at + 0.34);
     if (counter) return { move: "counter", age: t - counter.at, cue: 0, length: 0.34 };
-    if (this.timeline.shieldAt(uid, t)?.skill === "H08-A") return { move: "guard", age: 1, cue: 1, length: 2 };
     const hurt = this.timeline.sinceHurt(uid, t);
-    // A model has a drawn-out flinch; a painted picture only tips back.
-    const look = this.views.find((v) => v.unit.uid === uid)?.hero?.id;
-    const length = look && isModelHero(look) ? 0.32 : 0.18;
-    return hurt < length ? { move: "hurt", age: hurt, cue: 1, length } : null;
+    return hurt < FLINCH ? { move: "hurt", age: hurt, cue: 1, length: FLINCH } : null;
   }
 
   /** Clears a layer and sets it up in the effects' own units. */
@@ -392,6 +356,6 @@ export class BattleScene {
 
   destroy(): void {
     this.stage.destroy({ children: true });
-    for (const layer of [this.under, this.over, ...this.views.flatMap((v) => (v.rig ? [v.rig] : []))]) layer.texture.destroy(true);
+    for (const layer of [this.under, this.over]) layer.texture.destroy(true);
   }
 }

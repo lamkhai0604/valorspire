@@ -34,8 +34,8 @@ export interface Battle {
 }
 
 /** Hero IDs from the owner's registry. Others follow when their art is done. */
-const ART_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin", H05: "rhea", H06: "sylas", H07: "lyra", H08: "garrick", H09: "seraphine" };
-/** Only heroes the battle data knows. Lyra's art is ready, but she waits until she joins the roster. */
+export const ART_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "elyra", H03: "mira", H04: "corin", H05: "rhea", H06: "sylas", H07: "lyra", H08: "garrick", H09: "seraphine", H10: "aurel" };
+/** Only heroes the battle data knows. Lyra's and Aurel's art is ready, but they wait until they join the roster. */
 export const HERO_FOR_TEMPLATE: Record<string, HeroId> = Object.fromEntries(Object.entries(ART_FOR_TEMPLATE).filter(([id]) => id in placeholderData.heroes));
 
 export const PLAYABLE_FLOORS: readonly number[] = [1, 2, 3, 4, 5];

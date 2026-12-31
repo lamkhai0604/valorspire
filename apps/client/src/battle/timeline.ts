@@ -69,16 +69,22 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
     ultimate: { windUp: 0.62, flight: 0, recover: 0.42 },
   },
   garrick: {
-    attack: { windUp: 0.4, flight: 0, recover: 0.42 },
-    a: { windUp: 0.3, flight: 0, recover: 0.5 },
-    b: { windUp: 0.48, flight: 0, recover: 0.48 },
-    ultimate: { windUp: 0.7, flight: 0, recover: 0.66 },
+    attack: { windUp: 0.56, flight: 0, recover: 0.6 },
+    a: { windUp: 0.5, flight: 0, recover: 0.58 },
+    b: { windUp: 0.62, flight: 0, recover: 0.7 },
+    ultimate: { windUp: 1.05, flight: 0, recover: 0.85 },
+  },
+  aurel: {
+    attack: { windUp: 0.42, flight: 0.22, recover: 0.36 },
+    a: { windUp: 0.5, flight: 0, recover: 0.55 },
+    b: { windUp: 0.5, flight: 0, recover: 0.66 },
+    ultimate: { windUp: 0.8, flight: 0, recover: 0.85 },
   },
   sylas: {
-    attack: { windUp: 0.42, flight: 0, recover: 0.36 },
-    a: { windUp: 0.52, flight: 0, recover: 0.36 },
-    b: { windUp: 0.5, flight: 0, recover: 0.36 },
-    ultimate: { windUp: 0.6, flight: 0, recover: 0.4 },
+    attack: { windUp: 0.38, flight: 0, recover: 0.46 },
+    a: { windUp: 0.46, flight: 0, recover: 0.52 },
+    b: { windUp: 0.46, flight: 0, recover: 0.54 },
+    ultimate: { windUp: 0.66, flight: 0, recover: 0.62 },
   },
   lyra: {
     attack: { windUp: 0.3, flight: 0.24, recover: 0.36 },
@@ -87,16 +93,16 @@ const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
     ultimate: { windUp: 0.62, flight: 0, recover: 0.7 },
   },
   seraphine: {
-    attack: { windUp: 0.2, flight: 0.24, recover: 0.3 },
-    a: { windUp: 0.36, flight: 0.24, recover: 0.36 },
-    b: { windUp: 0.36, flight: 0.24, recover: 0.4 },
-    ultimate: { windUp: 0.55, flight: 0.2, recover: 0.55 },
+    attack: { windUp: 0.4, flight: 0.2, recover: 0.34 },
+    a: { windUp: 0.48, flight: 0.2, recover: 0.4 },
+    b: { windUp: 0.5, flight: 0.2, recover: 0.5 },
+    ultimate: { windUp: 0.95, flight: 0.08, recover: 0.75 },
   },
   kaelen: {
-    attack: { windUp: 0.42, flight: 0, recover: 0.42 },
-    a: { windUp: 0.46, flight: 0, recover: 0.42 },
-    b: { windUp: 0.42, flight: 0, recover: 0.6 },
-    ultimate: { windUp: 0.62, flight: 0, recover: 0.7 },
+    attack: { windUp: 0.5, flight: 0, recover: 0.55 },
+    a: { windUp: 0.5, flight: 0, recover: 0.5 },
+    b: { windUp: 0.5, flight: 0, recover: 0.62 },
+    ultimate: { windUp: 0.68, flight: 0, recover: 0.72 },
   },
   elyra: {
     attack: { windUp: 0.3, flight: 0.18, recover: 0.3 },
@@ -237,7 +243,12 @@ export class Timeline {
         case "heal":
           // A monster's heal is its whole action, like its blow.
           if (this.units.get(e.src)?.look.type === "monster" && (!open || open.unit !== e.src || open.impact !== at)) open = this.addCue(e.src, "strike", e.skill, at);
-          reach(e.dst);
+          // Healing over time comes back later, on its own. It belongs to the cast that began it, not to whoever acted last.
+          if (open?.unit === e.src && open.impact === at) reach(e.dst);
+          else {
+            const began = this.cues.findLast((c) => c.unit === e.src && c.skill === e.skill);
+            if (began && !began.targets.includes(e.dst)) began.targets.push(e.dst);
+          }
           if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "heal", value: e.value, crit: false });
           push(this.hp, e.dst, { at, hp: e.hp });
           break;
@@ -271,14 +282,17 @@ export class Timeline {
     this.duration = seconds(result.ticks);
   }
 
-  /** A hastened hero acts before the last move has settled. The end of that move is cut short, never the blow. */
+  /** A hastened hero, or one with an ultimate ready, acts before the last move has settled. Only the time between the two blows is shared out, the blows never move. */
   private keepApart(): void {
     const last = new Map<string, Cue>();
     for (const cue of this.cues) {
       const before = last.get(cue.unit);
       if (before && cue.start < before.end) {
-        before.end = Math.max(before.impact + 0.06, Math.min(before.end, cue.start));
-        cue.start = Math.min(Math.max(cue.start, before.end), cue.release - 0.05);
+        // Both moves give way in proportion: one settles sooner, the other winds up faster.
+        const recover = before.end - before.impact;
+        const share = recover / (recover + cue.release - cue.start);
+        before.end = before.impact + Math.max(0.06, (cue.release - before.impact) * share);
+        cue.start = Math.min(before.end, cue.release - 0.05);
       }
       last.set(cue.unit, cue);
     }

@@ -1,6 +1,6 @@
 import { UPCOMING_HEROES, placeholderData } from "@valorspire/game-data";
 import { MAX_ENERGY, TICKS_PER_SECOND, scaleStats, type HeroKit, type KitAction, type KitEffect, type KitPassive, type KitScale, type KitSlot, type StatBonus } from "@valorspire/sim";
-import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
+import { ART_FOR_TEMPLATE } from "../battle/setup.ts";
 import type { HeroId } from "../world/heroes.ts";
 import type { SkillIcon } from "./icons.ts";
 
@@ -166,24 +166,7 @@ const WORDS: Record<HeroId, (kit: HeroKit) => Words> = {
       talent: ["talent", `${k.a.name} lasts ${talentPct(k)} s longer when at least ${encore?.minAllies ?? 0} allies, Lyra included, are standing.`],
     };
   },
-};
-const talentPct = ({ talent }: HeroKit): number => {
-  switch (talent.type) {
-    case "attackCrit":
-      return talent.perMille / 10;
-    case "encore":
-      return talent.ticks / TICKS_PER_SECOND;
-    case "firstLight":
-      return talent.matkPct;
-    default:
-      return talent.pct;
-  }
-};
-
-/** Lyra waits for the roster, Aurel for the roster and his battle art. */
-const UPCOMING_WORDS: Readonly<Record<string, (kit: HeroKit) => Words>> = {
-  H07: WORDS.lyra,
-  H10: (k) => {
+  aurel: (k) => {
     const steady = passive(k, "steadyHands");
     const when = k.ultimate.when as Extract<KitAction["when"], { type: "allyBelow" }>;
     const regen = part(k.b, "regen");
@@ -198,6 +181,18 @@ const UPCOMING_WORDS: Readonly<Record<string, (kit: HeroKit) => Words>> = {
     };
   },
 };
+const talentPct = ({ talent }: HeroKit): number => {
+  switch (talent.type) {
+    case "attackCrit":
+      return talent.perMille / 10;
+    case "encore":
+      return talent.ticks / TICKS_PER_SECOND;
+    case "firstLight":
+      return talent.matkPct;
+    default:
+      return talent.pct;
+  }
+};
 
 const kitOf = (templateId: string): HeroKit => {
   const kit = placeholderData.heroes[templateId]?.kit ?? UPCOMING_HEROES[templateId]?.kit;
@@ -207,8 +202,7 @@ const kitOf = (templateId: string): HeroKit => {
 
 export function shownSkills(templateId: string): ShownSkill[] {
   const kit = kitOf(templateId);
-  const hero = HERO_FOR_TEMPLATE[templateId];
-  const words = hero ? WORDS[hero](kit) : UPCOMING_WORDS[templateId]!(kit);
+  const words = WORDS[ART_FOR_TEMPLATE[templateId]!](kit);
   const row = (key: keyof Words, group: SkillGroup, kind: ShownSkill["kind"] = "", cooldown = ""): ShownSkill => ({ name: kit[key].name, group, kind, cooldown, icon: words[key][0], text: words[key][1] });
   return [
     row("ultimate", "active", "Ultimate", `${MAX_ENERGY} energy`),
@@ -290,7 +284,7 @@ export const HERO_PROFILES: Record<HeroId, HeroProfile> = {
     tint: "#a9a0c6",
     art: "sylas-master.webp",
   },
-  // Title and story are a first draft until the story lead writes hers.
+  // Lyra's and Aurel's titles and stories are first drafts until the story lead writes them.
   lyra: {
     title: "The Star Harpist",
     story: ["Lyra tunes her harp to the people beside her, never to the stars. When a friend finds the rhythm, the whole party moves with it.", "She came to the Spire because one voice went missing from the evening song."],
@@ -298,6 +292,14 @@ export const HERO_PROFILES: Record<HeroId, HeroProfile> = {
     place: "Rear rank. The more allies stand with her, the more she gives.",
     tint: "#b8b4dc",
     art: "lyra-master.webp",
+  },
+  aurel: {
+    title: "The Dawn Walker",
+    story: ["Aurel walks the last road before sunrise with his lantern lit, in case someone is still trying to get home.", "Some of the people he bandaged never came back down from the Spire. He came up to change the dressings."],
+    carries: "Lantern staff and a satchel of bandages",
+    place: "Rear rank. Keeps a hurt squad standing in long fights.",
+    tint: "#e2c98f",
+    art: "aurel-master.webp",
   },
   seraphine: {
     title: "The Winter Botanist",
