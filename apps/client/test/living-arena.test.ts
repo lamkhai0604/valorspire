@@ -7,7 +7,7 @@ describe("living arenas", () => {
   it("belong to floors that can be played, with every place on the picture", () => {
     for (const [floor, places] of Object.entries(LIVING)) {
       expect(PLAYABLE_FLOORS).toContain(Number(floor));
-      const points = [...[...places.sway, ...places.hard, ...places.water, ...places.falls].map(([x, y]) => ({ x, y })), ...places.glows, ...places.blossoms, ...places.butterflies];
+      const points = [...[...places.sway, ...places.cloths, ...places.hard, ...places.water, ...places.falls, ...places.rifts].map(([x, y]) => ({ x, y })), ...places.mist, ...places.fires, ...places.glows, ...places.blossoms, ...places.butterflies];
       for (const { x, y } of points) {
         expect(x).toBeGreaterThanOrEqual(0);
         expect(x).toBeLessThanOrEqual(ARENA_SIZE.width);
