@@ -177,7 +177,11 @@ export class Timeline {
   private readonly statuses = new Map<string, StatusSpan[]>();
   private readonly shields = new Map<string, Array<{ at: number; shields: Array<{ skill: string; value: number; until: number }> }>>();
 
-  constructor(result: BattleResult, units: readonly UnitInfo[]) {
+  /** When ultimates are played apart from the battle clock (spotlight.ts), nothing of one shows on that clock before it lands. */
+  readonly spotlit: boolean;
+
+  constructor(result: BattleResult, units: readonly UnitInfo[], spotlit = false) {
+    this.spotlit = spotlit;
     this.units = new Map(units.map((u) => [u.uid, u]));
     const seconds = (tick: number) => tick / result.header.ticksPerSecond;
     const push = <T>(map: Map<string, T[]>, uid: string, value: T) => {
@@ -286,6 +290,13 @@ export class Timeline {
   private keepApart(): void {
     const last = new Map<string, Cue>();
     for (const cue of this.cues) {
+      if (this.isApart(cue)) {
+        // Its wind-up takes no battle time, so the move before it only has to be over by the blow.
+        const before = last.get(cue.unit);
+        if (before) before.end = Math.max(before.impact, Math.min(before.end, cue.impact));
+        last.set(cue.unit, cue);
+        continue;
+      }
       const before = last.get(cue.unit);
       if (before && cue.start < before.end) {
         // Both moves give way in proportion: one settles sooner, the other winds up faster.
@@ -296,6 +307,10 @@ export class Timeline {
       }
       last.set(cue.unit, cue);
     }
+  }
+
+  private isApart(cue: Cue): boolean {
+    return this.spotlit && cue.move === "ultimate";
   }
 
   private endStatus(uid: string, status: StatusId, at: number): void {
@@ -323,7 +338,7 @@ export class Timeline {
   /** What a unit is doing at `t`. A unit that dies stops, even in the middle of a wind-up. */
   cueAt(uid: string, t: number): Cue | null {
     if (t >= (this.deaths.get(uid) ?? Infinity)) return null;
-    return this.cues.find((c) => c.unit === uid && t >= c.start && t < c.end) ?? null;
+    return this.cues.find((c) => c.unit === uid && t >= (this.isApart(c) ? c.impact : c.start) && t < c.end) ?? null;
   }
 
   hpAt(uid: string, t: number): number {

@@ -1,3 +1,4 @@
+import type { Spotlight } from "./spotlight.ts";
 import { lerp, type Point } from "../world/geometry.ts";
 import { MONSTERS } from "./monsters.ts";
 import type { UnitInfo } from "./setup.ts";
@@ -82,9 +83,9 @@ function idle(unit: UnitInfo, pose: Pose, clock: number): Pose {
 
 /**
  * Pose of a unit at battle time `t`. `clock` is real time and only drives idle motion.
- * Returns null once a fallen unit has faded away.
+ * The hero in the spotlight follows its own time. Returns null once a fallen unit has faded away.
  */
-export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: string) => Point, t: number, clock: number): Pose | null {
+export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: string) => Point, t: number, clock: number, spotlight: Spotlight | null = null): Pose | null {
   const home = homeOf(unit);
   const post = postOf(unit);
   const arrival = timeline.arrivalOf(unit.uid);
@@ -111,6 +112,7 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
     return fall(unit, { ...still(last), lift: last.lift * (1 - clamp01((t - died) / 0.15)) }, (t - died) / (unit.look.type === "hero" ? 1.5 : 0.45));
   }
 
+  if (spotlight?.cue.unit === unit.uid) return act(unit, spotlight.cue, at, positions(spotlight.cue.target), Math.max(spotlight.cue.start, spotlight.at));
   const cue = timeline.cueAt(unit.uid, t);
   let pose: Pose;
   if (cue) pose = act(unit, cue, at, positions(cue.target), t);

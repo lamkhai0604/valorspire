@@ -3,7 +3,8 @@ import { PLAYABLE_FLOORS, arenaFile, type UnitInfo } from "../battle/setup.ts";
 import { ARENA_SIZE, cheerPose, entrancePose, fightPose, fitArena, postOf, type Pose } from "../battle/stage.ts";
 import { MONSTERS, type MonsterArt, type MonsterId } from "../battle/monsters.ts";
 import { BATTLE_HERO_HEIGHT } from "../battle/sizes.ts";
-import { bannerAt, type Hit, type Timeline } from "../battle/timeline.ts";
+import { bannerAt, type Cue, type Hit, type Timeline } from "../battle/timeline.ts";
+import { LEAD, type Spotlight } from "../battle/spotlight.ts";
 import { ENTRANCE_SECONDS } from "../battle/stage.ts";
 import { riftOf, type Rift } from "../battle/rift.ts";
 import { drawLevelUp } from "./level-up-show.ts";
@@ -12,7 +13,7 @@ import { STRINGS } from "../ui/strings.ts";
 import type { Point } from "../world/geometry.ts";
 import { HEROES, type HeroArt, type HeroId } from "../world/heroes.ts";
 import type { BaseArt } from "./base-scene.ts";
-import { Brush } from "./brush.ts";
+import { Brush, clamp01, ease } from "./brush.ts";
 import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame, type HeroAction } from "./hero-clips.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
 import { cutFrame, loadTexture } from "./textures.ts";
@@ -22,7 +23,12 @@ const FLINCH = 0.32;
 const INK = 0x14203a;
 /** Skill effects are drawn in the sample's units, where a hero is 138 tall. */
 const EFFECT_UNIT = BATTLE_HERO_HEIGHT / 138;
-
+/** Effects longer than this stand for a condition, not for a blow. */
+const LASTING = 2.5;
+/** How dark the field goes around a hero who has the stage. */
+const DIM = 0.62;
+/** A grey to multiply a picture with: 1 leaves it, 0 is black. Shadows stay a little blue. */
+const shade = (light: number): number => (Math.round(255 * light) << 16) | (Math.round(255 * light) << 8) | Math.round(255 * Math.min(1, light + (1 - light) * 0.28));
 
 const HIT_STYLE: Record<Hit["kind"], { colour: number; size: number; sign: string }> = {
   damage: { colour: 0xffffff, size: 36, sign: "" },
@@ -90,7 +96,7 @@ interface UnitView {
 }
 
 /** Where the fight is: walking in, fighting at battle time `t`, or over for `since` seconds. */
-export type Moment = { phase: "entrance"; k: number } | { phase: "fight"; t: number } | { phase: "over"; since: number; won: boolean };
+export type Moment = { phase: "entrance"; k: number } | { phase: "fight"; t: number; spotlight?: Spotlight | null; since?: (moment: number) => number } | { phase: "over"; since: number; won: boolean };
 
 /** Draws one battle from its timeline. It can be asked for any moment, so pausing and skipping need no special care. */
 export class BattleScene {
@@ -98,6 +104,9 @@ export class BattleScene {
   private readonly unitLayer = new Container({ sortableChildren: true });
   private readonly under: Layer;
   private readonly over: Layer;
+  /** Light: it is added to what is below. */
+  private readonly shine: Layer;
+  private readonly ground: Sprite;
   /** Canvas pixels per arena pixel. */
   private readonly density: number;
   private readonly effects: Effect[];
@@ -122,6 +131,7 @@ export class BattleScene {
     const layer = () => makeLayer(ARENA_SIZE.width * this.density, ARENA_SIZE.height * this.density);
     this.under = layer();
     this.over = layer();
+    this.shine = layer();
     const show = ({ texture }: Layer) => {
       const sprite = new Sprite(texture);
       sprite.scale.set(1 / this.density);
@@ -132,7 +142,10 @@ export class BattleScene {
     ground.anchor.set(0.5);
     ground.position.set(ARENA_SIZE.width / 2, ARENA_SIZE.height / 2);
     ground.scale.set(1.02);
-    this.stage.addChild(ground, show(this.under), this.unitLayer, show(this.over));
+    this.ground = ground;
+    const light = show(this.shine);
+    light.blendMode = "add";
+    this.stage.addChild(ground, show(this.under), this.unitLayer, show(this.over), light);
     this.views = units.map((unit) => this.makeUnit(unit));
     const byId = new Map(this.views.map((v) => [v.unit.uid, v]));
     const point = (x: number, y: number): Point => ({ x: x / EFFECT_UNIT, y: y / EFFECT_UNIT });
@@ -183,10 +196,12 @@ export class BattleScene {
   }
 
   private origin: Point = { x: 0, y: 0 };
+  private fit = 1;
 
   resize(width: number, height: number): void {
     const { scale, x, y } = fitArena({ width, height });
     this.origin = { x, y };
+    this.fit = scale;
     this.stage.scale.set(scale);
     this.stage.position.set(x, y);
   }
@@ -199,18 +214,21 @@ export class BattleScene {
   update(seconds: number, moment: Moment): void {
     this.clock += this.calm ? 0 : seconds;
     const t = moment.phase === "entrance" ? 0 : moment.phase === "fight" ? moment.t : this.timeline.duration + moment.since * 0.5;
+    const spotlight = (moment.phase === "fight" && moment.spotlight) || null;
+    const since = (moment.phase === "fight" && moment.since) || ((from: number) => t - from);
     const posts = (uid: string): Point => postOf(this.views.find((v) => v.unit.uid === uid)!.unit);
 
     for (const view of this.views) {
       // Later waves, the guest and anything a rift lets out are not there while the party walks in.
       const waiting = moment.phase === "entrance" && (this.timeline.arrivalOf(view.unit.uid) > 0 || view.unit.from !== undefined);
-      let pose = waiting ? null : moment.phase === "entrance" ? entrancePose(view.unit, this.walkIn(moment.k), this.clock) : fightPose(view.unit, this.timeline, posts, t, this.clock);
+      let pose = waiting ? null : moment.phase === "entrance" ? entrancePose(view.unit, this.walkIn(moment.k), this.clock) : fightPose(view.unit, this.timeline, posts, t, this.clock, spotlight);
       if (pose && moment.phase === "over" && moment.won && !this.calm) pose = cheerPose(view.unit, pose, moment.since);
       view.root.visible = pose !== null;
-      if (pose) this.place(view, pose, t, seconds);
+      if (pose) this.place(view, pose, t, seconds, spotlight);
     }
+    this.ground.tint = shade(1 - DIM * this.dimmed(spotlight));
     const fighting = moment.phase === "fight";
-    this.drawEffects(moment.phase === "entrance" ? -1 : t, fighting, (under, over) => {
+    this.drawEffects(moment.phase === "entrance" ? -1 : t, fighting, spotlight, since, (under, over) => {
       if (moment.phase === "over") {
         for (const uid of this.levelled) {
           const view = this.views.find((v) => v.unit.uid === uid);
@@ -222,12 +240,11 @@ export class BattleScene {
       const farewell = moment.phase === "over" && moment.won ? moment.since : null;
       drawRift(under, over, this.rift, { intro, t: moment.phase === "fight" ? t : null, waves: this.timeline.waves, farewell, lost: moment.phase === "over" && !moment.won, clock: this.clock, line: STRINGS.shadowFarewell }, EFFECT_UNIT);
     });
-    const shake = fighting ? this.shake(t) * this.stage.scale.x : 0;
-    this.stage.position.set(this.origin.x + Math.sin(this.clock * 71) * shake, this.origin.y + Math.sin(this.clock * 93) * shake * 0.7);
+    this.aim(fighting ? this.shot(t, spotlight) : null, fighting ? this.shake(t) : 0, seconds);
 
     for (const n of this.numbers) {
-      const age = (t - n.at) / 0.55;
-      n.text.visible = moment.phase !== "entrance" && age >= 0 && age < 1;
+      const age = since(n.at) / 0.55;
+      n.text.visible = moment.phase !== "entrance" && t >= n.at && age >= 0 && age < 1;
       if (!n.text.visible) continue;
       const at = posts(n.target);
       const target = this.views.find((v) => v.unit.uid === n.target)!;
@@ -237,17 +254,22 @@ export class BattleScene {
     }
   }
 
-  private place(view: UnitView, pose: Pose, t: number, seconds: number): void {
+  private place(view: UnitView, pose: Pose, t: number, seconds: number, spotlight: Spotlight | null): void {
     const { root, body, shadow, unit } = view;
     root.position.set(pose.x, pose.y);
-    root.zIndex = pose.y;
+    // The hero on stage is seen whole, even behind a shield.
+    root.zIndex = spotlight?.cue.unit === unit.uid ? ARENA_SIZE.height : pose.y;
     root.alpha = pose.alpha;
     shadow.scale.set(Math.max(0.55, 1 - pose.lift / 260));
-    const scale = view.hero ? this.dressHero(view, view.hero, pose, t) : this.dressMonster(body, unit.look.type === "monster" ? unit.look.monster : "slime", pose);
+    const scale = view.hero ? this.dressHero(view, view.hero, pose, t, spotlight) : this.dressMonster(body, unit.look.type === "monster" ? unit.look.monster : "slime", pose);
     body.scale.set(scale * pose.stretchX, scale * pose.stretchY);
     body.position.set(0, -pose.lift);
     body.rotation = pose.tilt;
     body.tint = this.timeline.sinceHurt(unit.uid, t) < 0.09 ? (view.hero ? 0xff9d8f : 0xffe2dc) : (view.monster?.tint ?? 0xffffff);
+    if (spotlight && spotlight.cue.unit !== unit.uid) {
+      const light = shade(1 - DIM * 0.75 * this.dimmed(spotlight) * (spotlight.cue.targets.includes(unit.uid) ? 1 - this.turned(spotlight) : 1));
+      body.tint = light;
+    }
 
     const hp = this.timeline.hpAt(unit.uid, t);
     view.shownHp = Math.max(hp, view.shownHp - unit.maxHp * seconds * 0.6);
@@ -266,8 +288,8 @@ export class BattleScene {
   }
 
   /** Picks the frame for a hero and returns its scale. */
-  private dressHero({ unit, body }: UnitView, { id, stature = 1 }: HeroArt, pose: Pose, t: number): number {
-    const action = pose.clip === "stand" || pose.clip === "act" ? this.action(unit.uid, t) : null;
+  private dressHero({ unit, body }: UnitView, { id, stature = 1 }: HeroArt, pose: Pose, t: number, spotlight: Spotlight | null): number {
+    const action = pose.clip === "stand" || pose.clip === "act" ? this.action(unit.uid, t, spotlight) : null;
     const index =
       pose.clip === "fall" ? fallFrame(id, pose.progress)
       : pose.clip === "cheer" ? loopFrame(id, "cheer", pose.progress + unit.slot * 0.2)
@@ -289,7 +311,11 @@ export class BattleScene {
     return scale;
   }
 
-  private action(uid: string, t: number): HeroAction | null {
+  private action(uid: string, t: number, spotlight: Spotlight | null): HeroAction | null {
+    if (spotlight?.cue.unit === uid) {
+      const { cue, at } = spotlight;
+      return { move: "ultimate", age: Math.max(0, at - cue.start), cue: cue.release - cue.start, length: cue.end - cue.start };
+    }
     const cue = this.timeline.cueAt(uid, t);
     if (!cue || cue.move === "strike") return this.reaction(uid, t);
     return { move: cue.move, age: t - cue.start, cue: cue.release - cue.start, length: cue.end - cue.start };
@@ -320,29 +346,103 @@ export class BattleScene {
     return Math.min(1, Math.max(0, (k * this.rift.intro - (this.rift.intro - ENTRANCE_SECONDS)) / ENTRANCE_SECONDS));
   }
 
-  private drawEffects(t: number, fighting: boolean, extra: (under: Brush, over: Brush) => void): void {
-    const live = this.effects.filter((e) => t >= e.from && t < e.from + e.length);
+  private drawEffects(t: number, fighting: boolean, spotlight: Spotlight | null, since: (moment: number) => number, extra: (under: Brush, over: Brush) => void): void {
+    // An ultimate's effects run on its hero's time while it has the stage, and on the battle clock from the blow on.
+    // Brief ones play out while the clock stands still; those that show how long something lasts stay with the clock.
+    const clockOf = ({ act, from, length }: Effect): number => {
+      if (!this.timeline.spotlit) return t;
+      if (act && spotlight?.cue === act) return spotlight.at;
+      if (act && t < act.impact) return -Infinity;
+      if (length > LASTING) return t;
+      const start = act ? act.impact : from;
+      return start + since(start);
+    };
+    const live = this.effects.map((e) => ({ e, k: (clockOf(e) - e.from) / e.length })).filter(({ k }) => k >= 0 && k < 1);
     const under = this.open(this.under);
     const over = this.open(this.over);
-    if (fighting) {
+    if (fighting && !this.timeline.spotlit) {
       const banner = bannerAt(this.timeline, t);
       if (banner) {
         // The field dims a little, so the hero who acts stands out.
         under.g.fillStyle = `rgba(14,20,40,${0.4 * Math.sin(Math.min(1, banner.k * 1.02) * Math.PI)})`;
         under.g.fillRect(0, 0, ARENA_SIZE.width, ARENA_SIZE.height);
       }
+    }
+    if (fighting) {
       for (const { unit } of this.views) if (this.isUp(unit.uid, t)) drawGroundMarks(under, this.timeline, this.places, unit, t, this.clock);
     }
-    for (const e of live) if (e.under) e.draw(under, (t - e.from) / e.length);
+    for (const { e, k } of live) if (e.layer === "under") e.draw(under, k);
     if (fighting) {
       for (const { unit, monster } of this.views) {
         if (this.isUp(unit.uid, t)) drawStatuses(over, this.timeline, this.places, unit, (monster?.bar ?? BATTLE_HERO_HEIGHT + 26) / EFFECT_UNIT, t, this.clock);
       }
     }
-    for (const e of live) if (!e.under) e.draw(over, (t - e.from) / e.length);
+    for (const { e, k } of live) if (e.layer === "over") e.draw(over, k);
+    this.drawShine(live.filter(({ e }) => e.layer === "shine"));
     extra(under, over);
     this.under.texture.source.update();
     this.over.texture.source.update();
+  }
+
+  private shining = true;
+
+  /** Most moments have no light in them, so the layer is only touched when it changes. */
+  private drawShine(live: ReadonlyArray<{ e: Effect; k: number }>): void {
+    if (live.length === 0 && !this.shining) return;
+    const brush = this.open(this.shine);
+    for (const { e, k } of live) e.draw(brush, k);
+    this.shining = live.length > 0;
+    this.shine.texture.source.update();
+  }
+
+  /** 0..1: how far the lights are down for the hero on stage. They come back with the blow. */
+  private dimmed(spotlight: Spotlight | null): number {
+    if (!spotlight) return 0;
+    const { cue, at } = spotlight;
+    return ease((at - cue.start + LEAD) / 0.25) * (1 - 0.45 * ease((at - cue.release + 0.1) / 0.2));
+  }
+
+  /** 0..1: how far the camera has turned from the hero to those the blow is for. */
+  private turned({ cue, at }: { cue: Cue; at: number }): number {
+    return ease((at - cue.release + 0.12) / 0.3);
+  }
+
+  /** What the camera looks at, or null for the whole field. It stays on an ultimate a moment after the blow. */
+  private shot(t: number, spotlight: Spotlight | null): { at: Point; zoom: number } | null {
+    if (this.calm || !this.timeline.spotlit) return null;
+    const cue = spotlight?.cue ?? this.timeline.cues.filter((c) => c.move === "ultimate" && c.impact <= t && t < c.impact + 0.9).at(-1);
+    if (!cue) return null;
+    const at = spotlight?.at ?? t;
+    const near = ease((at - cue.start + LEAD) / 0.34) * (1 - ease((at - cue.impact - 0.3) / 0.55));
+    if (near <= 0) return null;
+    const home = (uid: string): Point => postOf(this.views.find((v) => v.unit.uid === uid)!.unit);
+    const self = home(cue.unit);
+    const others = cue.targets.filter((uid) => uid !== cue.unit).map(home);
+    const all = others.length === 1 ? others : [self, ...others];
+    const mean = { x: all.reduce((s, p) => s + p.x, 0) / all.length, y: all.reduce((s, p) => s + p.y, 0) / all.length };
+    const turned = others.length === 0 ? 0 : this.turned({ cue, at });
+    const mix = (a: number, b: number) => a + (b - a) * turned;
+    return { at: { x: mix(self.x + 20, mean.x), y: mix(self.y - 92, mean.y - 80) }, zoom: 1 + near * (mix(1.75, others.length === 1 ? 1.5 : 1.2) - 1) };
+  }
+
+  private camera = { at: { x: ARENA_SIZE.width / 2, y: ARENA_SIZE.height / 2 }, zoom: 1 };
+
+  /** Points the camera, never past the edge of the field. It eases after its mark, so one ultimate can follow another without a cut. */
+  private aim(shot: { at: Point; zoom: number } | null, shake: number, seconds: number): void {
+    const { at, zoom: last } = this.camera;
+    const follow = 1 - Math.exp(-seconds * 16);
+    const zoom = last + ((shot?.zoom ?? 1) - last) * follow;
+    const mark = shot?.at ?? at;
+    this.camera = { at: last < 1.02 ? mark : { x: at.x + (mark.x - at.x) * follow, y: at.y + (mark.y - at.y) * follow }, zoom };
+    const scale = this.fit * zoom;
+    const place = (from: number, size: number, focus: number) => {
+      const middle = from + (size * this.fit) / 2 - focus * scale;
+      return Math.min(from, Math.max(from + size * (this.fit - scale), middle));
+    };
+    this.stage.scale.set(scale);
+    const x = place(this.origin.x, ARENA_SIZE.width, this.camera.at.x);
+    const y = place(this.origin.y, ARENA_SIZE.height, this.camera.at.y);
+    this.stage.position.set(x + Math.sin(this.clock * 71) * shake * scale, y + Math.sin(this.clock * 93) * shake * 0.7 * scale);
   }
 
   private isUp(uid: string, t: number): boolean {
@@ -356,6 +456,6 @@ export class BattleScene {
 
   destroy(): void {
     this.stage.destroy({ children: true });
-    for (const layer of [this.under, this.over]) layer.texture.destroy(true);
+    for (const layer of [this.under, this.over, this.shine]) layer.texture.destroy(true);
   }
 }

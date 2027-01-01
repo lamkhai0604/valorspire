@@ -2,6 +2,7 @@ import type { UnitInfo } from "../battle/setup.ts";
 import { MONSTERS } from "../battle/monsters.ts";
 import { isInPlace, type Cue, type Timeline } from "../battle/timeline.ts";
 import type { Point } from "../world/geometry.ts";
+import { blade, chips, clock, fissures, flare, gather, leaves, rose, scatter, shaft, shock, smoke, sparks, streak, type Blade, type Spray } from "./fx.ts";
 import { CYAN, GOLD, GREEN, RED, TAU, TEAL, VIOLET, WARM, clamp01, type Brush } from "./brush.ts";
 
 /**
@@ -13,8 +14,10 @@ import { CYAN, GOLD, GREEN, RED, TAU, TEAL, VIOLET, WARM, clamp01, type Brush } 
 export interface Effect {
   from: number;
   length: number;
-  /** On the ground, behind the units. */
-  under?: boolean;
+  /** On the ground behind the units, over them, or as light added on top of everything. */
+  layer: "under" | "over" | "shine";
+  /** The ultimate it belongs to. In a spotlight it follows that hero's own time. */
+  act: Cue | null;
   draw(brush: Brush, k: number): void;
 }
 
@@ -30,6 +33,11 @@ const SLASH = new Path2D("M-130 -155 Q236 -96 110 118 Q190 -68 -130 -155");
 const SLASH_EDGE = new Path2D("M-130 -155 Q236 -96 110 118");
 
 const BRONZE = "#f0b768";
+/** Colours of light, as the glow needs them: Rhea's hours, Elyra's stars, her vines and her great arrow. */
+const AMBER = "255,186,92";
+const STARLIGHT = "110,236,222";
+const LEAF = "150,232,112";
+const GOLDEN = "255,214,120";
 const MOTH = "#8fe9ee";
 const NIGHT = "#6d4fc4";
 const ICE = "#c9f4ff";
@@ -164,11 +172,6 @@ function sunMark(b: Brush, p: Point, size: number, alpha: number, turn: number):
 }
 const ease01 = (k: number): number => k * k * (3 - 2 * k);
 
-/** Repeatable scatter, so a paused or reloaded battle looks the same. */
-const scatter = (i: number, salt = 0): number => {
-  const x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
-  return x - Math.floor(x);
-};
 const along = (p: Point, q: Point, k: number, arc = 0): Point => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k - Math.sin(k * Math.PI) * arc });
 const middle = (points: Point[]): Point => ({ x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length });
 
@@ -182,7 +185,8 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
   const shakes: Shake[] = [];
   const { feet, body } = places;
   const allies = units.filter((u) => u.side === "ally").map((u) => u.uid);
-  const add = (from: number, length: number, draw: Effect["draw"], under = false) => effects.push({ from, length, draw, under });
+  let act: Cue | null = null;
+  const add = (from: number, length: number, draw: Effect["draw"], layer: boolean | "shine" = false) => effects.push({ from, length, draw, layer: layer === "shine" ? "shine" : layer ? "under" : "over", act });
   const shake = (at: number, power: number) => shakes.push({ at, power });
   const burst = (at: number, where: () => Point, colour: string, rays: number) => {
     const turn = scatter(effects.length) * 6;
@@ -191,6 +195,37 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
   const hand = (uid: string, dx: number, dy: number) => (): Point => {
     const p = feet(uid);
     return { x: p.x + dx, y: p.y + dy };
+  };
+
+  const swing = (from: number, length: number, of: () => Blade, quick?: number) => add(from, length, (b, k) => blade(b, of(), k, quick), "shine");
+  const spray = (from: number, where: () => Point, look: Spray) => add(from, 0.55, (b, k) => sparks(b, where(), look, k), "shine");
+  /** The light of a blow: a flash, its rays, and a ring that runs out. */
+  const strikeLight = (from: number, where: () => Point, rgb: string, size: number) => {
+    const turn = scatter(effects.length) * 0.9 - 0.45;
+    add(from, 0.3, (b, k) => {
+      flare(b, where(), size * (0.75 + 0.5 * k), rgb, (1 - k) ** 1.4, turn);
+      shock(b, where(), size * (0.25 + 1.05 * k), size * 0.3, rgb, 0.7 * (1 - k), 0.9);
+    }, "shine");
+  };
+  /** The whole field lights up for a moment. */
+  const flash = (from: number, strength: number, rgb: string) =>
+    add(from, 0.2, ({ g }, k) => {
+      g.fillStyle = `rgba(${rgb},${strength * (1 - k) ** 2})`;
+      g.fillRect(-100, -100, 4000, 3000);
+    }, "shine");
+  const bowOf = (cue: Cue) => hand(cue.unit, 48, cue.move === "attack" ? -66 : -50);
+  /** An arrow with a tail of light. `tail` is how much of the way it covers. */
+  const shot = (cue: Cue, { rgb, width, tail }: { rgb: string; width: number; tail: number }) => {
+    const fly = (k: number) => ({ p: bowOf(cue)(), q: body(cue.target), k });
+    add(cue.release, cue.impact - cue.release, (b, at) => {
+      const { p, q, k } = fly(at);
+      b.arrow(along(p, q, k), Math.atan2(q.y - p.y, q.x - p.x), 0.9, "#eafffb");
+    });
+    add(cue.release, cue.impact - cue.release + 0.1, (b, at) => {
+      const { p, q, k } = fly(Math.min(1, at * (1 + 0.1 / (cue.impact - cue.release))));
+      streak(b, along(p, q, Math.max(0, k - tail)), along(p, q, k), width, rgb, 1);
+      b.glow(along(p, q, k), width * 3, rgb, 0.7);
+    }, "shine");
   };
 
   const flyingArrow = (cue: Cue, look: { size?: number; head?: string; trail?: { colour: string; width: number; rgb: string } }) => {
@@ -550,94 +585,127 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
       });
     },
     "rhea.attack": (cue) => {
-      crescent(cue, cue.target, BRONZE, 0.56, 0.2);
-      burst(cue.impact, () => body(cue.target), "#ffffff", 8);
+      const at = () => body(cue.target);
+      swing(cue.impact - 0.03, 0.4, () => ({ centre: { x: at().x - 46, y: at().y + 4 }, rx: 96, ry: 104, tilt: -0.3, from: 1.5, to: -1.2, width: 0.34, rgb: AMBER }));
+      strikeLight(cue.impact, at, AMBER, 58);
+      spray(cue.impact, at, { count: 12, rgb: AMBER, dir: -0.5, spread: 2, far: 120 });
     },
     "rhea.a": (cue) => {
-      shake(cue.impact, 6);
-      const spots = () => cue.targets.map(body);
-      add(cue.impact - 0.04, 0.42, ({ g }, k) => {
-        const all = spots();
-        const c = middle(all);
-        const tall = Math.max(120, ...all.map((p) => Math.abs(p.y - c.y) + 90));
-        const sweep = Math.min(1, k * 2.4);
-        g.save();
-        g.translate(c.x - 74, c.y);
-        g.lineCap = "round";
-        for (const [w, colour, alpha] of [[34, BRONZE, 0.45], [14, "#ffe9c4", 0.9], [4, "#ffffff", 1]] as const) {
-          g.globalAlpha = alpha * (1 - k);
-          g.strokeStyle = colour;
-          g.lineWidth = w * (1 - k * 0.5);
-          g.beginPath();
-          g.ellipse(0, 0, 104, tall, 0, -1.25, -1.25 + 2.5 * sweep);
-          g.stroke();
-        }
-        g.restore();
-      });
-      for (const uid of cue.targets) burst(cue.impact, () => body(uid), WARM, 9);
+      shake(cue.impact, 7);
+      // One turn around herself, long enough to reach the whole rank.
+      const ring = (): Blade => {
+        const all = cue.targets.map(feet);
+        const p = feet(cue.unit);
+        const c = middle([p, ...all]);
+        const ry = Math.max(54, ...all.map((q) => Math.abs(q.y - c.y) + 26));
+        return { centre: { x: p.x + 6, y: c.y - 62 }, rx: Math.max(120, ...all.map((q) => Math.abs(q.x - p.x) + 44)), ry, from: -2.7, to: 3.2, width: 0.26, rgb: AMBER };
+      };
+      swing(cue.impact - 0.12, 0.62, ring, 0.55);
+      add(cue.impact - 0.04, 0.5, (b, k) => smoke(b, feet(cue.unit), 110, "206,180,136", k, 12, 4));
+      for (const uid of cue.targets) {
+        strikeLight(cue.impact, () => body(uid), AMBER, 52);
+        spray(cue.impact, () => body(uid), { count: 11, rgb: AMBER, dir: 0.1, spread: 1.7, far: 130, salt: 7 });
+      }
     },
     "rhea.b": (cue) => {
-      shake(cue.impact, 8);
-      crescent(cue, cue.target, "#ffe0ae", 0.72, 0.75, 0.38);
-      cracks(cue.impact, () => feet(cue.target), 90, 1);
-      dust(cue.impact, () => feet(cue.target), 80);
-      burst(cue.impact, () => body(cue.target), WARM, 13);
+      shake(cue.impact, 10);
+      const at = () => body(cue.target);
+      const ground = () => feet(cue.target);
+      swing(cue.impact - 0.05, 0.44, () => ({ centre: { x: at().x - 60, y: at().y - 6 }, rx: 104, ry: 138, tilt: 0.1, from: -2, to: 1.1, width: 0.36, rgb: AMBER }));
+      add(cue.impact, 1.3, (b, k) => fissures(b, ground(), 120, 8, Math.min(1, k * 9), Math.min(1, (1 - k) * 3), 1 - clamp01(k * 1.8), AMBER), true);
+      add(cue.impact, 0.8, (b, k) => smoke(b, ground(), 105, "206,180,136", k));
+      add(cue.impact, 0.6, (b, k) => chips(b, ground(), 9, 105, 74, k));
+      strikeLight(cue.impact, at, AMBER, 74);
+      spray(cue.impact, at, { count: 16, rgb: AMBER, dir: -0.9, spread: 2.4, far: 150, drop: 90 });
+      // She sets herself behind the blade: that is the guard.
+      add(cue.impact + 0.24, 0.7, (b, k) => {
+        const p = feet(cue.unit);
+        const alpha = Math.sin(Math.min(1, k * 1.1) * Math.PI);
+        b.g.save();
+        b.g.translate(p.x + 26, p.y - 64);
+        b.g.scale(0.5, 1);
+        clock(b, 58 + 6 * k, AMBER, alpha * 0.8, [], true);
+        b.g.restore();
+      }, "shine");
     },
     "rhea.ultimate": (cue) => {
       const post = places.post(cue.unit);
-      const centre = () => middle([post, ...cue.targets.map(places.post)]);
-      const face = (from: number, length: number, alphaAt: (k: number) => number, hand: (k: number) => number) =>
-        add(from, length, ({ g }, k) => {
-          const p = centre();
-          g.save();
-          g.translate(p.x, p.y);
-          g.scale(1, 0.4);
-          g.globalAlpha = alphaAt(k);
-          g.strokeStyle = BRONZE;
-          for (const [r, w] of [[330, 8], [306, 3], [120, 3]] as const) {
-            g.lineWidth = w;
-            g.beginPath();
-            g.arc(0, 0, r, 0, TAU);
-            g.stroke();
-          }
-          for (let i = 0; i < 12; i++) {
-            g.save();
-            g.rotate((i / 12) * TAU);
-            g.fillStyle = i % 3 ? BRONZE : "#fff1cf";
-            g.fillRect(-(i % 3 ? 4 : 8), -298, i % 3 ? 8 : 16, i % 3 ? 26 : 44);
-            g.restore();
-          }
-          const turn = hand(k);
-          g.fillStyle = "rgba(255,214,140,.22)";
-          g.beginPath();
-          g.moveTo(0, 0);
-          g.arc(0, 0, 300, turn - Math.PI / 2 - Math.min(1.1, Math.max(0, turn)), turn - Math.PI / 2);
-          g.fill();
-          g.rotate(turn);
-          g.fillStyle = "#fff1cf";
-          g.beginPath();
-          g.moveTo(-13, 26);
-          g.lineTo(-9, -236);
-          g.lineTo(0, -286);
-          g.lineTo(9, -236);
-          g.lineTo(13, 26);
-          g.fill();
-          g.restore();
-        }, true);
+      const field = middle([post, ...cue.targets.map(places.post)]);
       const wind = cue.impact - cue.start;
-      face(cue.start, wind, (k) => Math.min(1, k * 2.5) * 0.9, (k) => ease01(k) * TAU);
-      // It stays while time runs unevenly, one tick after another.
-      face(cue.impact, 5, (k) => 0.55 * Math.min(1, (1 - k) * 6), (k) => (Math.floor(k * 10) / 12) * TAU);
-      shake(cue.impact, 13);
-      add(cue.impact, 0.6, (b, k) => {
+      const tick = (u: number) => cue.impact + u * wind;
+      // Her sword points at nine, twelve and three, and a clock of light behind her keeps the count.
+      const stops: ReadonlyArray<readonly [at: number, hour: number]> = [[-0.86, -TAU / 4], [-0.7, 0], [-0.54, TAU / 4], [-0.38, TAU / 2]];
+      const behind = () => {
         const p = feet(cue.unit);
-        b.ring(p, 40 + 420 * k, BRONZE, 18 * (1 - k), 1 - k, 0.4);
-        b.glow({ x: p.x, y: p.y - 40 }, 260 * (1 - k), "255,214,140", 0.7 * (1 - k));
+        return { x: p.x + 4, y: p.y - 84 };
+      };
+      add(cue.start - 0.3, wind + 0.3, (b, k) => {
+        const now = cue.start - 0.3 + k * (wind + 0.3);
+        const grown = ease01(clamp01((now - cue.start + 0.3) / 0.3));
+        const gone = clamp01((now - tick(-0.16)) / (0.16 * wind));
+        let hour = -TAU / 2;
+        for (const [u, next] of stops) {
+          const q = clamp01((now - tick(u) + 0.03) / 0.07);
+          // Overshoots a little and springs back, like a real hand.
+          hour += (next - hour) * (q < 1 ? q * (1.25 - 0.25 * q) : 1);
+        }
+        const rush = clamp01((now - tick(-0.3)) / (0.3 * wind));
+        const p = behind();
+        b.glow(p, 190 * grown, AMBER, 0.28 * (1 - gone));
+        b.g.save();
+        b.g.translate(p.x, p.y);
+        clock(b, 118 * (0.6 + 0.4 * grown) * (1 + gone * 0.9), AMBER, grown * (1 - gone), [[hour + rush * rush * TAU * 1.5, 0.88], [hour / 12 + rush * 0.5, 0.5]]);
+        b.g.restore();
       }, true);
+      for (const [i, [u, hour]] of stops.entries()) {
+        const tip = (): Point => {
+          const p = behind();
+          return { x: p.x + Math.sin(hour) * 92, y: p.y - Math.cos(hour) * 92 };
+        };
+        add(tick(u), 0.3, (b, k) => {
+          flare(b, tip(), 42 * (1 - k * 0.5), AMBER, 1 - k);
+          shock(b, behind(), 118 + 46 * k, 20, AMBER, 0.6 * (1 - k), 1);
+        }, "shine");
+        spray(tick(u), tip, { count: 6, rgb: AMBER, far: 50, drop: 30, salt: i, size: 2.6 });
+      }
+      // The leap pulls light up after her.
+      add(tick(-0.3), 0.3 * wind, (b, k) => {
+        const p = feet(cue.unit);
+        for (let i = 0; i < 9; i++) {
+          const x = p.x + (scatter(i, 31) - 0.5) * 110;
+          const y = p.y - 190 * k * (0.5 + scatter(i, 32));
+          streak(b, { x, y: y + 70 }, { x, y }, 5, AMBER, Math.sin(k * Math.PI));
+        }
+      }, "shine");
+      flash(cue.impact, 0.3, "255,238,200");
+      shake(cue.impact, 17);
+      shake(cue.impact + 0.22, 7);
+      swing(cue.impact - 0.06, 0.55, () => ({ centre: { x: feet(cue.unit).x - 26, y: feet(cue.unit).y - 84 }, rx: 138, ry: 176, tilt: 0.15, from: -2.2, to: 1.15, width: 0.34, rgb: AMBER }));
+      const ground = () => ({ x: feet(cue.unit).x + 52, y: feet(cue.unit).y + 4 });
+      add(cue.impact, 2.2, (b, k) => fissures(b, ground(), 260, 13, Math.min(1, k * 14), Math.min(1, (1 - k) * 2.5), 1 - clamp01(k * 1.6), AMBER, 9), true);
+      add(cue.impact, 1, (b, k) => smoke(b, ground(), 210, "212,186,142", k, 16, 2));
+      add(cue.impact, 0.75, (b, k) => chips(b, ground(), 16, 210, 130, k, 5));
+      for (let i = 0; i < 3; i++) add(cue.impact + i * 0.1, 0.75, (b, k) => shock(b, ground(), 50 + 620 * (1 - (1 - k) ** 2), 70 * (1 - k * 0.5), AMBER, (0.95 - i * 0.25) * (1 - k)), true);
+      spray(cue.impact, ground, { count: 26, rgb: AMBER, dir: -Math.PI / 2, spread: 2.9, far: 290, drop: 190, size: 4.4 });
+      // The same hour strikes everyone, one after the other.
       cue.targets.forEach((uid, i) => {
-        crescent(cue, uid, "#ffe0ae", 0.7, -0.5 + i * 0.6, 0.42);
-        burst(cue.impact + i * 0.04, () => body(uid), WARM, 12);
+        const at = cue.impact + 0.03 + i * 0.06;
+        const way = i % 2 ? 1 : -1;
+        swing(at, 0.42, () => ({ centre: { x: body(uid).x - 44, y: body(uid).y }, rx: 104, ry: 96, tilt: way * 0.5, from: -1.7 * way, to: 1.4 * way, width: 0.32, rgb: AMBER }));
+        strikeLight(at, () => body(uid), AMBER, 86);
+        spray(at, () => body(uid), { count: 13, rgb: AMBER, far: 140, salt: i });
       });
+      // It stays on the ground while time runs unevenly, one tick after another.
+      add(cue.impact + 0.1, 4.9, (b, k) => {
+        const beat = k * 9.8;
+        const since = beat % 1;
+        const alpha = 0.8 * Math.min(1, k * 14, (1 - k) * 7) * (0.72 + 0.28 * (1 - since));
+        b.g.save();
+        b.g.translate(field.x, field.y);
+        b.g.scale(1, 0.4);
+        clock(b, 300, AMBER, alpha, [[((Math.floor(beat) + ease01(clamp01(since * 8))) / 12) * TAU, 0.8]], true);
+        b.g.restore();
+      }, true);
     },
     "garrick.attack": (cue) => {
       shake(cue.impact, 4);
@@ -768,53 +836,125 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
       cue.targets.forEach((uid, i) => burst(cue.impact + i * 0.1, () => body(uid), GOLD, 9));
     },
     "elyra.attack": (cue) => {
-      flyingArrow(cue, {});
-      burst(cue.impact, () => body(cue.target), "#ffffff", 6);
+      shot(cue, { rgb: STARLIGHT, width: 7, tail: 0.5 });
+      strikeLight(cue.impact, () => body(cue.target), STARLIGHT, 46);
+      spray(cue.impact, () => body(cue.target), { count: 9, rgb: STARLIGHT, dir: 0, spread: 2, far: 95 });
     },
     "elyra.a": (cue) => {
-      const bow = hand(cue.unit, 46, -62);
-      add(cue.start, cue.release - cue.start, (b, k) => {
-        const p = bow();
-        b.line(p, body(cue.target), TEAL, 1.5 + k, 0.25 + 0.5 * k);
-        b.glow(p, 26 + 44 * k, "127,240,228", 0.7 * k);
-        for (let i = 0; i < 6; i++) {
-          const a = i + k * 5;
-          const r = 54 * (1 - k) + 8;
-          b.star(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 6, "#d8fffa", k);
-        }
-      });
-      flyingArrow(cue, { size: 1.3, head: "#d8fffa", trail: { colour: TEAL, width: 12, rgb: "127,240,228" } });
-      shake(cue.impact, 6);
+      const draw = cue.release - cue.start;
+      add(cue.start + draw * 0.3, draw * 0.7, (b, k) => {
+        const p = bowOf(cue)();
+        const q = body(cue.target);
+        gather(b, p, 14, 78, STARLIGHT, k);
+        flare(b, p, 16 + 26 * k, STARLIGHT, 0.25 + 0.65 * k, k * 0.6);
+        // A thread of light finds the weak spot.
+        streak(b, p, along(p, q, ease01(k)), 2 + 2 * k, STARLIGHT, 0.5 * k);
+        shock(b, q, 64 - 36 * k, 9, STARLIGHT, 0.7 * k, 1);
+      }, "shine");
+      add(cue.release, 0.26, (b, k) => {
+        const p = bowOf(cue)();
+        flare(b, p, 62 * (1 - k * 0.4), STARLIGHT, 1 - k);
+        b.g.save();
+        b.g.translate(p.x + 30 * k, p.y);
+        b.g.scale(0.4, 1);
+        shock(b, { x: 0, y: 0 }, 20 + 60 * k, 22, STARLIGHT, 1 - k, 1);
+        b.g.restore();
+      }, "shine");
+      shot(cue, { rgb: STARLIGHT, width: 15, tail: 1 });
+      shake(cue.impact, 8);
+      // It goes straight through.
       add(cue.impact, 0.4, (b, k) => {
-        const p = body(cue.target);
-        b.ring(p, 20 + 90 * k, TEAL, 10 * (1 - k), 1 - k);
-        b.star(p.x, p.y, 90 * (1 - k), "#ffffff", 1 - k, 0.4);
-      });
-      burst(cue.impact, () => body(cue.target), TEAL, 12);
+        const p = places.post(cue.unit);
+        const q = body(cue.target);
+        const a = Math.atan2(q.y - (p.y - 62), q.x - p.x);
+        const far = { x: q.x + Math.cos(a) * 230 * Math.min(1, k * 4), y: q.y + Math.sin(a) * 230 * Math.min(1, k * 4) };
+        streak(b, { x: q.x - Math.cos(a) * 150, y: q.y - Math.sin(a) * 150 }, far, 15 * (1 - k), STARLIGHT, 1 - k);
+        shock(b, q, 20 + 92 * k, 30 * (1 - k * 0.5), STARLIGHT, 1 - k, 1);
+      }, "shine");
+      strikeLight(cue.impact, () => body(cue.target), STARLIGHT, 96);
+      spray(cue.impact, () => body(cue.target), { count: 20, rgb: STARLIGHT, dir: 0, spread: 1.3, far: 210, drop: 50 });
     },
     "elyra.b": (cue) => {
-      flyingArrow(cue, { trail: { colour: GREEN, width: 6, rgb: "150,235,140" } });
-      burst(cue.impact, () => body(cue.target), GREEN, 8);
+      const draw = cue.release - cue.start;
+      add(cue.release - draw * 0.4, draw * 0.4, (b, k) => gather(b, bowOf(cue)(), 10, 60, LEAF, k, 3), "shine");
+      shot(cue, { rgb: LEAF, width: 10, tail: 0.7 });
+      add(cue.release, cue.impact - cue.release + 0.25, (b, k) => leaves(b, along(places.post(cue.unit), feet(cue.target), 0.35 + 0.5 * k), 7, 70, k, 2));
+      strikeLight(cue.impact, () => body(cue.target), LEAF, 62);
+      add(cue.impact, 0.85, (b, k) => leaves(b, body(cue.target), 14, 105, k));
+      add(cue.impact, 0.6, (b, k) => shock(b, feet(cue.target), 24 + 78 * k, 26, LEAF, 1 - k), true);
+      add(cue.impact, 0.5, (b, k) => smoke(b, feet(cue.target), 66, "190,186,130", k, 7));
     },
     "elyra.ultimate": (cue) => {
-      add(cue.release, cue.impact - cue.release, (b, k) => b.compass(feet(cue.target), 92, k, k * 2), true);
-      for (let i = 0; i < 9; i++) {
-        const land = cue.impact - 0.12 + i * 0.03;
-        const side = (scatter(i, 1) - 0.5) * 150;
-        add(land - 0.26, 0.26, (b, k) => {
-          const p = body(cue.target);
-          const now = { x: p.x + (side + 70) * (1 - k) + side * 0.2 * k, y: p.y - 420 * (1 - k) };
-          b.line({ x: now.x + 22, y: now.y - 90 }, now, WARM, 5, 0.8);
-          b.star(now.x, now.y, 15, "#ffffff", 1, k * 3);
-        });
+      const draw = cue.release - cue.start;
+      const bow = (): Point => {
+        const p = feet(cue.unit);
+        return { x: p.x + 50, y: p.y - 112 };
+      };
+      // A compass opens under her and lifts her into the jump.
+      add(cue.start - 0.3, draw + 0.5, (b, k) => {
+        const p = feet(cue.unit);
+        const alpha = Math.min(1, k * 4, (1 - k) * 4);
+        b.glow(p, 150, GOLDEN, 0.35 * alpha);
+        b.g.save();
+        b.g.translate(p.x, p.y);
+        b.g.scale(1, 0.4);
+        rose(b, 112, GOLDEN, alpha, -Math.PI / 2 + (1 - ease01(Math.min(1, k * 1.6))) * 2.2, ease01(Math.min(1, k * 2.2)));
+        b.g.restore();
+      }, true);
+      add(cue.start + draw * 0.35, draw * 0.65, (b, k) => {
+        const p = bow();
+        gather(b, p, 18, 100, GOLDEN, k, 5);
+        flare(b, p, 20 + 40 * k, GOLDEN, 0.3 + 0.7 * k, k);
+        for (let i = 0; i < 8; i++) {
+          const x = feet(cue.unit).x + (scatter(i, 41) - 0.5) * 100;
+          const y = feet(cue.unit).y - 150 * ((k + scatter(i, 42)) % 1);
+          streak(b, { x, y: y + 34 }, { x, y }, 3, GOLDEN, 0.7 * Math.sin(k * Math.PI));
+        }
+      }, "shine");
+      // The arrow leaves the field altogether.
+      const sky = (k: number): Point => ({ x: bow().x + 430 * k, y: bow().y - 400 * k });
+      add(cue.release, 0.3, (b, k) => {
+        flare(b, bow(), 96 * (1 - k * 0.5), GOLDEN, 1 - k);
+        streak(b, sky(Math.max(0, k * 2.4 - 0.7)), sky(Math.min(2, k * 2.4)), 17, GOLDEN, 1);
+      }, "shine");
+      const flight = cue.impact - cue.release;
+      add(cue.release, flight + 1.1, (b, k) => {
+        const p = feet(cue.target);
+        const now = k * (flight + 1.1);
+        const alpha = Math.min(1, now * 9, (1 - k) * 4);
+        b.g.save();
+        b.g.translate(p.x, p.y);
+        b.g.scale(1, 0.4);
+        rose(b, 128 + 90 * (1 - ease01(Math.min(1, now / flight))), GOLDEN, alpha, now * 1.1, ease01(Math.min(1, (now / flight) * 1.5)));
+        b.g.restore();
+      }, true);
+      // Stars answer and come down on that one spot.
+      for (let i = 0; i < 11; i++) {
+        const land = cue.impact - 0.14 + i * 0.05;
+        const spot = (): Point => {
+          const p = feet(cue.target);
+          const r = i === 3 ? 0 : 30 + 72 * scatter(i, 2);
+          return { x: p.x + Math.cos(i * 2.4) * r, y: p.y + Math.sin(i * 2.4) * r * 0.4 - (i % 3 === 0 ? 46 : 0) };
+        };
+        add(land - 0.2, 0.2, (b, k) => {
+          const q = spot();
+          const now = { x: q.x - 210 * (1 - k), y: q.y - 520 * (1 - k) };
+          streak(b, { x: now.x - 66, y: now.y - 164 }, now, 11, GOLDEN, 1);
+          flare(b, now, 20, GOLDEN, 0.9);
+        }, "shine");
+        add(land, 0.34, (b, k) => {
+          flare(b, spot(), 40 * (1 - k * 0.5), GOLDEN, 1 - k);
+          shock(b, spot(), 10 + 46 * k, 16, GOLDEN, 0.8 * (1 - k));
+        }, "shine");
       }
-      shake(cue.impact, 12);
-      add(cue.impact, 0.6, (b, k) => {
-        const p = body(cue.target);
-        b.ring(p, 30 + 190 * k, GOLD, 18 * (1 - k), 1 - k);
-        b.star(p.x, p.y, 170 * (1 - k), "#fff8dc", 1 - k, 0.2);
-        b.glow(p, 220 * (1 - k), "255,217,130", 0.8 * (1 - k));
-      });
+      flash(cue.impact, 0.22, "255,244,210");
+      shake(cue.impact, 13);
+      shake(cue.impact + 0.25, 6);
+      add(cue.impact - 0.03, 0.62, (b, k) => shaft(b, feet(cue.target), 84 * (1 - k) + 6, 560, GOLDEN, (1 - k) ** 1.3), "shine");
+      add(cue.impact, 0.75, (b, k) => shock(b, feet(cue.target), 40 + 330 * (1 - (1 - k) ** 2), 70 * (1 - k * 0.6), GOLDEN, 1 - k), true);
+      add(cue.impact, 1.2, (b, k) => fissures(b, feet(cue.target), 130, 9, Math.min(1, k * 10), Math.min(1, (1 - k) * 3), 1 - clamp01(k * 1.5), GOLDEN, 3), true);
+      add(cue.impact, 0.8, (b, k) => smoke(b, feet(cue.target), 120, "214,200,150", k));
+      spray(cue.impact, () => body(cue.target), { count: 26, rgb: GOLDEN, dir: -Math.PI / 2, spread: 3.6, far: 230, drop: 130, size: 4 });
     },
     "corin.attack": (cue) => {
       orb(cue, cue.target, "143,92,240", 15);
@@ -1108,7 +1248,9 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     const fallen = timeline.deaths.get(cue.unit) ?? Infinity;
     if (fallen < cue.impact) continue;
     if (cue.hero && cue.move !== "strike") {
+      act = cue.move === "ultimate" ? cue : null;
       show[`${cue.hero}.${cue.move}`]!(cue);
+      act = null;
       continue;
     }
     const monster = units.find((u) => u.uid === cue.unit)!;
@@ -1298,16 +1440,33 @@ export function drawStatuses(b: Brush, timeline: Timeline, places: Places, unit:
     }
   }
   if (weakAtk) {
-    // Vines from the pinning arrow.
-    g.strokeStyle = "#4d8a3f";
-    g.lineWidth = 5;
+    // Vines from the pinning arrow: a dark edge, a lit stem and a few leaves.
+    const grown = clamp01((t - weakAtk.from) * 3);
     g.lineCap = "round";
-    for (const side of [-1, 1]) {
+    for (const [colour, width] of [["#24431f", 8], ["#5fa548", 4.6], ["#a9dc78", 1.6]] as const) {
+      g.strokeStyle = colour;
+      g.lineWidth = width;
+      for (const side of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(p.x + side * 44, p.y + 6);
+        g.bezierCurveTo(p.x + side * 48, p.y - 24 * grown, p.x - side * 6, p.y - 6 * grown, p.x - side * 26, p.y - 30 * grown);
+        g.stroke();
+      }
+    }
+    for (const [dx, dy, lean] of [[-40, -8, -0.8], [34, -12, 0.5], [-20, -30, 0.9], [24, -32, -0.6]] as const) {
+      g.save();
+      g.translate(p.x + dx, p.y + dy * grown);
+      g.rotate(lean + Math.sin(clock * 2 + dx) * 0.12);
+      g.fillStyle = "#8ed062";
+      g.strokeStyle = "#24431f";
+      g.lineWidth = 1.5;
       g.beginPath();
-      g.moveTo(p.x + side * 46, p.y + 4);
-      g.quadraticCurveTo(p.x + side * 50, p.y - 26, p.x + side * 16, p.y - 20);
-      g.quadraticCurveTo(p.x - side * 8, p.y - 14, p.x + side * 4, p.y + 2);
+      g.moveTo(-9 * grown, 0);
+      g.quadraticCurveTo(0, -8 * grown, 9 * grown, 0);
+      g.quadraticCurveTo(0, 8 * grown, -9 * grown, 0);
+      g.fill();
       g.stroke();
+      g.restore();
     }
   }
   const mark = timeline.statusAt(uid, "mark", t);
@@ -1319,7 +1478,13 @@ export function drawStatuses(b: Brush, timeline: Timeline, places: Places, unit:
 }
 
 /** Ground marks under a unit. */
-export function drawGroundMarks(b: Brush, timeline: Timeline, places: Places, unit: UnitInfo, t: number, clock: number): void {
+export function drawGroundMarks(b: Brush, timeline: Timeline, places: Places, unit: UnitInfo, t: number, turn: number): void {
   const mark = timeline.statusAt(unit.uid, "mark", t);
-  if (mark) b.compass(places.feet(unit.uid), 92, clamp01(mark.until - t) * 0.95, clock * 0.9);
+  if (!mark) return;
+  const p = places.feet(unit.uid);
+  b.g.save();
+  b.g.translate(p.x, p.y);
+  b.g.scale(1, 0.4);
+  rose(b, 86, GOLDEN, clamp01(mark.until - t) * 0.8, turn * 0.9);
+  b.g.restore();
 }
