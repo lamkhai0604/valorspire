@@ -17,6 +17,7 @@ import { Brush, ease } from "./brush.ts";
 import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame, type HeroAction } from "./hero-clips.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
 import { LivingArena } from "./living/living-arena.ts";
+import { LIVING } from "./living/places.ts";
 import { cutFrame, loadTexture } from "./textures.ts";
 
 /** Seconds a hero reels from a blow. */
@@ -167,7 +168,7 @@ export class BattleScene {
       sprite.scale.set(1 / density);
       return sprite;
     };
-    this.arena = new LivingArena(app, art.battle.arenas[floor]!, floor, calm);
+    this.arena = new LivingArena(app, art.battle.arenas[floor]!, LIVING[floor], calm);
     const light = show(this.shine);
     light.blendMode = "add";
     this.stage.addChild(this.arena.ground, show(this.under), this.unitLayer, this.arena.air, show(this.over), light);
