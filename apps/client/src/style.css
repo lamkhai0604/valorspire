@@ -277,7 +277,8 @@ div.party-hero:hover { background: var(--navy); }
 @media (max-width: 720px) { .formation-bar { flex-wrap: wrap; } .bench { flex-basis: 100%; } .formation-bar .panel-buttons { margin-left: auto; } }
 @media (prefers-reduced-motion: reduce) { .board-figure { transition: none; } }
 
-.tower-tabs { display: flex; gap: 8px; margin: 4px 0 14px; }
+.tower-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin: 4px 0 14px; }
+.tower-tabs button { white-space: nowrap; padding-inline: 6px; }
 
 .result { max-height: calc(100% - 24px); overflow: auto; }
 .result .panel-buttons { gap: 8px; }

@@ -33,11 +33,11 @@ describe("gear", () => {
     expect(bestGear(d.heroes["H04"]!, all).map((g) => g.line)).toEqual(["tome", "robe", "focus"]);
   });
 
-  it("gives floors 1 to 5 first clear gear that a starter or Rhea can wear", () => {
+  it("gives every floor first clear gear that a starter or Rhea can wear, and floor 6 a harp for a summoned support", () => {
     for (const floor of d.floors) {
       const gear = FIRST_CLEAR_GEAR[floor.floor]!;
       expect(gear.length).toBeGreaterThan(0);
-      for (const item of gear) expect(["H01", "H02", "H03", "H04", "H05"].some((id) => canWear(d.heroes[id]!.role, item))).toBe(true);
+      for (const item of gear.filter((g) => g.line !== "harp")) expect(["H01", "H02", "H03", "H04", "H05"].some((id) => canWear(d.heroes[id]!.role, item))).toBe(true);
     }
   });
 

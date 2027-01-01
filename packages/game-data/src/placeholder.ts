@@ -17,7 +17,7 @@ import { floorXp } from "./xp.ts";
 import type { BehaviorRule, Encounter, Stats, UnitTemplate } from "@valorspire/sim";
 import type { DungeonDef, FloorDef, GameData, HeroDef } from "./types.ts";
 
-export const DATA_VERSION = "0.0.13-placeholder";
+export const DATA_VERSION = "0.0.14-placeholder";
 
 const s = (hp: number, atk: number, def: number, matk: number, mdef: number, interval: number, range: number, crit = 0): Stats => ({
   hp,
@@ -174,6 +174,9 @@ const floors: FloorDef[] = [
     xpReferenceLevel: 5,
     firstClearReward: { gold: 300, shards: 8, souls: { H01: 1, H02: 1, H03: 1, H04: 1 }, joins: { templateId: "H05", level: 4 } },
   },
+  // Owner approval 2027-01-01: the encounter of simulation round 3 and the first-clear rewards of plan v0.1 (ai-workspace).
+  // The levels of M03 and M04 rise instead of their numbers, which floors 3-5 share.
+  normalFloor(6, [e("M03", 0, 12), e("M03", 1, 5), e("M04", 3, 9), e("M04", 4, 8)], 180, "H02"),
 ];
 
 const dungeons: DungeonDef[] = [

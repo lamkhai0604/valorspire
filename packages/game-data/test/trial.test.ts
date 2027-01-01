@@ -10,9 +10,9 @@ const input = (floor: number, seed: number, squad = ["H01", "H02", "H04", "H03"]
   encounter: TRIAL_FLOORS[floor]!,
 });
 
-describe("trial content (floors 6-10, H12-H14)", () => {
+describe("trial content (floors 7-10, H12-H14)", () => {
   it("stays out of the game", () => {
-    expect(d.floors).toHaveLength(5);
+    expect(d.floors).toHaveLength(6);
     for (const id of [...Object.keys(TRIAL_HEROES), ...Object.keys(TRIAL_ENEMIES)]) {
       expect(d.heroes[id]).toBeUndefined();
       expect(d.enemies[id]).toBeUndefined();

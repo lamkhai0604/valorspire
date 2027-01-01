@@ -1,10 +1,11 @@
 /**
- * TRIAL content: floors 6-10 and heroes H12-H14, as proposed in ai-workspace
+ * TRIAL content: floors 7-10 and heroes H12-H14, as proposed in ai-workspace
  * valorspire/Plan/F06-F10-BALANCE-v0.1.md and H12-H14-SKILLS-v0.1.md. Only tests and
- * scripts/trial-floors.ts use it. Nothing here is in the game: the owner has not approved
- * the kits, and the floors still need art. Move it into placeholder.ts once he has.
+ * the trial scripts use it. The owner approved the kits and numbers on 2027-01-01, but nothing here is in the
+ * game yet: the monsters, warnings and arenas still have to be built. Floor 6 is done and lives in placeholder.ts.
  */
 import type { Encounter, HeroKit, UnitTemplate } from "@valorspire/sim";
+import { placeholderData } from "./placeholder.ts";
 import type { HeroDef } from "./types.ts";
 
 const SECOND = 10;
@@ -89,7 +90,7 @@ const floor = (n: number, enemies: ReturnType<typeof e>[]): Encounter => ({ id: 
  * M08-M12 may land critical hits. That is what keeps one hero level from deciding a battle by itself.
  */
 export const TRIAL_FLOORS: Readonly<Record<number, Encounter>> = {
-  6: floor(6, [e("M03", 0, 12), e("M03", 1, 5), e("M04", 3, 9), e("M04", 4, 8)]),
+  6: placeholderData.floors[5]!.encounter,
   7: floor(7, [e("M08", 0, 7), e("M03", 1, 14), e("M04", 3, 12)]),
   8: floor(8, [e("M09", 0, 8), e("M10", 1, 8), e("M04", 3, 10)]),
   9: floor(9, [e("M03", 0, 9), e("M05", 1, 13), e("M11", 3, 8), e("M04", 4, 12)]),
