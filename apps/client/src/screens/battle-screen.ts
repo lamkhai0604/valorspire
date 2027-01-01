@@ -1,6 +1,7 @@
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE, fightFloor, levelledUnits, type Battle } from "../battle/setup.ts";
 import { entranceSeconds, riftOf } from "../battle/rift.ts";
+import { Playback, type Shown } from "../battle/spotlight.ts";
 import { Timeline } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt, type Moment } from "../scene/battle-scene.ts";
 import { BattleHud, type Speed } from "../ui/battle-hud.ts";
@@ -27,7 +28,9 @@ export class BattleScreen implements Screen {
   private speed: Speed;
   private entered = 0;
   private readonly entrance: number;
-  private t = 0;
+  private readonly playback: Playback;
+  /** Battle seconds watched, with the time ultimates are given on top. */
+  private watched = 0;
   private since = 0;
   private resultShown = false;
   private levelsShown = false;
@@ -37,7 +40,8 @@ export class BattleScreen implements Screen {
     this.battle = fightFloor(floor, seed, save.squad, save.formation, save.hasGuest(floor), save.looks);
     // Settled at once, as the server will do, so leaving early changes nothing.
     ({ gains: this.gains, first: this.first } = save.settle(floor, this.battle.result.outcome));
-    this.timeline = new Timeline(this.battle.result, this.battle.units);
+    this.timeline = new Timeline(this.battle.result, this.battle.units, true);
+    this.playback = new Playback(this.timeline);
     this.entrance = entranceSeconds(floor);
     this.speed = speed;
     this.scene = new BattleScene(stage.app, { base: stage.art, battle: art }, floor, this.battle.units, this.timeline, stage.calm);
@@ -50,7 +54,7 @@ export class BattleScreen implements Screen {
       },
       skip: () => {
         this.entered = this.entrance;
-        this.t = this.timeline.duration;
+        this.watched = this.playback.length;
       },
     }, stage.calm, { leave: () => actions(this.speed).leave() });
     this.showResult = (result) => this.hud.showResult(resultPanel(save, result, stage.artUrl, actions(this.speed)));
@@ -63,14 +67,18 @@ export class BattleScreen implements Screen {
 
   update(seconds: number): void {
     let moment: Moment;
+    let shown: Omit<Shown, "since"> = { t: 0, spotlight: null };
     if (this.entered < this.entrance) {
       this.entered += seconds * this.speed;
       moment = { phase: "entrance", k: Math.min(1, this.entered / this.entrance) };
-    } else if (this.t < this.timeline.duration) {
-      this.t = Math.min(this.timeline.duration, this.t + seconds * PACE * this.speed);
-      moment = { phase: "fight", t: this.t };
+    } else if (this.watched < this.playback.length) {
+      this.watched = Math.min(this.playback.length, this.watched + seconds * PACE * this.speed);
+      const now = this.playback.at(this.watched);
+      shown = now;
+      moment = { phase: "fight", ...now };
     } else {
       this.since += seconds;
+      shown = { t: this.timeline.duration, spotlight: null };
       moment = { phase: "over", since: this.since, won: this.won };
       if (!this.levelsShown && this.since > 0.25) this.showLevels();
       // After a win on floor 5 the shadow says its line before the result covers the field.
@@ -80,7 +88,7 @@ export class BattleScreen implements Screen {
       if (this.since >= outro && !this.resultShown) this.finish();
     }
     this.scene.update(seconds, moment);
-    this.hud.update(this.timeline, this.t);
+    this.hud.update(this.timeline, shown.t, shown.spotlight);
   }
 
   /** The party cards take their new levels as the burst plays over those heroes. */

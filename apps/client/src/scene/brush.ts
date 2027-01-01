@@ -133,21 +133,6 @@ export class Brush {
     g.restore();
   }
 
-  /** Column of light on a healed ally. */
-  column(p: Point, width: number, rgb: string, alpha: number): void {
-    const { g } = this;
-    const fill = g.createLinearGradient(0, p.y - 230, 0, p.y);
-    fill.addColorStop(0, `rgba(${rgb},0)`);
-    fill.addColorStop(1, `rgba(${rgb},${alpha})`);
-    g.fillStyle = fill;
-    g.beginPath();
-    g.moveTo(p.x - width / 2, p.y - 230);
-    g.lineTo(p.x + width / 2, p.y - 230);
-    g.lineTo(p.x + width, p.y);
-    g.ellipse(p.x, p.y, width, width * 0.3, 0, 0, Math.PI);
-    g.fill();
-  }
-
   plus(x: number, y: number, size: number, alpha: number): void {
     this.line({ x: x - size, y }, { x: x + size, y }, "#d9ffd0", 4, alpha);
     this.line({ x, y: y - size }, { x, y: y + size }, "#d9ffd0", 4, alpha);
@@ -182,33 +167,6 @@ export class Brush {
     g.strokeStyle = "#7a5310";
     g.lineWidth = 3;
     g.stroke();
-    g.restore();
-  }
-
-  compass(p: Point, r: number, alpha: number, turn: number): void {
-    const { g } = this;
-    g.save();
-    g.translate(p.x, p.y);
-    g.scale(1, 0.4);
-    g.globalAlpha = alpha;
-    g.strokeStyle = GOLD;
-    for (const [size, width] of [[1, 5], [0.84, 2], [0.5, 2]] as const) {
-      g.lineWidth = width;
-      g.beginPath();
-      g.arc(0, 0, r * size, 0, TAU);
-      g.stroke();
-    }
-    g.lineWidth = 2;
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * TAU + turn;
-      const far = r * (i % 6 ? 0.92 : 1.1);
-      g.beginPath();
-      g.moveTo(Math.cos(a) * r * 0.84, Math.sin(a) * r * 0.84);
-      g.lineTo(Math.cos(a) * far, Math.sin(a) * far);
-      g.stroke();
-    }
-    this.star(0, 0, r * 0.8, "#fff1c4", alpha * 0.75, turn);
-    this.star(0, 0, r * 0.5, GOLD, alpha * 0.7, turn + Math.PI / 4);
     g.restore();
   }
 

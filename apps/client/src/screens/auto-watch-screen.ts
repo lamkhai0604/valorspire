@@ -3,7 +3,7 @@ import { TICKS_PER_SECOND } from "@valorspire/sim";
 import { autoGains, secondsIntoBattle, type Save, batchLooks } from "../battle/save.ts";
 import { stageBattle, type Battle } from "../battle/setup.ts";
 import { ENTRANCE_SECONDS } from "../battle/stage.ts";
-import { Timeline } from "../battle/timeline.ts";
+import { Timeline, bannerAt } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt } from "../scene/battle-scene.ts";
 import { BattleHud } from "../ui/battle-hud.ts";
 import { resultPanel, type ResultActions } from "../ui/result-panel.ts";
@@ -53,7 +53,7 @@ export class AutoWatchScreen implements Screen {
     this.since = (this.since ?? 0) + seconds;
     const won = battle.result.outcome === "win";
     scene.update(seconds, { phase: "over", since: this.since, won });
-    hud.update(timeline, timeline.duration);
+    hud.update(timeline, timeline.duration, null);
     if (this.resultShown || this.since < OUTRO_SECONDS) return;
     this.resultShown = true;
     const run = this.save.auto!;
@@ -91,7 +91,7 @@ export class AutoWatchScreen implements Screen {
     // The squad walks in while it gathers, then waits for the battle to start.
     const walked = (t + run.plan.regroupTicks / TICKS_PER_SECOND) / ENTRANCE_SECONDS;
     scene.update(seconds, t < 0 && walked < 1 ? { phase: "entrance", k: Math.max(0, walked) } : { phase: "fight", t: Math.max(0, t) });
-    hud.update(timeline, Math.max(0, t));
+    hud.update(timeline, Math.max(0, t), bannerAt(timeline, Math.max(0, t)));
     hud.setLive(t < 0 ? `${STRINGS.regrouping} · ${Math.ceil(-t)}` : STRINGS.liveBattle(this.index + 1, run.plan.requested));
   }
 
