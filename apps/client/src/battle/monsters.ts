@@ -25,8 +25,6 @@ export interface MonsterArt {
   shadow: number;
   /** Distance to the target when a blow lands. */
   reach: number;
-  /** Offsets that keep two attackers on one target apart, for even and odd slots. */
-  lanes: readonly [number, number];
   /** Bounds taken to reach the front line, and their height. */
   bounds: { count: number; lift: number };
   strikeLift: number;
@@ -38,8 +36,8 @@ export interface MonsterArt {
   mark: "none" | "claws" | "slash";
   /** Runs on two legs instead of leaping. */
   runs: boolean;
-  /** Colour laid over the picture, for creatures that borrow another's sheet. */
-  tint?: number;
+  /** Repainted in the rift's colours when it loads, for a creature that borrows another's sheet. */
+  riftborn?: boolean;
 }
 
 const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
@@ -58,7 +56,6 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     centre: 38,
     shadow: 48,
     reach: 62,
-    lanes: [-14, 22],
     bounds: { count: 2, lift: 46 },
     strikeLift: 70,
     leapCentre: 46,
@@ -81,7 +78,6 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     centre: 46,
     shadow: 62,
     reach: 98,
-    lanes: [-34, 40],
     bounds: { count: 2, lift: 24 },
     strikeLift: 50,
     leapCentre: 0,
@@ -104,7 +100,6 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     centre: 60,
     shadow: 46,
     reach: 92,
-    lanes: [-20, 30],
     bounds: { count: 4, lift: 9 },
     strikeLift: 14,
     leapCentre: 0,
@@ -126,7 +121,6 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     centre: 60,
     shadow: 44,
     reach: 0,
-    lanes: [0, 0],
     bounds: { count: 1, lift: 0 },
     strikeLift: 0,
     leapCentre: 0,
@@ -149,7 +143,6 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     centre: 74,
     shadow: 56,
     reach: 104,
-    lanes: [-22, 32],
     bounds: { count: 4, lift: 6 },
     strikeLift: 8,
     leapCentre: 0,
@@ -171,7 +164,6 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     centre: 60,
     shadow: 44,
     reach: 0,
-    lanes: [0, 0],
     bounds: { count: 1, lift: 0 },
     strikeLift: 0,
     leapCentre: 0,
@@ -193,7 +185,6 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     centre: 92,
     shadow: 66,
     reach: 112,
-    lanes: [-26, 36],
     bounds: { count: 4, lift: 7 },
     strikeLift: 10,
     leapCentre: 0,
@@ -206,8 +197,8 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
 /** Enemy templates that have art. Floors with any other enemy cannot be shown yet. */
 export const MONSTERS: Record<MonsterId, MonsterArt> = {
   ...ART,
-  // PLACEHOLDER: floor 5's rift spawn has no art yet, so it is a small slime in the rift's purple.
-  riftSpawn: { ...ART.slime, name: "Rift Spawn", scale: ART.slime.scale * 0.8, bar: 82, centre: 30, shadow: 40, reach: 56, tint: 0xa98bff },
+  // PLACEHOLDER: floor 5's rift spawn has no art yet, so it is a small slime repainted in the rift's colours.
+  riftSpawn: { ...ART.slime, name: "Rift Spawn", scale: ART.slime.scale * 0.8, bar: 82, centre: 30, shadow: 40, reach: 56, riftborn: true },
 };
 
 export const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { M01: "slime", M02: "wolf", M03: "goblinWarrior", M04: "goblinArcher", M05: "goblinGuard", M06: "goblinShaman", M07: "goblinChieftain", E07: "riftSpawn" };

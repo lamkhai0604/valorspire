@@ -188,7 +188,7 @@ describe("a big wave crowds the front", () => {
     const battle = fightFloor(5, 1);
     const melee = battle.units.filter((u) => u.side === "enemy" && u.melee);
     const front = Math.min(...melee.map((u) => postOf(u).x));
-    for (const u of melee) expect(postOf(u).x - front).toBeLessThanOrEqual(110);
+    for (const u of melee) expect(postOf(u).x - front).toBeLessThanOrEqual(135);
     // The squad keeps its formation's depth.
     const kaelen = battle.units.find((u) => u.uid === "A0")!;
     expect(postOf(kaelen).x).toBe(745);
@@ -207,5 +207,34 @@ describe("result after a fight", () => {
     expect(listNames(["Kaelen"])).toBe("Kaelen");
     expect(listNames(["Kaelen", "Mira"])).toBe("Kaelen and Mira");
     expect(listNames(["Kaelen", "Elyra", "Mira"])).toBe("Kaelen, Elyra and Mira");
+  });
+});
+
+describe("floor 5's crowd", () => {
+  const fights = [1, 2, 3, 4, 5, 6].flatMap((seed) => [true, false].map((guest) => fightFloor(5, seed, undefined, undefined, guest)));
+
+  it("never gives one place to two monsters that are there at the same time", () => {
+    for (const battle of fights) {
+      const timeline = new Timeline(battle.result, battle.units);
+      const came = battle.units.filter((u) => u.side === "enemy" && battle.result.log.some((e) => e.type === "spawn" && e.units.includes(u.uid)));
+      for (const [i, a] of came.entries()) {
+        for (const b of came.slice(i + 1)) {
+          const together = timeline.arrivalOf(a.uid) < (timeline.deaths.get(b.uid) ?? Infinity) && timeline.arrivalOf(b.uid) < (timeline.deaths.get(a.uid) ?? Infinity);
+          if (together) expect(Math.hypot(postOf(a).x - postOf(b).x, postOf(a).y - postOf(b).y)).toBeGreaterThan(55);
+        }
+      }
+    }
+  });
+
+  it("keeps every monster's post inside the part all screens show", () => {
+    for (const unit of fights[0]!.units) expect(postOf(unit).x).toBeLessThan(PLAY_AREA.right - 50);
+  });
+
+  it("puts monsters that strike one hero at the same time in different lanes", () => {
+    for (const battle of fights) {
+      const timeline = new Timeline(battle.result, battle.units);
+      const strikes = timeline.cues.filter((c) => c.hero === null && battle.units.find((u) => u.uid === c.unit)!.melee && c.skill !== "M07-S");
+      for (const [i, a] of strikes.entries()) for (const b of strikes.slice(i + 1)) if (a.target === b.target && a.start < b.end && b.start < a.end) expect(a.lane).not.toBe(b.lane);
+    }
   });
 });

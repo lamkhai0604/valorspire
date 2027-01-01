@@ -3,7 +3,7 @@ import { DEFAULT_FORMATION, runBattle, scaleStats, type BattleResult, type Forma
 import type { Point } from "../world/geometry.ts";
 import type { HeroId } from "../world/heroes.ts";
 import { MONSTER_FOR_TEMPLATE, type MonsterId } from "./monsters.ts";
-import { ALLY_HOMES, ENEMY_HOMES, GUEST_HOMES } from "./places.ts";
+import { ALLY_HOMES, enemyPlaces, GUEST_HOMES } from "./places.ts";
 import { riftOf } from "./rift.ts";
 
 export interface UnitInfo {
@@ -23,6 +23,9 @@ export interface UnitInfo {
   /** Where it steps onto the field from, when that is not the edge, such as a rift. */
   from?: Point;
 }
+
+/** A fallen monster holds its place until it has faded. */
+const FADE_SECONDS = 0.45;
 
 /** The engine's slot for a guest hero, behind the four of the squad. */
 const HELPER_SLOT = 4;
@@ -87,12 +90,25 @@ export function stageBattle(floorNumber: number, result: BattleResult, squad: re
     guests.push({ uid: "H", side: "ally", slot: HELPER_SLOT, home: GUEST_HOMES[result.header.formation], level, maxHp: scaleStats(template.stats, level, stars, template.rarity, bonus).hp, melee: isMelee(template), look: { type: "hero", hero, wears: [] }, guest: true });
   }
   const rift = riftOf(floorNumber);
+  const spawned = result.log.flatMap((e) => (e.type === "spawn" ? [e.t] : []));
+  const died = new Map(result.log.flatMap((e) => (e.type === "death" ? [[e.unit, e.t] as const] : [])));
+  const fading = FADE_SECONDS * result.header.ticksPerSecond;
+  const places = enemyPlaces(
+    floor.encounter.waves.flatMap((wave, w) =>
+      wave.enemies.map((enemy) => {
+        // A wave the fight never came to takes no one's place.
+        const from = spawned[w] ?? Infinity;
+        return { slot: enemy.slot, melee: isMelee(data.enemies[enemy.templateId]!), from, until: (died.get(`E${w}-${enemy.slot}`) ?? Infinity) + fading };
+      }),
+    ),
+  );
+  let next = 0;
   const enemies = floor.encounter.waves.flatMap((wave, w) =>
     wave.enemies.map((enemy): UnitInfo => {
       const monster = MONSTER_FOR_TEMPLATE[enemy.templateId];
       if (!monster) throw new Error(`no monster art for ${enemy.templateId}`);
       const template = data.enemies[enemy.templateId]!;
-      const unit: UnitInfo = { uid: `E${w}-${enemy.slot}`, side: "enemy", slot: enemy.slot, home: ENEMY_HOMES[enemy.slot]!, level: enemy.level, maxHp: scaleStats(template.stats, enemy.level, 1).hp, melee: isMelee(template), look: { type: "monster", monster } };
+      const unit: UnitInfo = { uid: `E${w}-${enemy.slot}`, side: "enemy", slot: enemy.slot, home: places[next++]!, level: enemy.level, maxHp: scaleStats(template.stats, enemy.level, 1).hp, melee: isMelee(template), look: { type: "monster", monster } };
       return rift ? { ...unit, from: rift.mouth } : unit;
     }),
   );

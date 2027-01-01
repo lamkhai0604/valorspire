@@ -1,5 +1,6 @@
 import type { BattleResult, KitSlot, StatusId } from "@valorspire/sim";
 import type { HeroId } from "../world/heroes.ts";
+import { STRIKE_LANES } from "./places.ts";
 import type { UnitInfo } from "./setup.ts";
 
 /** What a unit does: one of a hero's four actions, or a monster's strike. */
@@ -21,6 +22,8 @@ export interface Cue {
   /** The exact moment of the log event. */
   impact: number;
   end: number;
+  /** Which place around the target a monster takes, so that several who strike at once do not stand in each other. */
+  lane: number;
 }
 
 export interface Hit {
@@ -283,6 +286,7 @@ export class Timeline {
     this.keepApart();
     this.hits.sort((a, b) => a.at - b.at);
     for (const cue of this.cues) cue.target = cue.targets[0] ?? cue.unit;
+    this.spreadOut();
     this.duration = seconds(result.ticks);
   }
 
@@ -309,6 +313,18 @@ export class Timeline {
     }
   }
 
+  /** Monsters on one target at the same time each take the nearest place no one else has. */
+  private spreadOut(): void {
+    const strikes = this.cues.filter((c) => c.hero === null && !isInPlace(c) && this.units.get(c.unit)!.melee).sort((a, b) => a.start - b.start);
+    strikes.forEach((cue, i) => {
+      const taken = new Set(strikes.slice(0, i).filter((c) => c.target === cue.target && c.end > cue.start).map((c) => c.lane));
+      const home = this.units.get(cue.unit)!.home.y - this.units.get(cue.target)!.home.y;
+      const open = STRIKE_LANES.map((_, lane) => lane).filter((lane) => !taken.has(lane));
+      // The front row fills first; within a row, the place on its own side.
+      cue.lane = open.sort((a, b) => Math.floor(a / 3) - Math.floor(b / 3) || Math.abs(STRIKE_LANES[a]!.down - home) - Math.abs(STRIKE_LANES[b]!.down - home))[0] ?? 0;
+    });
+  }
+
   private isApart(cue: Cue): boolean {
     return this.spotlit && cue.move === "ultimate";
   }
@@ -325,7 +341,7 @@ export class Timeline {
     const far = aim !== undefined && Math.abs(aim.home.x - unit.home.x) > FAR;
     const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : skill && IN_PLACE.has(skill) ? VOLLEY : unit.melee ? (far ? FAR_STRIKE : STRIKE) : skill ? VOLLEY : SHOT;
     const release = impact - flight;
-    const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover };
+    const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover, lane: 0 };
     this.cues.push(cue);
     return cue;
   }

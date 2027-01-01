@@ -1,6 +1,7 @@
 import type { Spotlight } from "./spotlight.ts";
 import { lerp, type Point } from "../world/geometry.ts";
 import { MONSTERS } from "./monsters.ts";
+import { STRIKE_LANES } from "./places.ts";
 import type { UnitInfo } from "./setup.ts";
 import { isCloseMove, isInPlace, type Cue, type Timeline } from "./timeline.ts";
 
@@ -52,10 +53,14 @@ export const homeOf = (unit: UnitInfo): Point => unit.home;
  * keeps its formation's depth.
  */
 const ENEMY_DEPTH = 0.45;
+const REAR_X = 1180;
+const ENEMY_REAR_HOME = 1350;
+const REAR_DEPTH = 0.4;
 
 /** Where a unit fights from once the lines have met. */
 export const postOf = (unit: UnitInfo): Point => {
-  if (!unit.melee) return homeOf(unit);
+  // Archers and casters follow a little way, so they are never off the side of a narrow screen.
+  if (!unit.melee) return unit.side === "enemy" ? { x: REAR_X + (homeOf(unit).x - ENEMY_REAR_HOME) * REAR_DEPTH, y: homeOf(unit).y } : homeOf(unit);
   const depth = (homeOf(unit).x - LINE_X[unit.side]) * (unit.side === "enemy" ? ENEMY_DEPTH : 1);
   return { x: FRONT_X[unit.side] + depth, y: homeOf(unit).y };
 };
@@ -116,7 +121,7 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
   const cue = timeline.cueAt(unit.uid, t);
   let pose: Pose;
   if (cue) pose = act(unit, cue, at, positions(cue.target), t);
-  else if (unit.melee && advance > 0 && advance < 1) pose = travel(unit, at, Math.abs(at.x - home.x), advance);
+  else if (post.x !== home.x && advance > 0 && advance < 1) pose = travel(unit, at, Math.abs(at.x - home.x), advance);
   else pose = idle(unit, still(at), clock);
 
   const hurt = timeline.sinceHurt(unit.uid, t);
@@ -152,7 +157,12 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
   const monster = unit.look.type === "monster" ? MONSTERS[unit.look.monster] : null;
   // A horn call: raise it, blow, lower it, all where it stands.
   if (monster && isInPlace(cue)) return { ...base, clip: t < cue.release ? "crouch" : t < cue.impact + 0.2 ? "leap" : "stand" };
-  const reach = { x: target.x - dir * (monster?.reach ?? 94), y: target.y + (monster?.lanes ?? MELEE_LANE)[unit.slot % 2]! };
+  const reach = { x: target.x - dir * (monster?.reach ?? 94), y: target.y + MELEE_LANE[unit.slot % 2]! };
+  if (monster) {
+    const lane = STRIKE_LANES[cue.lane % STRIKE_LANES.length]!;
+    reach.x -= dir * lane.back;
+    reach.y = target.y + lane.down;
+  }
   // An archer stays where it is: draw, loose, lower the bow.
   if (monster && !unit.melee) return { ...base, clip: t < cue.release ? "crouch" : t < cue.impact + 0.1 ? "leap" : "stand", x: from.x + (t < cue.release ? 4 * ease(windUp) : 0) };
   if (monster?.runs) {
