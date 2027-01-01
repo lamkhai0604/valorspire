@@ -5,7 +5,7 @@ import { Playback, type Shown } from "../battle/spotlight.ts";
 import { Timeline } from "../battle/timeline.ts";
 import { BattleScene, type BattleArt, type Moment } from "../scene/battle-scene.ts";
 import { BattleHud, type Speed } from "../ui/battle-hud.ts";
-import { STRINGS, floorName } from "../ui/strings.ts";
+import { STRINGS, lossMessage } from "../ui/strings.ts";
 import { resultPanel, type Result, type ResultActions } from "../ui/result-panel.ts";
 import type { Screen, Stage } from "./screen.ts";
 
@@ -109,7 +109,7 @@ export class BattleScreen implements Screen {
     const { floor, result } = this.battle;
     const standing = result.allies.filter((a) => a.alive).length;
     const title = won ? STRINGS.victory : result.outcome === "timeout" ? STRINGS.timeUp : STRINGS.defeat;
-    this.showResult({ floor, won, gains, first, title, message: won ? STRINGS.cleared(floor, standing) : STRINGS.notCleared(floorName(floor)) });
+    this.showResult({ floor, won, gains, first, title, message: won ? STRINGS.cleared(floor, standing) : lossMessage(floor) });
   }
 
   resize(width: number, height: number): void {

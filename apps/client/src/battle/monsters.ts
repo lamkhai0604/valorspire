@@ -1,6 +1,6 @@
 import { BATTLE_HERO_HEIGHT } from "./sizes.ts";
 
-export type MonsterId = "slime" | "wolf" | "goblinWarrior" | "goblinArcher" | "goblinGuard" | "goblinShaman" | "goblinChieftain" | "riftSpawn";
+export type MonsterId = "slime" | "wolf" | "goblinWarrior" | "goblinArcher" | "goblinGuard" | "goblinShaman" | "goblinChieftain" | "riftSpawn" | "venomSac";
 
 interface Frame {
   x: number;
@@ -33,9 +33,11 @@ export interface MonsterArt {
   /** Jelly wobbles; animals only breathe. */
   wobble: number;
   /** What its blow leaves on the target. */
-  mark: "none" | "claws" | "slash";
+  mark: "none" | "claws" | "slash" | "venom";
   /** Runs on two legs instead of leaping. */
   runs: boolean;
+  /** Creeps in its standing pose, because its strike pose already holds the blow. */
+  crawls?: boolean;
   /** Repainted in the rift's colours when it loads, for a creature that borrows another's sheet. */
   riftborn?: boolean;
 }
@@ -192,6 +194,30 @@ const ART: Record<Exclude<MonsterId, "riftSpawn">, MonsterArt> = {
     mark: "slash",
     runs: true,
   },
+  venomSac: {
+    name: "Venom Sac",
+    file: "venom-sac.webp",
+    sheet: { width: 2048, height: 680 },
+    // Standing, with the sac swollen, and spitting.
+    frames: {
+      stand: { x: 10, y: 105, width: 597, height: 565, pivot: { x: 308, y: 624 } },
+      crouch: { x: 619, y: 15, width: 666, height: 655, pivot: { x: 987, y: 624 } },
+      leap: { x: 1297, y: 116, width: 749, height: 554, pivot: { x: 1748, y: 624 } },
+    },
+    // Low and wide: with its sac it reaches Kaelen's chin.
+    scale: (BATTLE_HERO_HEIGHT * 0.86) / 551,
+    bar: 158,
+    centre: 56,
+    shadow: 72,
+    reach: 128,
+    bounds: { count: 5, lift: 4 },
+    strikeLift: 3,
+    leapCentre: 0,
+    wobble: 0.02,
+    mark: "venom",
+    runs: true,
+    crawls: true,
+  },
 };
 
 /** Enemy templates that have art. Floors with any other enemy cannot be shown yet. */
@@ -201,4 +227,4 @@ export const MONSTERS: Record<MonsterId, MonsterArt> = {
   riftSpawn: { ...ART.slime, name: "Rift Spawn", scale: ART.slime.scale * 0.8, bar: 82, centre: 30, shadow: 40, reach: 56, riftborn: true },
 };
 
-export const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { M01: "slime", M02: "wolf", M03: "goblinWarrior", M04: "goblinArcher", M05: "goblinGuard", M06: "goblinShaman", M07: "goblinChieftain", E07: "riftSpawn" };
+export const MONSTER_FOR_TEMPLATE: Record<string, MonsterId> = { M01: "slime", M02: "wolf", M03: "goblinWarrior", M04: "goblinArcher", M05: "goblinGuard", M06: "goblinShaman", M07: "goblinChieftain", E07: "riftSpawn", M08: "venomSac" };

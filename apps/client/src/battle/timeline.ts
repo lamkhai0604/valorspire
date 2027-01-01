@@ -30,7 +30,7 @@ export interface Hit {
   target: string;
   at: number;
   /** guard is damage a guardian took for someone else; block is what a shield took. */
-  kind: "damage" | "heal" | "shield" | "block" | "guard";
+  kind: "damage" | "heal" | "shield" | "block" | "guard" | "poison";
   value: number;
   crit: boolean;
 }
@@ -64,6 +64,8 @@ const FAR = 650;
 /** Monsters that fight from a distance: an ordinary shot, and a skill that rains on a whole rank. */
 const SHOT: Timing = { windUp: 0.45, flight: 0.24, recover: 0.3 };
 const VOLLEY: Timing = { windUp: 0.5, flight: 0.36, recover: 0.3 };
+/** The sac swells long enough to be seen before the venom flies. */
+const SPIT: Timing = { windUp: 0.85, flight: 0.3, recover: 0.4 };
 const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
   rhea: {
     attack: { windUp: 0.46, flight: 0, recover: 0.52 },
@@ -132,7 +134,7 @@ const CLOSE_MOVES: Partial<Record<HeroId, readonly Move[]>> = { kaelen: ["attack
 export const isCloseMove = (cue: Cue): boolean => cue.hero !== null && (CLOSE_MOVES[cue.hero]?.includes(cue.move) ?? false);
 
 /** Monster skills used where the monster stands, though it fights at close range. */
-const IN_PLACE: ReadonlySet<string> = new Set(["M07-S"]);
+const IN_PLACE: ReadonlySet<string> = new Set(["M07-S", "M08-S"]);
 export const isInPlace = (cue: Cue): boolean => cue.hero === null && cue.skill !== null && IN_PLACE.has(cue.skill);
 
 /** The skill whose charge an ally's basic attack sets off. */
@@ -168,6 +170,9 @@ export class Timeline {
   readonly cuts: Array<{ at: number; to: string }> = [];
   /** Extra hits an ally's blow carries for Lyra: hers in the log, but no action of hers. */
   readonly echoes: Array<{ at: number; from: string; to: string }> = [];
+  /** Each beat of a poison, and each poison that was cleansed. Damage of its own, with no action behind it. */
+  readonly poisons: Array<{ at: number; to: string }> = [];
+  readonly cleansed: Array<{ at: number; to: string }> = [];
   /** Survival waves after the first, and the guest hero: when each unit comes onto the field. Everyone else is there from the start. */
   readonly arrivals = new Map<string, number>();
   /** When each wave came, in order. */
@@ -247,6 +252,12 @@ export class Timeline {
           push(this.hp, e.dst, { at, hp: e.hp });
           this.transfers.push({ at, from: e.from, to: e.dst });
           break;
+        case "poison":
+          absorb(e.dst, at, e.absorbed);
+          if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "poison", value: e.value, crit: false });
+          push(this.hp, e.dst, { at, hp: e.hp });
+          this.poisons.push({ at, to: e.dst });
+          break;
         case "heal":
           // A monster's heal is its whole action, like its blow.
           if (this.units.get(e.src)?.look.type === "monster" && (!open || open.unit !== e.src || open.impact !== at)) open = this.addCue(e.src, "strike", e.skill, at);
@@ -275,6 +286,7 @@ export class Timeline {
         case "remove":
           if (e.status === "shield") setShields(e.dst, at, (now) => now.sort((a, b) => a.until - b.until).slice(0, -1));
           else this.endStatus(e.dst, e.status, at);
+          if (e.status === "poison") this.cleansed.push({ at, to: e.dst });
           break;
         case "death":
           this.deaths.set(e.unit, at);
@@ -339,7 +351,7 @@ export class Timeline {
     const hero = unit.look.type === "hero" ? unit.look.hero : null;
     const aim = target === undefined ? undefined : this.units.get(target);
     const far = aim !== undefined && Math.abs(aim.home.x - unit.home.x) > FAR;
-    const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : skill && IN_PLACE.has(skill) ? VOLLEY : unit.melee ? (far ? FAR_STRIKE : STRIKE) : skill ? VOLLEY : SHOT;
+    const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : skill === "M08-S" ? SPIT : skill && IN_PLACE.has(skill) ? VOLLEY : unit.melee ? (far ? FAR_STRIKE : STRIKE) : skill ? VOLLEY : SHOT;
     const release = impact - flight;
     const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover, lane: 0 };
     this.cues.push(cue);

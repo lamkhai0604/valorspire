@@ -38,6 +38,7 @@ const HIT_STYLE: Record<Hit["kind"], { colour: number; size: number; sign: strin
   shield: { colour: 0x9ad8ff, size: 32, sign: "+" },
   block: { colour: 0x9ad8ff, size: 28, sign: "" },
   guard: { colour: 0xffc27a, size: 28, sign: "" },
+  poison: { colour: 0xc6f25a, size: 30, sign: "" },
 };
 
 /** A canvas that is redrawn and shown as a texture. */
