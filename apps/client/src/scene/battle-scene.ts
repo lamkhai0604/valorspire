@@ -85,7 +85,8 @@ function riftborn(picture: Texture): Texture {
     d[i + 2] = 255 * (Math.min(1, 0.2 + 0.95 * light) * (1 - warm) + warm);
   }
   g.putImageData(pixels, 0, 0);
-  return new Texture({ source: new CanvasSource({ resource: canvas }) });
+  // It is shown far smaller than it is drawn, like every other sheet.
+  return new Texture({ source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }) });
 }
 
 export async function loadBattleArt(artUrl: (file: string) => string): Promise<BattleArt> {
