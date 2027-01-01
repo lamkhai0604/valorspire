@@ -65,9 +65,33 @@ export interface BattleArt {
   monsters: Record<MonsterId, Record<keyof MonsterArt["frames"], Texture>>;
 }
 
+/** The same picture in the rift's colours: a body from near black to violet, and a light heart where it was warm. */
+function riftborn(picture: Texture): Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = picture.source.pixelWidth;
+  canvas.height = picture.source.pixelHeight;
+  const g = canvas.getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(picture.source.resource as CanvasImageSource, 0, 0);
+  const pixels = g.getImageData(0, 0, canvas.width, canvas.height);
+  const d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const [r, green, b] = [d[i]! / 255, d[i + 1]! / 255, d[i + 2]! / 255];
+    const light = 0.3 * r + 0.59 * green + 0.11 * b;
+    const warm = Math.min(1, Math.max(0, (r - b) * 3));
+    const dark = light * light;
+    d[i] = 255 * ((0.1 + 0.72 * dark + 0.2 * light) * (1 - warm) + (0.75 + 0.25 * light) * warm);
+    d[i + 1] = 255 * ((0.02 + 0.55 * dark * light) * (1 - warm) + (0.3 + 0.6 * light) * warm);
+    d[i + 2] = 255 * (Math.min(1, 0.2 + 0.95 * light) * (1 - warm) + warm);
+  }
+  g.putImageData(pixels, 0, 0);
+  return new Texture({ source: new CanvasSource({ resource: canvas }) });
+}
+
 export async function loadBattleArt(artUrl: (file: string) => string): Promise<BattleArt> {
   const loadMonster = async (art: MonsterArt) => {
-    const sheet = await loadTexture(artUrl(art.file));
+    const picture = await loadTexture(artUrl(art.file));
+    const sheet = art.riftborn ? riftborn(picture) : picture;
     const pose = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => cutFrame(sheet, x, y, width, height);
     return { stand: pose(art.frames.stand), crouch: pose(art.frames.crouch), leap: pose(art.frames.leap) };
   };
@@ -269,7 +293,7 @@ export class BattleScene {
     body.scale.set(scale * pose.stretchX, scale * pose.stretchY);
     body.position.set(0, -pose.lift);
     body.rotation = pose.tilt;
-    body.tint = this.timeline.sinceHurt(unit.uid, t) < 0.09 ? (view.hero ? 0xff9d8f : 0xffe2dc) : (view.monster?.tint ?? 0xffffff);
+    body.tint = this.timeline.sinceHurt(unit.uid, t) < 0.09 ? (view.hero ? 0xff9d8f : 0xffe2dc) : 0xffffff;
     if (spotlight && spotlight.cue.unit !== unit.uid) {
       const light = shade(1 - DIM * 0.75 * this.dimmed(spotlight) * (spotlight.cue.targets.includes(unit.uid) ? 1 - this.turned(spotlight) : 1));
       body.tint = light;
