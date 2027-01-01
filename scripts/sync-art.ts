@@ -97,6 +97,7 @@ const FILES: Record<string, string> = {
   "floor-3.webp": "Map/Tower/F03-Game.webp",
   "floor-4.webp": "Map/Tower/F04-Game.webp",
   "floor-5.webp": "Map/Tower/F05-Game.webp",
+  "floor-6.webp": "Map/Tower/F06-Game.webp",
 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));

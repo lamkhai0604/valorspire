@@ -83,9 +83,9 @@ describe("battle replay", () => {
     expect(bannerAt(timeline, 0)).toBeNull();
   });
 
-  it("shows floors 1 to 5 and refuses floors that have no art yet", () => {
-    expect(PLAYABLE_FLOORS).toEqual([1, 2, 3, 4, 5]);
-    expect(() => fightFloor(6, 1)).toThrow(/cannot be shown/);
+  it("shows floors 1 to 6 and refuses floors that have no art yet", () => {
+    expect(PLAYABLE_FLOORS).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(() => fightFloor(7, 1)).toThrow(/cannot be shown/);
   });
 });
 

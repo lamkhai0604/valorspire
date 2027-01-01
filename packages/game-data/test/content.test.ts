@@ -16,14 +16,14 @@ describe("placeholder content bundle", () => {
     expect(() => validateGameData(d)).not.toThrow();
   });
 
-  it("covers the 0.1 scope: 8 heroes over 6 roles, 7 monsters and 7 stand-in enemies, floors 1-5, one dungeon with 3 difficulties", () => {
+  it("covers the 0.1 scope: 8 heroes over 6 roles, 7 monsters and 7 stand-in enemies, floors 1-6, one dungeon with 3 difficulties", () => {
     const heroes = Object.values(d.heroes);
     expect(heroes).toHaveLength(8);
     expect(new Set(heroes.map((h) => h.role)).size).toBe(6);
     expect(heroes.every((h) => h.kit)).toBe(true);
     expect(new Set(heroes.map((h) => h.rarity))).toEqual(new Set(["common", "rare", "epic"]));
     expect(Object.keys(d.enemies)).toHaveLength(14);
-    expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5]);
+    expect(d.floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(d.floors[4]!.encounter.mode).toBe("survival");
     expect(d.floors.slice(0, 4).every((f) => f.encounter.mode === "normal")).toBe(true);
     expect(d.dungeons).toHaveLength(1);
@@ -38,11 +38,11 @@ describe("placeholder content bundle", () => {
     expect(d.heroes["H05"]!.role).toBe("warrior");
   });
 
-  it("first clears give each starter two Souls in all, and Rhea joins after floor 5", () => {
+  it("the first clears of floors 1-5 give each starter two Souls in all, floor 6 one more for Elyra, and Rhea joins after floor 5", () => {
     const total: Record<string, number> = {};
     for (const f of d.floors) for (const [id, n] of Object.entries(f.firstClearReward.souls)) total[id] = (total[id] ?? 0) + n;
-    expect(total).toEqual({ H01: 2, H02: 2, H03: 2, H04: 2 });
-    expect(d.floors.map((f) => f.firstClearReward.joins?.templateId ?? null)).toEqual([null, null, null, null, "H05"]);
+    expect(total).toEqual({ H01: 2, H02: 3, H03: 2, H04: 2 });
+    expect(d.floors.map((f) => f.firstClearReward.joins?.templateId ?? null)).toEqual([null, null, null, null, "H05", null]);
     expect(f5.firstClearReward.joins).toEqual({ templateId: f5.helper!.member.templateId, level: f5.helper!.member.level });
     expect(d.heroes["H05"]!.rarity).toBe("epic");
   });

@@ -41,7 +41,7 @@ export const ART_FOR_TEMPLATE: Record<string, HeroId> = { H01: "kaelen", H02: "e
 /** Only heroes the battle data knows. Lyra's and Aurel's art is ready, but they wait until they join the roster. */
 export const HERO_FOR_TEMPLATE: Record<string, HeroId> = Object.fromEntries(Object.entries(ART_FOR_TEMPLATE).filter(([id]) => id in placeholderData.heroes));
 
-export const PLAYABLE_FLOORS: readonly number[] = [1, 2, 3, 4, 5];
+export const PLAYABLE_FLOORS: readonly number[] = [1, 2, 3, 4, 5, 6];
 
 export const arenaFile = (floor: number): string => `floor-${floor}.webp`;
 

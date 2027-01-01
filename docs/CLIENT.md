@@ -50,7 +50,7 @@ Tower Gate, then **Enter floor**. The simulator runs first and returns its log; 
 - **Big waves:** enemy melee units close most of the gap between their ranks once the lines meet (`ENEMY_DEPTH` in `src/battle/stage.ts`), and a melee monster waiting for its next blow bounces in place, so a wave of ten crowds the front instead of waiting far back. The squad keeps its formation's depth.
 - **Result:** after every fight, `src/ui/result-panel.ts` shows who levelled up in one line, the rewards as tiles (first-clear gold, Name Shards, Souls, gear and any hero who joins, or the gear repeats found), and each hero's bar filling from where it started. Before a floor is first cleared the retry button reads "Try again"; repeats and Auto Repeat open only after the first clear. The Auto Repeat summary uses the same line and tiles.
 - Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
-- Only floors 1 to 5 have art. Other floors are refused.
+- Only floors 1 to 6 have art. Other floors are refused.
 - Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04), Rhea warrior (H05) and Garrick tank (H08). Only the main squad walks around the base. Stats are still placeholders.
 
 ## Structure
@@ -85,7 +85,7 @@ The home base and the arenas move: wind in the painted plants and over planted g
 
 ## Floor materials (loot rules 1, prototype only)
 
-Every floor pays a material with its first clear and with each repeated win; a loss or a stopped battle pays none. Floors 1 to 5 give Starshard, Hide, Iron Scrap, Amber Resin and Rift Glass (3 on the first clear, 1 per repeat). Floors 6 to 10 are in the data (`packages/game-data/src/loot.ts`) but not playable yet. The tower panel lists the first-clear materials, and the Auto Repeat picker shows what each win brings and the gear chance. Results and the Auto Repeat summary show them as tiles. The Equip screen lists what the player holds and says that the forge comes later.
+Every floor pays a material with its first clear and with each repeated win; a loss or a stopped battle pays none. Floors 1 to 5 give Starshard, Hide, Iron Scrap, Amber Resin and Rift Glass (3 on the first clear, 1 per repeat). Floor 6 gives Iron Scrap (4 and 2). Floors 7 to 10 are in the data (`packages/game-data/src/loot.ts`) but not playable yet. The tower panel lists the first-clear materials, and the Auto Repeat picker shows what each win brings and the gear chance. Results and the Auto Repeat summary show them as tiles. The Equip screen lists what the player holds and says that the forge comes later.
 
 Six alternative Common weapon lines (Bastion Guard, Sentinel Blade, Longwatch Bow, Duskwatch Daggers, Hearth Staff, Wardbound Tome) and their forge recipes (3 materials, 2 Ore, 100 gold) are data and tested, but the prototype has no Ore and no forge screen yet. Repeat drops never include them, so floor 1 to 5 drops are unchanged. Older saves get the materials their cleared floors paid.
 
