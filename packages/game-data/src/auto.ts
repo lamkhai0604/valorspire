@@ -129,9 +129,10 @@ function finishBattle(plan: AutoPlan, state: AutoState, result: BattleResult): A
 /**
  * Earlier rules whose batches still work out exactly as promised. Engine 0.15 only added kit
  * effects that no 0.14 hero uses, and a plan carries its own templates, so a 0.14 batch fights
- * the same battles (logs compared over 8,640 battles before the change).
+ * the same battles (logs compared over 8,640 battles before the change). Engine 0.16 added poison,
+ * bosses and the winding passive, which nothing in the game uses yet (1,000 battles compared).
  */
-const COMPATIBLE_AUTO_RULES: ReadonlySet<string> = new Set(["0.14.0/3"]);
+const COMPATIBLE_AUTO_RULES: ReadonlySet<string> = new Set(["0.14.0/3", "0.15.0/3"]);
 export const autoRulesFit = (rules: string): boolean => rules === AUTO_RULES || COMPATIBLE_AUTO_RULES.has(rules);
 
 export function advanceAuto(plan: AutoPlan, state: AutoState, nowTick: number): AutoState {

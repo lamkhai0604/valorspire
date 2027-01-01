@@ -9,7 +9,7 @@ export class GameDataError extends Error {
   }
 }
 
-const ROLES = new Set(["tank", "warrior", "assassin", "archer", "mage", "healer"]);
+const ROLES = new Set(["tank", "warrior", "assassin", "archer", "mage", "healer", "support"]);
 
 /** Cross-checks a content bundle. Throws GameDataError on the first problem. */
 export function validateGameData(data: GameData): void {

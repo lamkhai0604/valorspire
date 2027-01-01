@@ -93,6 +93,8 @@ export type KitPassive = { id: string; name: string } & (
   | { type: "resonance"; matkPct: number; ticks: number; cooldownTicks: number }
   /** Skill A on an ally who was below `belowPct` before the heal heals `matkPct` more. */
   | { type: "steadyHands"; belowPct: number; matkPct: number; cooldownTicks: number }
+  /** Each basic attack or skill A on the same living enemy winds the spring once, up to `max`. The ultimate spends it all on that enemy, for `atkPct` of attack a turn. Striking another enemy, or the enemy's death, lets it run down. */
+  | { type: "winding"; max: number; atkPct: number }
 );
 
 export type KitTalent = { id: string; name: string } & (
