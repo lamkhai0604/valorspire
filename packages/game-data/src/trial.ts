@@ -48,14 +48,15 @@ export const TRIAL_HEROES: Readonly<Record<string, HeroDef>> = byId<HeroDef>([
 
 export const TRIAL_ENEMIES: Readonly<Record<string, UnitTemplate>> = byId<UnitTemplate>([
   {
-    id: "M08", name: "Venom Sac", role: "warrior", damageType: "magic", stats: s(1300, 8, 9, 27, 13, 14, 1, 250),
-    skill: { id: "M08-S", name: "Venom Spit", effect: "damage", damageType: "magic", powerPct: 70, cooldownTicks: 80, firstUseTicks: 40, target: "nearest", poison: { powerPct: 100, everyTicks: 10, ticks: 50 } },
+    id: "M08", name: "Venom Sac", role: "warrior", damageType: "magic", stats: s(1300, 8, 9, 24, 13, 14, 1, 200),
+    skill: { id: "M08-S", name: "Venom Spit", effect: "damage", damageType: "magic", powerPct: 70, cooldownTicks: 80, firstUseTicks: 40, target: "nearest", poison: { powerPct: 70, everyTicks: 10, ticks: 50 } },
     rules: skillFirst,
   },
   {
     id: "M09", name: "Shield Patrol", role: "tank", damageType: "physical", stats: s(950, 36, 38, 0, 9, 16, 1, 350),
     skill: { id: "M09-S", name: "Shield Bash", effect: "damage", damageType: "physical", powerPct: 140, cooldownTicks: 100, firstUseTicks: 50, target: "nearest" },
-    bulwark: { id: "M09-B", name: "Raise Shield", maxHpPct: 15, ticks: 5 * SECOND, warnTicks: SECOND, cooldownTicks: 12 * SECOND, firstUseTicks: 4 * SECOND },
+    // Raised at 6 s, because Wren dives at 1, 9 and 17 s: from 4 s the shield ran out on the very tick of her second dive.
+    bulwark: { id: "M09-B", name: "Raise Shield", maxHpPct: 15, ticks: 5 * SECOND, warnTicks: SECOND, cooldownTicks: 12 * SECOND, firstUseTicks: 6 * SECOND },
     rules: skillFirst,
   },
   {
@@ -84,12 +85,12 @@ const floor = (n: number, enemies: ReturnType<typeof e>[]): Encounter => ({ id: 
 
 /**
  * Tuned from the proposal, which was won every time, to 75-85% for the starter squad at the planned
- * level and gear: L5, L6, L7, L8 and L9. Levels of M03-M05 rise because their own numbers must not change.
+ * level and gear: L5, L6, L7, L8 and L9. Floor 7 is easier on purpose (about 95%), so that Garrick can stand in for Kaelen. Levels of M03-M05 rise because their own numbers must not change.
  * M08-M12 may land critical hits. That is what keeps one hero level from deciding a battle by itself.
  */
 export const TRIAL_FLOORS: Readonly<Record<number, Encounter>> = {
   6: floor(6, [e("M03", 0, 12), e("M03", 1, 5), e("M04", 3, 9), e("M04", 4, 8)]),
-  7: floor(7, [e("M08", 0, 7), e("M03", 1, 8), e("M04", 3, 13)]),
+  7: floor(7, [e("M08", 0, 7), e("M03", 1, 14), e("M04", 3, 12)]),
   8: floor(8, [e("M09", 0, 8), e("M10", 1, 8), e("M04", 3, 10)]),
   9: floor(9, [e("M03", 0, 9), e("M05", 1, 13), e("M11", 3, 8), e("M04", 4, 12)]),
   10: floor(10, [e("M12", 0, 10)]),

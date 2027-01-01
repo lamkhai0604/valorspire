@@ -1,6 +1,6 @@
 import { runBattle, type BattleInput } from "@valorspire/sim";
 import { describe, expect, it } from "vitest";
-import { placeholderData as d, validateGameData } from "../src/index.ts";
+import { gearBonus, placeholderData as d, validateGameData, type GearItem } from "../src/index.ts";
 import { TRIAL_ENEMIES, TRIAL_FLOORS, TRIAL_HEROES } from "../src/trial.ts";
 
 const input = (floor: number, seed: number, squad = ["H01", "H02", "H04", "H03"]): BattleInput => ({
@@ -31,5 +31,21 @@ describe("trial content (floors 6-10, H12-H14)", () => {
         expect(runBattle(input(floor, 11, squad)).hash).toBe(a.hash);
       }
     }
+  });
+
+  it("raises the floor 8 shield while Wren's dives are ready, so she removes most of them", () => {
+    const bonus = { H01: [{ line: "shield", rarity: "common", plus: 1 }, { line: "plate", rarity: "common", plus: 0 }, { line: "ward", rarity: "epic", plus: 0 }], H13: [{ line: "daggers", rarity: "common", plus: 1 }], H04: [{ line: "tome", rarity: "common", plus: 1 }], H03: [{ line: "staff", rarity: "common", plus: 1 }, { line: "robe", rarity: "rare", plus: 0 }] } satisfies Record<string, GearItem[]>;
+    let raised = 0;
+    let removed = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const battle = input(8, seed, ["H01", "H13", "H04", "H03"]);
+      const r = runBattle({ ...battle, squad: battle.squad.map((m) => ({ ...m, level: 7, bonus: gearBonus(bonus[m.templateId as keyof typeof bonus]) })) });
+      const wren = r.allies.find((a) => a.templateId === "H13")!.uid;
+      for (const e of r.log) {
+        if (e.type === "shield" && e.skill === "M09-B") raised++;
+        if (e.type === "remove" && e.status === "shield" && e.src === wren) removed++;
+      }
+    }
+    expect(removed / raised).toBeGreaterThan(0.5);
   });
 });

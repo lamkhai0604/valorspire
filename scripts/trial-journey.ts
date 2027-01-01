@@ -1,7 +1,7 @@
 /**
  * Plays floors 1-10 from a new account with the real experience, gold, gear and infirmary rules, and the starter
- * squad only. Floors 6-10 are trial content. First clears of floors 6-9 are assumed to give 180-240 gold, because
- * their rewards are not decided.
+ * squad only. Floors 6-10 are trial content. First clears of floors 6-10 give what
+ * ai-workspace valorspire/Plan/F06-F10-FIRST-CLEAR-REWARDS-v0.1.md proposes; the owner has not approved it.
  *
  *   node --experimental-strip-types scripts/trial-journey.ts [saves] [eager|planned]
  *
@@ -17,10 +17,11 @@ const policy = process.argv[3] ?? "planned";
 const SQUAD = ["H01", "H02", "H04", "H03"];
 const PLAN: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 5, 7: 6, 8: 7, 9: 8, 10: 9 };
 const GOLD: Record<number, number> = { 6: 180, 7: 200, 8: 220, 9: 240, 10: 300 };
-/** Who wears what the first clears give (FIRST_CLEAR_GEAR). Pieces that repeated wins drop by chance are left out. */
+/** Who wears what the first clears give (FIRST_CLEAR_GEAR). Pieces nobody in the squad uses, and the ones repeated wins drop by chance, are left out. */
 const GIFTS: Record<number, [string, GearLineId, GearItem["rarity"]][]> = {
   1: [["H01", "shield", "common"], ["H02", "bow", "common"]], 2: [["H03", "staff", "common"], ["H04", "tome", "common"]],
   3: [["H01", "plate", "common"], ["H02", "vigor", "rare"]], 4: [["H03", "robe", "rare"]], 5: [["H01", "ward", "epic"]],
+  6: [["H02", "coat", "common"]], 8: [["H04", "focus", "common"]], 9: [["H04", "robe", "common"]],
 };
 const enemies = { ...d.enemies, ...TRIAL_ENEMIES };
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
@@ -86,8 +87,8 @@ for (let save = 1; save <= saves; save++) {
   }
 }
 console.log(`${saves} new accounts, ${policy}; stuck: ${stuck}`);
-console.log("floor  losses avg/p90   repeat wins before it avg/p90   squad level after   heroes sent to the infirmary");
+console.log("floor  losses avg/p90   repeat wins before it avg/p90/max   squad level after   heroes sent to the infirmary");
 for (let f = 1; f <= 10; f++) {
   const r = table[f]!;
-  console.log(`F${f}`.padEnd(6), `${mean(r.losses).toFixed(1)} / ${at(r.losses, 0.9)}`.padEnd(17), `${mean(r.repeats).toFixed(1)} / ${at(r.repeats, 0.9)}`.padEnd(32), mean(r.level).toFixed(1).padEnd(19), mean(r.bed).toFixed(1));
+  console.log(`F${f}`.padEnd(6), `${mean(r.losses).toFixed(1)} / ${at(r.losses, 0.9)}`.padEnd(17), `${mean(r.repeats).toFixed(1)} / ${at(r.repeats, 0.9)} / ${Math.max(0, ...r.repeats)}`.padEnd(32), mean(r.level).toFixed(1).padEnd(19), mean(r.bed).toFixed(1));
 }
