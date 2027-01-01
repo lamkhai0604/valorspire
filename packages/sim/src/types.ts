@@ -60,6 +60,29 @@ export interface SkillDef {
   /** Ticks before the first use, if not a full cooldown. */
   firstUseTicks?: number;
   target: TargetPolicy;
+  /** Left on a target that survives the hit. */
+  poison?: PoisonDef;
+}
+
+/** Magic damage over time: `powerPct` of the caster's magic at the cast, every `everyTicks`, up to and including `ticks`. One poison per unit. */
+export interface PoisonDef {
+  powerPct: number;
+  everyTicks: number;
+  ticks: number;
+}
+
+/**
+ * A boss with a fixed cycle, counted from its arrival: guard, then open, then a long wind-up that ends in a blow on
+ * everyone. Haste, slow and stun do not move the cycle; they only touch the basic attacks between.
+ */
+export interface BossDef {
+  cycleTicks: number;
+  /** From the start of each cycle: physical damage is cut by `pct`. Ends for good with the last stage. */
+  guard: { ticks: number; pct: number };
+  /** The warning starts at `chargeAt` of a cycle and the blow falls at `impactAt`. Between them it does nothing else and cannot be stunned. */
+  blow: { id: string; name: string; chargeAt: number; impactAt: number; powerPct: number };
+  /** Once, when it survives a hit that leaves it below this share of health. `atkPct` is for basic attacks only. */
+  last: { belowPct: number; attackIntervalTicks: number; atkPct: number; blowPct: number };
 }
 
 export type Condition =
@@ -94,6 +117,7 @@ export interface UnitTemplate {
   stats: Stats;
   skill?: SkillDef;
   rules: BehaviorRule[];
+  boss?: BossDef;
   /** Heroes with a full kit. It replaces `skill` and `rules`. */
   kit?: HeroKit;
 }
@@ -188,10 +212,20 @@ export type BattleEvent =
   /** A harmful or helpful effect removed before its time. */
   | { t: number; type: "remove"; src: string; dst: string; status: StatusId | "shield" }
   | { t: number; type: "heal"; src: string; skill: string; dst: string; value: number; overheal: number; hp: number }
+  /** One beat of a poison. */
+  | { t: number; type: "poison"; src: string; skill: string; dst: string; value: number; hp: number; absorbed?: number }
+  /** Turns of a spring and the enemy they are for, null when it has run down. */
+  | { t: number; type: "wind"; unit: string; target: string | null; stacks: number }
+  /** A boss enters a stage of its cycle. `until` is when the stage ends; the blow of a charge falls on that tick. */
+  | { t: number; type: "boss"; unit: string; stage: BossStage; until: number | null }
+  /** An effect that did not take hold. */
+  | { t: number; type: "resist"; src: string; skill: string; dst: string; status: StatusId }
   | { t: number; type: "death"; unit: string }
   | { t: number; type: "end"; outcome: Outcome; reason: EndReason };
 
-export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard" | "fortify" | "haste" | "slow" | "quarry" | "chill" | "empower" | "echo";
+export type StatusId = "stun" | "taunt" | "mark" | "weakenAtk" | "weakenMdef" | "guard" | "fortify" | "haste" | "slow" | "quarry" | "chill" | "empower" | "echo" | "poison";
+
+export type BossStage = "guard" | "open" | "charge" | "last";
 
 export type Outcome = "win" | "loss" | "timeout";
 

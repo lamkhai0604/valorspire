@@ -10,10 +10,12 @@ import type {
   BattleInput,
   BattleResult,
   BehaviorRule,
+  BossStage,
   Condition,
   DamageType,
   EndReason,
   Outcome,
+  PoisonDef,
   Side,
   Stats,
   StatusId,
@@ -49,6 +51,22 @@ interface Regen {
   every: number;
 }
 
+interface Poison {
+  src: Unit;
+  skill: string;
+  raw: number;
+  next: number;
+  last: number;
+  every: number;
+}
+
+interface Boss {
+  arrived: number;
+  /** Power of the blow being readied, fixed when its warning starts. */
+  charge: number | null;
+  last: boolean;
+}
+
 interface Unit {
   uid: string;
   side: Side;
@@ -76,6 +94,9 @@ interface Unit {
   thawedAt: number;
   shields: Shield[];
   regens: Regen[];
+  poison: Poison | null;
+  wind: { target: Unit; stacks: number } | null;
+  boss: Boss | null;
   /** The first light talent was used. */
   firstLightUsed: boolean;
   statuses: Partial<Record<StatusId, Timed>>;
@@ -95,7 +116,7 @@ const below = (u: Unit, pct: number): boolean => u.hp * 100 < u.maxHp * pct;
 /** Lowest share of health first; the earlier unit wins a tie. */
 const mostHurt = (units: Unit[]): Unit | undefined => units.reduce<Unit | undefined>((best, u) => (!best || u.hp * best.maxHp < best.hp * u.maxHp ? u : best), undefined);
 const percent = (value: number, pct: number): number => Math.floor((value * pct + 50) / 100);
-const HARMFUL = ["stun", "taunt", "mark", "weakenAtk", "weakenMdef", "slow", "quarry", "chill"] as const satisfies readonly StatusId[];
+const HARMFUL = ["stun", "taunt", "mark", "weakenAtk", "weakenMdef", "slow", "quarry", "chill", "poison"] as const satisfies readonly StatusId[];
 
 class Battle {
   private readonly rng: Rng;
@@ -169,6 +190,9 @@ class Battle {
       thawedAt: 0,
       shields: [],
       regens: [],
+      poison: null,
+      wind: null,
+      boss: template.boss ? { arrived: this.tick, charge: null, last: false } : null,
       firstLightUsed: false,
       statuses: {},
       lastTarget: null,
@@ -190,6 +214,7 @@ class Battle {
       units.push(uid);
     }
     this.log.push({ t: this.tick, type: "spawn", wave: index, units });
+    for (const u of this.enemies) if (u.wave === index && u.boss && u.template.boss!.guard.ticks > 0) this.stage(u, "guard", this.tick + u.template.boss!.guard.ticks);
   }
 
   private living(side: Side): Unit[] {
@@ -315,6 +340,7 @@ class Battle {
     if (wary?.type === "wary" && this.status(attacker, "quarry")?.src === target) value = percent(value, 100 - wary.pct);
     const fortify = this.status(target, "fortify");
     if (fortify) value = percent(value, 100 - fortify.pct);
+    if (type === "physical" && this.guarding(target)) value = percent(value, 100 - target.template.boss!.guard.pct);
     return { value: Math.max(1, value), crit };
   }
 
@@ -354,6 +380,7 @@ class Battle {
     u.lastTarget = target;
     this.settleDeath(target);
     if (guardian) this.settleDeath(guardian);
+    this.lastDuty(target);
     this.lastStand(target);
     if (guardian) this.lastStand(guardian);
     if (target.side === "ally") this.lastLine();
@@ -364,13 +391,15 @@ class Battle {
     if (target.hp === 0 && target.alive) {
       target.alive = false;
       this.log.push({ t: this.tick, type: "death", unit: target.uid });
+      target.poison = null;
+      for (const u of [...this.allies, ...this.enemies]) if (u.wind && (u.wind.target === target || u === target)) this.unwind(u);
     }
   }
 
   private basicAttack(u: Unit, policy: TargetPolicy): boolean {
     const target = this.pickTarget(u, policy);
     if (!target || target.side === u.side) return false;
-    const { value, crit } = this.computeDamage(u, target, u.template.damageType, 100);
+    const { value, crit } = this.computeDamage(u, target, u.template.damageType, u.boss?.last ? u.template.boss!.last.atkPct : 100);
     this.hit(u, target, value, crit, null);
     return true;
   }
@@ -395,6 +424,7 @@ class Battle {
       for (const target of targets) {
         const { value, crit } = this.computeDamage(u, target, skill.damageType, skill.powerPct);
         this.hit(u, target, value, crit, skill.id);
+        if (skill.poison && target.alive) this.envenom(u, target, skill.id, skill.poison);
       }
     }
     u.skillCooldown = skill.cooldownTicks;
@@ -556,8 +586,18 @@ class Battle {
           raw = percent(raw, 100 + passive.pct);
           u.empoweredUntil = 0;
         }
+        if (passive.type === "winding") {
+          if (slot === "ultimate" && u.wind?.target === target) {
+            raw += this.scaled(u, { atk: passive.atkPct * u.wind.stacks });
+            this.unwind(u);
+          } else if ((slot === "attack" || slot === "a") && u.wind && u.wind.target !== target) this.unwind(u);
+        }
         const { value, crit } = this.rollDamage(u, target, effect.damageType, raw, slot === "attack" && talent.type === "attackCrit" ? talent.perMille : 0);
         this.hit(u, target, value, crit, slot === "attack" ? null : action.id);
+        if (passive.type === "winding" && (slot === "attack" || slot === "a") && target.alive && u.alive && (u.wind?.stacks ?? 0) < passive.max) {
+          u.wind = { target, stacks: (u.wind?.stacks ?? 0) + 1 };
+          this.log.push({ t: this.tick, type: "wind", unit: u.uid, target: target.uid, stacks: u.wind.stacks });
+        }
         if (slot === "attack") this.echo(u, target);
         if (hunted && passive.type === "secondCut" && slot === "b" && target.alive && u.cutUntil !== quarry!.until) {
           u.cutUntil = quarry!.until;
@@ -633,7 +673,89 @@ class Battle {
     this.log.push({ t: this.tick, type: "shield", src: u.uid, skill, dst: target.uid, value, total, until });
   }
 
+  private unwind(u: Unit): void {
+    u.wind = null;
+    this.log.push({ t: this.tick, type: "wind", unit: u.uid, target: null, stacks: 0 });
+  }
+
+  // Poison
+
+  /** One poison per unit. The same source starts it again; another source only when it is at least as strong. */
+  private envenom(u: Unit, target: Unit, skill: string, { powerPct, everyTicks, ticks }: PoisonDef): void {
+    const raw = Math.floor((this.statOf(u, "matk") * powerPct) / 100);
+    if (target.poison && target.poison.src !== u && target.poison.raw > raw) return;
+    target.poison = { src: u, skill, raw, next: this.tick + everyTicks, last: this.tick + ticks, every: everyTicks };
+    this.inflict(u, target, skill, "poison", 0, ticks);
+  }
+
+  /** With the heals over time, before anyone acts, so a cleanse on the same tick comes after the beat. It never crits, and sets off no passive. */
+  private tickPoisons(): void {
+    for (const u of [...this.allies, ...this.enemies]) {
+      const p = u.poison;
+      if (!u.alive || !p || p.next > this.tick) continue;
+      const fortify = this.status(u, "fortify");
+      const value = Math.floor((p.raw * 100) / (100 + this.statOf(u, "mdef")));
+      const { through, absorbed } = this.absorb(u, Math.max(1, fortify ? percent(value, 100 - fortify.pct) : value));
+      u.hp = Math.max(0, u.hp - through);
+      this.log.push({ t: this.tick, type: "poison", src: p.src.uid, skill: p.skill, dst: u.uid, value: through, hp: u.hp, ...(absorbed > 0 ? { absorbed } : {}) });
+      p.next += p.every;
+      if (p.next > p.last) u.poison = null;
+      this.settleDeath(u);
+      this.lastDuty(u);
+    }
+  }
+
+  // Bosses
+
+  private stage(u: Unit, stage: BossStage, until: number | null): void {
+    this.log.push({ t: this.tick, type: "boss", unit: u.uid, stage, until });
+  }
+
+  private guarding(u: Unit): boolean {
+    return u.boss !== null && !u.boss.last && (this.tick - u.boss.arrived) % u.template.boss!.cycleTicks < u.template.boss!.guard.ticks;
+  }
+
+  /** Moves the cycle on. True when the boss is readying or striking its blow, so it does nothing else this tick. */
+  private bossTurn(u: Unit): boolean {
+    const boss = u.boss!;
+    const { cycleTicks, guard, blow, last } = u.template.boss!;
+    const at = (this.tick - boss.arrived) % cycleTicks;
+    if (!boss.last && guard.ticks > 0) {
+      if (at === 0) this.stage(u, "guard", this.tick + guard.ticks);
+      else if (at === guard.ticks) this.stage(u, "open", null);
+    }
+    if (at === blow.chargeAt) {
+      boss.charge = boss.last ? last.blowPct : blow.powerPct;
+      this.stage(u, "charge", this.tick + blow.impactAt - blow.chargeAt);
+    }
+    if (boss.charge === null) return false;
+    if (at === blow.impactAt) {
+      const power = boss.charge;
+      boss.charge = null;
+      for (const target of this.living(this.opponentsOf(u)).sort(bySlot)) {
+        // A counter may fell the boss halfway through.
+        if (!u.alive || !target.alive) continue;
+        const { value, crit } = this.computeDamage(u, target, "physical", power);
+        this.hit(u, target, value, crit, blow.id);
+      }
+    }
+    return true;
+  }
+
+  /** The last stage, once, after damage it survived. A blow already being readied keeps its time and power. */
+  private lastDuty(u: Unit): void {
+    const last = u.template.boss?.last;
+    if (!last || !u.alive || u.boss!.last || !below(u, last.belowPct)) return;
+    u.boss!.last = true;
+    u.stats = { ...u.stats, attackIntervalTicks: last.attackIntervalTicks };
+    this.stage(u, "last", null);
+  }
+
   private inflict(u: Unit, target: Unit, skill: string, status: StatusId, pct: number, ticks: number): void {
+    if (status === "stun" && target.boss && target.boss.charge !== null) {
+      this.log.push({ t: this.tick, type: "resist", src: u.uid, skill, dst: target.uid, status });
+      return;
+    }
     const until = this.tick + ticks;
     target.statuses[status] = { src: u, pct, until, skill };
     this.log.push({ t: this.tick, type: "status", src: u.uid, skill, dst: target.uid, status, until });
@@ -654,6 +776,7 @@ class Battle {
     const found = HARMFUL.filter((id) => this.status(target, id)).sort((a, b) => target.statuses[b]!.until - target.statuses[a]!.until)[0];
     if (!found) return;
     delete target.statuses[found];
+    if (found === "poison") target.poison = null;
     this.log.push({ t: this.tick, type: "remove", src: u.uid, dst: target.uid, status: found });
   }
 
@@ -806,6 +929,7 @@ class Battle {
       if (encounter.mode === "survival") this.spawnDueWaves();
       if (this.helperDue()) this.joinHelper();
       this.tickRegens();
+      this.tickPoisons();
 
       // Fixed order: squad by slot, helper, then enemies by spawn order. This is part of the engine contract.
       for (const u of [...this.allies, ...this.enemies]) {
@@ -813,6 +937,7 @@ class Battle {
         if (u.skillCooldown > 0) u.skillCooldown -= 1;
         if (u.cooldownA > 0) u.cooldownA -= 1;
         if (u.cooldownB > 0) u.cooldownB -= 1;
+        if (u.boss && this.bossTurn(u)) continue;
         u.actionTimer -= this.speedOf(u);
         if (u.actionTimer > 0) continue;
         // What is left over counts towards the next action, so a small bonus is never lost to rounding.
