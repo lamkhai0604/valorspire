@@ -71,6 +71,19 @@ export interface PoisonDef {
   ticks: number;
 }
 
+/** A monster's shield on itself, announced `warnTicks` before it stands. It costs no action, a stun does not stop it, and it never adds to itself. */
+export interface BulwarkDef {
+  id: string;
+  name: string;
+  maxHpPct: number;
+  ticks: number;
+  warnTicks: number;
+  /** From one shield standing to the next. */
+  cooldownTicks: number;
+  /** From arrival to the first shield standing. */
+  firstUseTicks: number;
+}
+
 /**
  * A boss with a fixed cycle, counted from its arrival: guard, then open, then a long wind-up that ends in a blow on
  * everyone. Haste, slow and stun do not move the cycle; they only touch the basic attacks between.
@@ -118,6 +131,7 @@ export interface UnitTemplate {
   skill?: SkillDef;
   rules: BehaviorRule[];
   boss?: BossDef;
+  bulwark?: BulwarkDef;
   /** Heroes with a full kit. It replaces `skill` and `rules`. */
   kit?: HeroKit;
 }
@@ -218,6 +232,8 @@ export type BattleEvent =
   | { t: number; type: "wind"; unit: string; target: string | null; stacks: number }
   /** A boss enters a stage of its cycle. `until` is when the stage ends; the blow of a charge falls on that tick. */
   | { t: number; type: "boss"; unit: string; stage: BossStage; until: number | null }
+  /** A monster gets its shield ready. It stands on tick `until`, as a `shield` event, if the monster lives. */
+  | { t: number; type: "ready"; unit: string; skill: string; until: number }
   /** An effect that did not take hold. */
   | { t: number; type: "resist"; src: string; skill: string; dst: string; status: StatusId }
   | { t: number; type: "death"; unit: string }

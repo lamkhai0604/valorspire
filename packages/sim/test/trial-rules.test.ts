@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runBattle, type BattleEvent, type BattleInput, type BossDef, type HeroKit, type KitAction, type KitEffect, type PoisonDef, type UnitTemplate } from "../src/index.ts";
+import { runBattle, type BattleEvent, type BattleInput, type BossDef, type BulwarkDef, type HeroKit, type KitAction, type KitEffect, type PoisonDef, type UnitTemplate } from "../src/index.ts";
 import { member, normal, stats, unit } from "./fixtures.ts";
 
 const act = (id: string, over: Partial<KitAction> = {}): KitAction => ({ id, name: id, cooldownTicks: 0, energy: 8, target: { pick: "nearest" }, effects: [{ type: "damage", damageType: "physical", scale: { atk: 100 } }], ...over });
@@ -90,6 +90,14 @@ describe("boss cycle", () => {
     expect(of(log, "resist").map((e) => e.t)).toEqual([90, 100, 110]);
   });
 
+  it("never lands the blow as a critical hit", () => {
+    const log = fight([hero("a", {}, { def: 0 })], [boss({ critPerMille: 1000 })], 120);
+    const blow = of(log, "skill")[0]!;
+    expect(blow.crit).toBe(false);
+    expect(blow.value).toBeLessThanOrEqual(220);
+    expect(of(log, "attack").filter((e) => e.src === "E0-0").every((e) => e.crit)).toBe(true);
+  });
+
   it("enters its last stage once, keeps a blow already readied, and then strikes harder and faster", () => {
     const log = fight([hero("a", {}, { atk: 90, attackIntervalTicks: 10 })], [boss({ hp: 1000 })], 130);
     const last = stages(log).filter(([, stage]) => stage === "last");
@@ -139,5 +147,28 @@ describe("winding passive", () => {
     const log = fight([tock()], [{ ...warded, id: "x", stats: stats({ hp: 1000, atk: 0, attackIntervalTicks: 5 }), kit: { ...warded.kit!, attack: act("S", { target: { pick: "self" }, effects: [{ type: "shield", maxHpPct: 100, ticks: 100 }] }) } }], 12);
     expect(of(log, "attack")[0]).toMatchObject({ value: 0 });
     expect(wind(log)).toEqual([["E0-0", 1]]);
+  });
+});
+
+describe("monster shield", () => {
+  const def: BulwarkDef = { id: "WALL", name: "Wall", maxHpPct: 15, ticks: 50, warnTicks: 10, cooldownTicks: 120, firstUseTicks: 40 };
+  const guard = (s: Parameters<typeof stats>[0] = {}, bulwark = def) => unit("guard", { stats: stats({ hp: 1_000_000, atk: 0, attackIntervalTicks: 600, ...s }), bulwark });
+
+  it("is announced, stands on the tick it named, and comes back after its cooldown", () => {
+    const log = fight([hero("a", {})], [guard()], 170);
+    expect(of(log, "ready").map((e) => [e.t, e.until])).toEqual([[30, 40], [150, 160]]);
+    expect(of(log, "shield").map((e) => [e.t, e.value, e.total, e.until])).toEqual([[40, 150_000, 150_000, 90], [160, 150_000, 150_000, 210]]);
+  });
+
+  it("never adds to itself, also when it lasts until the next one", () => {
+    const log = fight([hero("a", {}, { atk: 1, attackIntervalTicks: 600 })], [guard({}, { ...def, ticks: 20, cooldownTicks: 20, warnTicks: 5, firstUseTicks: 10 })], 60);
+    expect(of(log, "shield").every((e) => e.total === 150_000)).toBe(true);
+  });
+
+  it("can be dispelled, and does not come from a fallen monster", () => {
+    const breaker = hero("a", { attack: act("ATK", { effects: [{ type: "dispel" }] }) }, { attackIntervalTicks: 10 });
+    expect(of(fight([breaker], [guard()], 60), "remove").map((e) => [e.t, e.status])).toEqual([[50, "shield"]]);
+    const killer = hero("a", {}, { atk: 5000, attackIntervalTicks: 35 });
+    expect(of(fight([killer], [guard({ hp: 1000 }), idle("b")], 60), "shield")).toEqual([]);
   });
 });

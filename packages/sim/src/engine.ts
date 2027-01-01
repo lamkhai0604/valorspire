@@ -11,6 +11,7 @@ import type {
   BattleResult,
   BehaviorRule,
   BossStage,
+  BulwarkDef,
   Condition,
   DamageType,
   EndReason,
@@ -97,6 +98,7 @@ interface Unit {
   poison: Poison | null;
   wind: { target: Unit; stacks: number } | null;
   boss: Boss | null;
+  arrived: number;
   /** The first light talent was used. */
   firstLightUsed: boolean;
   statuses: Partial<Record<StatusId, Timed>>;
@@ -193,6 +195,7 @@ class Battle {
       poison: null,
       wind: null,
       boss: template.boss ? { arrived: this.tick, charge: null, last: false } : null,
+      arrived: this.tick,
       firstLightUsed: false,
       statuses: {},
       lastTarget: null,
@@ -590,7 +593,7 @@ class Battle {
           if (slot === "ultimate" && u.wind?.target === target) {
             raw += this.scaled(u, { atk: passive.atkPct * u.wind.stacks });
             this.unwind(u);
-          } else if ((slot === "attack" || slot === "a") && u.wind && u.wind.target !== target) this.unwind(u);
+          } else if (u.wind && u.wind.target !== target) this.unwind(u);
         }
         const { value, crit } = this.rollDamage(u, target, effect.damageType, raw, slot === "attack" && talent.type === "attackCrit" ? talent.perMille : 0);
         this.hit(u, target, value, crit, slot === "attack" ? null : action.id);
@@ -705,6 +708,15 @@ class Battle {
     }
   }
 
+  // Monster shields
+
+  private bulwark(u: Unit, { id, maxHpPct, ticks, warnTicks, cooldownTicks, firstUseTicks }: BulwarkDef): void {
+    const since = this.tick - u.arrived - firstUseTicks;
+    const beat = ((since % cooldownTicks) + cooldownTicks) % cooldownTicks;
+    if (since >= 0 && beat === 0) this.shield(u, u, id, percent(u.maxHp, maxHpPct), ticks);
+    else if (since >= -warnTicks && beat === cooldownTicks - warnTicks) this.log.push({ t: this.tick, type: "ready", unit: u.uid, skill: id, until: this.tick + warnTicks });
+  }
+
   // Bosses
 
   private stage(u: Unit, stage: BossStage, until: number | null): void {
@@ -735,8 +747,9 @@ class Battle {
       for (const target of this.living(this.opponentsOf(u)).sort(bySlot)) {
         // A counter may fell the boss halfway through.
         if (!u.alive || !target.alive) continue;
-        const { value, crit } = this.computeDamage(u, target, "physical", power);
-        this.hit(u, target, value, crit, blow.id);
+        // It never crits. The roll is still taken, like for every hit.
+        const { value } = this.rollDamage(u, target, "physical", Math.floor((this.statOf(u, "atk") * power) / 100), -1000);
+        this.hit(u, target, value, false, blow.id);
       }
     }
     return true;
@@ -937,6 +950,7 @@ class Battle {
         if (u.skillCooldown > 0) u.skillCooldown -= 1;
         if (u.cooldownA > 0) u.cooldownA -= 1;
         if (u.cooldownB > 0) u.cooldownB -= 1;
+        if (u.template.bulwark) this.bulwark(u, u.template.bulwark);
         if (u.boss && this.bossTurn(u)) continue;
         u.actionTimer -= this.speedOf(u);
         if (u.actionTimer > 0) continue;

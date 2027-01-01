@@ -47,6 +47,10 @@ export function validateTemplate(t: UnitTemplate, where: string): void {
     if (t.skill.effect === "heal") fail(`${where} ${t.id}: a heal cannot poison`);
     if (!inRange(powerPct, 1, 10_000) || !inRange(everyTicks, 1, 600) || !inRange(ticks, everyTicks, 6000)) fail(`${where} ${t.id}: poison numbers are out of range`);
   }
+  if (t.bulwark) {
+    const { maxHpPct, ticks, warnTicks, cooldownTicks, firstUseTicks } = t.bulwark;
+    if (!inRange(maxHpPct, 1, 100) || !inRange(ticks, 1, cooldownTicks) || !inRange(warnTicks, 1, cooldownTicks - 1) || !inRange(firstUseTicks, warnTicks + 1, 6000)) fail(`${where} ${t.id}: shield numbers are out of range`);
+  }
   if (t.boss) {
     const { cycleTicks, guard, blow, last } = t.boss;
     if (!inRange(cycleTicks, 1, 6000)) fail(`${where} ${t.id}: boss cycle must be 1-6000`);

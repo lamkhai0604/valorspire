@@ -12,7 +12,7 @@ const heroes: Record<string, HeroDef> = { ...d.heroes, ...UPCOMING_HEROES, ...TR
 const enemies = { ...d.enemies, ...TRIAL_ENEMIES };
 const squad = (process.argv[2] ?? "H01,H02,H04,H03").split(",");
 /** Level, enhancements on weapons, enhancements on armour. */
-const PLAN: Record<number, [number, number, number]> = { 6: [5, 0, 0], 7: [6, 0, 0], 8: [7, 1, 0], 9: [8, 1, 0], 10: [10, 2, 1] };
+const PLAN: Record<number, [number, number, number]> = { 6: [5, 0, 0], 7: [6, 0, 0], 8: [7, 1, 0], 9: [8, 1, 0], 10: [9, 2, 1] };
 const WEAPON: Record<Role, GearLineId> = { tank: "shield", warrior: "greatsword", archer: "bow", assassin: "daggers", healer: "staff", mage: "tome", support: "harp" };
 
 /** One set of pieces for any squad: plate and ward in front, vigor on the archer, the robe on the healer. */
@@ -35,8 +35,8 @@ function gearFor(weapon: number, armor: number): Record<string, GearItem[]> {
 for (const [floor, [level, weapon, armor]] of Object.entries(PLAN)) {
   const worn = gearFor(weapon, armor);
   for (const shift of [-1, 0, 1]) {
-    for (const [label, from] of [["tuning seeds", 1], ["fresh seeds ", 1001]] as const) {
-      if (shift !== 0 && from > 1) continue;
+    for (const [label, from] of [["tuning seeds", 1], ["fresh seeds ", 5001]] as const) {
+      if (shift !== 0 && from === 1) continue;
       const times: number[] = [];
       let clean = 0;
       for (let seed = from; seed < from + 500; seed++) {
