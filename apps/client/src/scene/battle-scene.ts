@@ -16,6 +16,7 @@ import type { BaseArt } from "./base-scene.ts";
 import { Brush, ease } from "./brush.ts";
 import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame, type HeroAction } from "./hero-clips.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
+import { LivingArena } from "./living/living-arena.ts";
 import { cutFrame, loadTexture } from "./textures.ts";
 
 /** Seconds a hero reels from a blow. */
@@ -136,7 +137,7 @@ export class BattleScene {
   private readonly over: Layer;
   /** Light: it is added to what is below. */
   private readonly shine: Layer;
-  private readonly ground: Sprite;
+  private readonly arena: LivingArena;
   /** Canvas pixels per arena pixel. */
   private readonly effects: Effect[];
   private readonly shakes: Shake[];
@@ -166,15 +167,10 @@ export class BattleScene {
       sprite.scale.set(1 / density);
       return sprite;
     };
-    // A little larger than the field, so a shake never shows its edge.
-    const ground = new Sprite(art.battle.arenas[floor]!);
-    ground.anchor.set(0.5);
-    ground.position.set(ARENA_SIZE.width / 2, ARENA_SIZE.height / 2);
-    ground.scale.set(1.02);
-    this.ground = ground;
+    this.arena = new LivingArena(app, art.battle.arenas[floor]!, floor, calm);
     const light = show(this.shine);
     light.blendMode = "add";
-    this.stage.addChild(ground, show(this.under), this.unitLayer, show(this.over), light);
+    this.stage.addChild(this.arena.ground, show(this.under), this.unitLayer, this.arena.air, show(this.over), light);
     this.views = units.map((unit) => this.makeUnit(unit));
     const byId = new Map(this.views.map((v) => [v.unit.uid, v]));
     const point = (x: number, y: number): Point => ({ x: x / EFFECT_UNIT, y: y / EFFECT_UNIT });
@@ -255,7 +251,7 @@ export class BattleScene {
       view.root.visible = pose !== null;
       if (pose) this.place(view, pose, t, seconds, spotlight);
     }
-    this.ground.tint = shade(1 - DIM * this.dimmed(spotlight));
+    this.arena.update(this.clock, shade(1 - DIM * this.dimmed(spotlight)), this.views.filter((v) => v.root.visible).map((v) => v.root.position));
     const fighting = moment.phase === "fight";
     this.drawEffects(moment.phase === "entrance" ? -1 : t, fighting, spotlight, since, (under, over) => {
       if (moment.phase === "over") {
@@ -484,6 +480,7 @@ export class BattleScene {
   }
 
   destroy(): void {
+    this.arena.destroy();
     this.stage.destroy({ children: true });
     for (const layer of [this.under, this.over, this.shine]) layer.texture.destroy(true);
   }
