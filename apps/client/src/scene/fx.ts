@@ -387,3 +387,84 @@ export function leaves(b: Brush, p: Point, count: number, far: number, k: number
     g.restore();
   }
 }
+
+/** Light that rises off someone: thin streaks and a few slow motes. */
+export function rising(b: Brush, p: Point, count: number, width: number, height: number, rgb: string, k: number, salt = 0): void {
+  for (let i = 0; i < count; i++) {
+    const own = (k * 1.35 - 0.35 * scatter(i, salt));
+    if (own <= 0 || own >= 1) continue;
+    const x = p.x + (scatter(i, salt + 1) - 0.5) * width;
+    const y = p.y - height * (0.25 + 0.75 * scatter(i, salt + 2)) * ease(own);
+    const alpha = Math.sin(own * Math.PI);
+    if (i % 3 === 0) b.glow({ x: x + Math.sin(own * 7 + i) * 7, y }, 11, rgb, alpha);
+    else streak(b, { x, y: y + 30 }, { x, y }, 3, rgb, alpha * 0.8);
+  }
+}
+
+/** A snow crystal of light lying on the ground. */
+export function frostRune(b: Brush, p: Point, r: number, rgb: string, alpha: number, turn: number, open = 1): void {
+  if (alpha <= 0 || open <= 0) return;
+  const { g } = b;
+  g.save();
+  g.translate(p.x, p.y);
+  g.scale(1, 0.4);
+  g.rotate(turn);
+  lightLine(b, rgb, 3, alpha, () => g.arc(0, 0, r, 0, TAU * open));
+  lightLine(b, rgb, 1.2, alpha * 0.7, () => g.arc(0, 0, r * 0.88, 0, TAU * open));
+  for (let i = 0; i < 6; i++) {
+    g.rotate(TAU / 6);
+    const far = r * 0.84 * open;
+    lightLine(b, rgb, 3, alpha * 0.9, () => {
+      g.moveTo(0, 0);
+      g.lineTo(0, -far);
+      for (const [at, long] of [[0.45, 0.2], [0.72, 0.24]] as const) {
+        g.moveTo(-far * long, -far * (at + long));
+        g.lineTo(0, -far * at);
+        g.lineTo(far * long, -far * (at + long));
+      }
+    });
+  }
+  g.restore();
+}
+
+/** A shield of light standing upright. */
+export function lightShield(b: Brush, p: Point, size: number, rgb: string, alpha: number): void {
+  if (alpha <= 0) return;
+  const { g } = b;
+  const shape = (s: number) => () => {
+    g.moveTo(0, -s);
+    g.quadraticCurveTo(s * 0.45, -s * 0.72, s * 0.8, -s * 0.72);
+    g.quadraticCurveTo(s * 0.86, s * 0.35, 0, s);
+    g.quadraticCurveTo(-s * 0.86, s * 0.35, -s * 0.8, -s * 0.72);
+    g.quadraticCurveTo(-s * 0.45, -s * 0.72, 0, -s);
+  };
+  g.save();
+  g.translate(p.x, p.y);
+  const fill = g.createRadialGradient(0, 0, size * 0.1, 0, 0, size);
+  fill.addColorStop(0, `rgba(${rgb},0)`);
+  fill.addColorStop(1, `rgba(${rgb},${alpha * 0.45})`);
+  g.fillStyle = fill;
+  g.beginPath();
+  shape(size)();
+  g.fill();
+  lightLine(b, rgb, 4, alpha, shape(size));
+  lightLine(b, rgb, 1.6, alpha * 0.8, shape(size * 0.82));
+  lightLine(b, rgb, 1.6, alpha * 0.6, () => {
+    g.moveTo(0, -size * 0.8);
+    g.lineTo(0, size * 0.8);
+    g.moveTo(-size * 0.62, -size * 0.2);
+    g.lineTo(size * 0.62, -size * 0.2);
+  });
+  g.restore();
+}
+
+/** A ball of fire that swells, breaks up and leaves dark smoke. Draw it under its own light. */
+export function fireball(b: Brush, p: Point, size: number, k: number, salt = 0): void {
+  for (let i = 0; i < 9; i++) {
+    const a = scatter(i, salt) * TAU;
+    const r = size * 0.75 * (1 - (1 - k) ** 3) * scatter(i, salt + 1);
+    const q = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.8 - size * 0.75 * k * k };
+    b.glow({ x: q.x, y: q.y - size * 0.3 * k }, size * (0.34 + 0.3 * k), "96,84,82", 0.3 * Math.sin(Math.min(1, k * 1.1) * Math.PI));
+    b.glow(q, size * (0.5 - 0.34 * k), k < 0.4 ? "255,176,74" : "255,138,52", (1 - k) ** 2.2);
+  }
+}

@@ -13,7 +13,7 @@ import { STRINGS } from "../ui/strings.ts";
 import type { Point } from "../world/geometry.ts";
 import { HEROES, type HeroArt, type HeroId } from "../world/heroes.ts";
 import type { BaseArt } from "./base-scene.ts";
-import { Brush, clamp01, ease } from "./brush.ts";
+import { Brush, ease } from "./brush.ts";
 import { CLIP_HERO_HEIGHT, actionFrame, fallFrame, framesOf, loopFrame, type HeroAction } from "./hero-clips.ts";
 import { buildEffects, drawGroundMarks, drawStatuses, type Effect, type Places, type Shake } from "./skill-effects.ts";
 import { cutFrame, loadTexture } from "./textures.ts";
@@ -40,16 +40,21 @@ const HIT_STYLE: Record<Hit["kind"], { colour: number; size: number; sign: strin
 
 /** A canvas that is redrawn and shown as a texture. */
 interface Layer {
+  /** Canvas pixels to one arena unit. */
+  density: number;
   canvas: HTMLCanvasElement;
   brush: Brush;
   texture: Texture;
 }
 
-function makeLayer(width: number, height: number): Layer {
+/** Light is soft, so its layer needs fewer pixels; that keeps slow phones smooth. */
+const SHINE_DETAIL = 0.6;
+
+function makeLayer(density: number): Layer {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(width);
-  canvas.height = Math.round(height);
-  return { canvas, brush: new Brush(canvas.getContext("2d")!), texture: new Texture({ source: new CanvasSource({ resource: canvas }) }) };
+  canvas.width = Math.round(ARENA_SIZE.width * density);
+  canvas.height = Math.round(ARENA_SIZE.height * density);
+  return { density, canvas, brush: new Brush(canvas.getContext("2d")!), texture: new Texture({ source: new CanvasSource({ resource: canvas }) }) };
 }
 
 export interface BattleArt {
@@ -108,7 +113,6 @@ export class BattleScene {
   private readonly shine: Layer;
   private readonly ground: Sprite;
   /** Canvas pixels per arena pixel. */
-  private readonly density: number;
   private readonly effects: Effect[];
   private readonly shakes: Shake[];
   private readonly places: Places;
@@ -127,14 +131,14 @@ export class BattleScene {
     this.timeline = timeline;
     this.calm = calm;
     this.rift = riftOf(floor);
-    this.density = Math.min(1, Math.max(0.5, fitArena({ width: app.screen.width, height: app.screen.height }).scale * app.renderer.resolution));
-    const layer = () => makeLayer(ARENA_SIZE.width * this.density, ARENA_SIZE.height * this.density);
+    const density = Math.min(1, Math.max(0.5, fitArena({ width: app.screen.width, height: app.screen.height }).scale * app.renderer.resolution));
+    const layer = (detail = 1) => makeLayer(density * detail);
     this.under = layer();
     this.over = layer();
-    this.shine = layer();
-    const show = ({ texture }: Layer) => {
+    this.shine = layer(SHINE_DETAIL);
+    const show = ({ density, texture }: Layer) => {
       const sprite = new Sprite(texture);
-      sprite.scale.set(1 / this.density);
+      sprite.scale.set(1 / density);
       return sprite;
     };
     // A little larger than the field, so a shake never shows its edge.
@@ -335,7 +339,7 @@ export class BattleScene {
     const { g } = layer.brush;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
-    const scale = this.density * EFFECT_UNIT;
+    const scale = layer.density * EFFECT_UNIT;
     g.setTransform(scale, 0, 0, scale, 0, 0);
     return layer.brush;
   }
