@@ -1,9 +1,9 @@
 import { CanvasSource, Container, GlProgram, Mesh, MeshGeometry, Geometry, RendererType, Shader, Sprite, Texture, type Application } from "pixi.js";
 import { ARENA_SIZE } from "../../battle/stage.ts";
 import type { Point } from "../../world/geometry.ts";
-import { LIVING, type LivingPlaces } from "./places.ts";
+import type { LivingPlaces } from "./places.ts";
 
-/** The picture is a little larger than the field, so a shake never shows its edge. */
+/** An arena's picture is a little larger than the field, so a shake never shows its edge. */
 const OVERSCAN = 1.02;
 /** Full red in the map of what moves stands for this many pixels. */
 const MAX_REACH = 10;
@@ -13,6 +13,9 @@ const MAP_DETAIL = 0.25;
 /** A frame longer than this, for this many seconds more than quicker ones, and the arena stands still. */
 const SLOW_FRAME = 1 / 24;
 const SLOW_SECONDS = 2.5;
+/** One long pause, as when the tab was away, counts as no more than this. */
+const LONGEST_STEP = 0.1;
+const SETTLING_SECONDS = 1.5;
 /** Once a device could not keep up, the next fights start with the plain picture, until the page is loaded again. */
 let struggling = false;
 const SUNLIGHT = 0xfff4c4;
@@ -201,7 +204,7 @@ function glowMapOf(places: LivingPlaces): HTMLCanvasElement {
 }
 
 /** Plants tufts on a jittered grid wherever the picture is green, in the picture's own colours. */
-function grassGeometry(picture: Texture, { top, bottom, cell, dry }: NonNullable<LivingPlaces["grass"]>, { sway, hard }: LivingPlaces): Geometry {
+function grassGeometry(picture: Texture, { top, bottom, cell, dry, size = 1 }: NonNullable<LivingPlaces["grass"]>, { sway, hard, water, bare = [] }: LivingPlaces): Geometry {
   const { canvas, g } = canvasOf(ARENA_SIZE.width / 4, ARENA_SIZE.height / 4);
   g.drawImage(picture.source.resource as CanvasImageSource, 0, 0, canvas.width, canvas.height);
   const { data, width } = g.getImageData(0, 0, canvas.width, canvas.height);
@@ -211,7 +214,7 @@ function grassGeometry(picture: Texture, { top, bottom, cell, dry }: NonNullable
   const indices: number[] = [];
   const roll = dice(7);
   // Not on stones, nor where the picture has plants of its own.
-  const taken = (x: number, y: number) => [...sway, ...hard].some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1.05);
+  const taken = (x: number, y: number) => [...sway, ...hard, ...bare, ...water].some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1.05);
   // From the back to the front, so nearer blades cover those behind them.
   for (let y = top; y < bottom; y += cell * 0.55) {
     for (let x = cell / 2; x < ARENA_SIZE.width; x += cell) {
@@ -220,7 +223,7 @@ function grassGeometry(picture: Texture, { top, bottom, cell, dry }: NonNullable
       const [r, green, b] = [data[i]! / 255, data[i + 1]! / 255, data[i + 2]! / 255];
       const lush = Math.min(1, Math.max(0, (green - r + dry) / 0.085)) * (green - b > 0.2 ? 1 : 0);
       if (roll() > lush * 0.95 || taken(at.x, at.y)) continue;
-      const near = 0.62 + ((at.y - top) / (bottom - top)) * 0.75;
+      const near = (0.62 + ((at.y - top) / (bottom - top)) * 0.75) * size;
       const count = 3 + Math.floor(roll() * 4);
       for (let n = 0; n < count; n++) {
         const height = (14 + roll() * 16) * near * (0.55 + 0.45 * lush);
@@ -256,7 +259,7 @@ interface Flyer {
 }
 
 /**
- * A painted arena that moves: wind in the plants and over the grass, running water, light through the windows, petals.
+ * A painted arena, or the base, that moves: wind in the plants and over the grass, running water, light through the windows, petals.
  * It is only for the eye. On a renderer without these shaders, and on floors with no places, it is the plain picture.
  */
 export class LivingArena {
@@ -265,17 +268,19 @@ export class LivingArena {
   /** What floats in front of the units. */
   readonly air = new Container();
   private readonly painting: Texture;
+  private readonly overscan: number;
   private picture: Sprite | null = null;
   private lastClock: number | null = null;
   private slow = 0;
+  private seen = 0;
   private readonly shaders: Shader[] = [];
   private readonly textures: Texture[] = [];
   private readonly flyers: Flyer[] = [];
   private readonly feet = new Float32Array(FEET * 3);
 
-  constructor(app: Application, picture: Texture, floor: number, calm: boolean) {
+  constructor(app: Application, picture: Texture, places: LivingPlaces | undefined, calm: boolean, overscan = OVERSCAN) {
+    this.overscan = overscan;
     this.painting = picture;
-    const places = LIVING[floor];
     if (!places || struggling || app.renderer.type !== RendererType.WEBGL) {
       this.stand();
       return;
@@ -294,15 +299,18 @@ export class LivingArena {
     const still = new Sprite(this.painting);
     still.anchor.set(0.5);
     still.position.set(ARENA_SIZE.width / 2, ARENA_SIZE.height / 2);
-    still.scale.set(OVERSCAN);
+    still.scale.set(this.overscan);
     this.ground.addChild(still);
     this.picture = still;
   }
 
   /** True once a device has shown, over a few seconds, that it cannot keep up. */
   private tooSlow(clock: number): boolean {
-    const step = this.lastClock === null ? 0 : clock - this.lastClock;
+    const step = this.lastClock === null ? 0 : Math.min(LONGEST_STEP, clock - this.lastClock);
     this.lastClock = clock;
+    // Loading makes the first moments uneven on any device.
+    this.seen += step;
+    if (this.seen < SETTLING_SECONDS) return false;
     this.slow = Math.max(0, this.slow + (step > SLOW_FRAME ? step : -step));
     return this.slow > SLOW_SECONDS;
   }
@@ -315,7 +323,7 @@ export class LivingArena {
 
   private paint(picture: Texture, places: LivingPlaces): void {
     const { width, height } = ARENA_SIZE;
-    const edge = (OVERSCAN - 1) / 2;
+    const edge = (this.overscan - 1) / 2;
     const [l, t, r, b] = [-width * edge, -height * edge, width * (1 + edge), height * (1 + edge)];
     const geometry = new MeshGeometry({ positions: new Float32Array([l, t, r, t, r, b, l, b]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) });
     const map = this.keep(mapOf(places));
@@ -485,6 +493,19 @@ export class LivingArena {
         });
         ember.tint = 0xffb04a;
         ember.blendMode = "add";
+      }
+    }
+
+    for (const { x, y } of places.smoke ?? []) {
+      for (let n = 0; n < 6; n++) {
+        const [start, off] = [n / 6, (roll() - 0.5) * 5];
+        const puff = add(this.glow(), (s, t) => {
+          const k = (t / 5.2 + start) % 1;
+          s.position.set(x + off + k * k * 46 + Math.sin(t * 1.1 + start * 9) * 5 * k, y - k * 84);
+          s.alpha = 0.5 * Math.min(1, k * 7) * (1 - k);
+          s.width = s.height = 13 + k * 42;
+        });
+        puff.tint = 0xf4f1ea;
       }
     }
 

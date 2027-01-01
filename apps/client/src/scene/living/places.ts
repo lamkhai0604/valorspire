@@ -6,12 +6,16 @@ export interface LivingPlaces {
   cloths: ReadonlyArray<readonly [x: number, top: number, width: number, height: number, reach: number]>;
   /** Stones and other hard things among them, which stay still. */
   hard: ReadonlyArray<readonly [x: number, y: number, rx: number, ry: number]>;
+  /** Buildings and steps, where no blades are planted. */
+  bare?: ReadonlyArray<readonly [x: number, y: number, rx: number, ry: number]>;
   /** Still water, with ripples and glints. */
   water: ReadonlyArray<readonly [x: number, y: number, rx: number, ry: number]>;
   /** Falling water. */
   falls: ReadonlyArray<readonly [x: number, y: number, rx: number, ry: number]>;
   /** Spray where water falls. */
   mist: ReadonlyArray<{ x: number; y: number; width: number }>;
+  /** Chimneys. */
+  smoke?: ReadonlyArray<{ x: number; y: number }>;
   /** Painted flames: the middle of the flame and its half height. */
   fires: ReadonlyArray<{ x: number; y: number; size: number }>;
   /** Places where the green of the rift shows through. */
@@ -20,8 +24,8 @@ export interface LivingPlaces {
   glows: ReadonlyArray<{ x: number; y: number; radius: number; colour: number; flicker?: boolean }>;
   /** Light falling in through windows: its top edge, its foot on the ground, and its width. */
   shafts: ReadonlyArray<{ from: readonly [number, number]; to: readonly [number, number]; width: number; colour?: number }>;
-  /** Blades are planted where the picture is green, between these heights. `dry` lets yellower grass count too. */
-  grass: { top: number; bottom: number; cell: number; dry: number } | null;
+  /** Blades are planted where the picture is green, between these heights. `dry` lets yellower grass count too, `size` makes all blades smaller or larger. */
+  grass: { top: number; bottom: number; cell: number; dry: number; size?: number } | null;
   /** Petals or leaves fall from around these points. */
   blossoms: ReadonlyArray<{ x: number; y: number; spread: number; colours: readonly number[]; shape?: "petal" | "maple" | "leaf"; count?: number }>;
   motes: { count: number; colour: number };
@@ -168,4 +172,39 @@ export const LIVING: Readonly<Record<number, LivingPlaces>> = {
     motes: { count: 30, colour: 0xa8d8ff },
     butterflies: [],
   },
+};
+
+/** The home base. Its picture has the size of an arena. */
+export const LIVING_BASE: LivingPlaces = {
+  sway: [
+    [850, 12, 330, 40, 4], [640, 50, 62, 46, 4], [1090, 48, 82, 40, 4], [80, 40, 112, 62, 5], [265, 25, 62, 32, 4], [450, 36, 62, 46, 4.5], [1240, 90, 36, 50, 3], [1335, 20, 52, 32, 4], [1440, 18, 62, 20, 4], [1580, 60, 64, 42, 4.5], [1640, 25, 50, 30, 5], [1652, 102, 36, 26, 3],
+    [127, 322, 70, 44, 4.5], [1605, 540, 52, 44, 4.5], [30, 230, 34, 30, 3], [14, 285, 20, 24, 3], [1642, 232, 36, 60, 3],
+    [570, 140, 42, 26, 3], [690, 205, 44, 36, 3], [1005, 236, 60, 44, 3], [1095, 160, 40, 30, 3], [955, 268, 40, 26, 3.5], [490, 352, 50, 24, 4], [108, 478, 46, 28, 4], [160, 522, 34, 16, 3], [1095, 334, 48, 30, 4], [1112, 430, 46, 24, 4], [1550, 372, 44, 42, 4], [1550, 436, 40, 24, 4], [1440, 470, 44, 24, 4],
+    [510, 600, 44, 28, 4], [570, 580, 34, 18, 4], [440, 640, 54, 30, 4], [410, 716, 44, 34, 4], [1085, 624, 44, 28, 4], [1076, 686, 38, 30, 4], [1386, 660, 38, 34, 4], [1380, 720, 42, 34, 4], [1275, 760, 42, 24, 4], [1550, 636, 44, 24, 4], [700, 820, 48, 22, 4], [810, 796, 54, 36, 4.5], [1110, 820, 44, 24, 4], [1415, 822, 38, 24, 4],
+    [205, 776, 48, 24, 4.5], [265, 826, 46, 20, 4.5], [530, 856, 34, 24, 4.5], [635, 880, 34, 22, 4.5], [690, 912, 44, 30, 4.5], [920, 892, 58, 22, 4], [1065, 880, 42, 28, 4.5], [1260, 882, 60, 22, 4], [1340, 898, 48, 28, 4.5],
+    [1580, 850, 122, 86, 8], [1440, 896, 52, 32, 7], [50, 790, 82, 60, 8], [80, 872, 100, 50, 8], [150, 916, 60, 28, 7], [240, 896, 60, 30, 6], [30, 690, 34, 24, 4],
+    [340, 95, 30, 14, 2.5], [1365, 95, 56, 14, 2.5], [430, 124, 24, 16, 3], [155, 188, 30, 14, 3], [225, 350, 22, 30, 4],
+  ],
+  cloths: [
+    [781, 133, 36, 68, 6], [905, 133, 36, 68, 6], [343, 404, 30, 56, 6], [352, 240, 28, 52, 5], [421, 430, 28, 32, 6], [1136, 330, 28, 64, 6], [1366, 390, 34, 68, 6], [669, 590, 32, 56, 6], [1131, 668, 34, 62, 6], [1327, 682, 34, 60, 6],
+    [1440, 546, 42, 36, 6], [1555, 558, 48, 34, 6], [318, 460, 100, 26, 1.5],
+  ],
+  hard: [[45, 658, 20, 13], [75, 685, 16, 11], [268, 790, 27, 15], [298, 820, 34, 21], [370, 782, 27, 19], [470, 838, 27, 19], [355, 868, 33, 17], [430, 893, 30, 16], [500, 915, 26, 14], [185, 690, 92, 50], [1120, 912, 36, 18], [1190, 912, 30, 16], [838, 888, 30, 18]],
+  bare: [[1230, 690, 130, 90], [1500, 585, 80, 50], [1320, 420, 195, 95], [250, 490, 135, 80], [400, 505, 40, 40], [440, 285, 110, 62], [578, 295, 42, 30], [845, 245, 115, 60], [630, 690, 200, 90], [330, 110, 70, 30], [190, 145, 46, 22], [1350, 115, 62, 30], [1525, 150, 52, 28]],
+  water: [[28, 618, 46, 24], [72, 656, 46, 22], [215, 738, 34, 18], [285, 786, 46, 20], [345, 826, 48, 24], [398, 848, 54, 22], [462, 874, 58, 22], [530, 902, 60, 20], [596, 926, 54, 16]],
+  falls: [[238, 752, 26, 17], [338, 812, 20, 14]],
+  mist: [{ x: 250, y: 768, width: 40 }],
+  smoke: [{ x: 232, y: 398 }, { x: 180, y: 376 }],
+  fires: [{ x: 764, y: 222, size: 18 }, { x: 902, y: 228, size: 17 }, { x: 1171, y: 403, size: 13 }, { x: 1291, y: 433, size: 13 }],
+  rifts: [],
+  glows: [
+    { x: 1238, y: 655, radius: 108, colour: 0x5fb8ff }, { x: 1168, y: 622, radius: 32, colour: 0x5fb8ff }, { x: 1239, y: 598, radius: 36, colour: 0x5fb8ff }, { x: 1299, y: 616, radius: 30, colour: 0x5fb8ff }, { x: 1320, y: 650, radius: 32, colour: 0x5fb8ff },
+    gem(846, 127, 44), { x: 810, y: 452, radius: 60, colour: 0xffd982 }, { x: 1256, y: 292, radius: 46, colour: 0xffd982 },
+    ...([[225, 182], [290, 160], [491, 106], [1190, 116], [1388, 163], [1457, 186], [52, 266], [37, 302], [1622, 306], [1653, 410], [1660, 517], [1591, 665], [1470, 736], [1279, 811], [1033, 812], [893, 811], [614, 814], [283, 665], [175, 622], [53, 531], [493, 698], [258, 495]] as const).map(([x, y]) => lantern(x, y, 27)),
+  ],
+  shafts: [],
+  grass: { top: 70, bottom: 900, cell: 17, dry: 0, size: 0.55 },
+  blossoms: [{ x: 130, y: 290, spread: 60, colours: [0xffb3cf, 0xffc6de], count: 7 }, { x: 440, y: 20, spread: 130, colours: [0xffb3cf, 0xffd3e4] }, { x: 1330, y: 20, spread: 100, colours: [0xffb3cf, 0xffd3e4] }, { x: 1590, y: 60, spread: 80, colours: [0xffb3cf, 0xffc6de] }],
+  motes: { count: 20, colour: 0xfff0a0 },
+  butterflies: [{ x: 500, y: 335, colour: 0xffe08a }, { x: 1090, y: 650, colour: 0x9fd8ff }, { x: 560, y: 590, colour: 0xffb8d8 }, { x: 1010, y: 225, colour: 0xffe08a }, { x: 800, y: 780, colour: 0x9fd8ff }],
 };
