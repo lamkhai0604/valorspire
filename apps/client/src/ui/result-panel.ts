@@ -30,7 +30,7 @@ export interface Result {
 /** What every fight ends with, first clear or repeat: what it earned and where to go next. */
 export function resultPanel(save: Save, result: Result, artUrl: (file: string) => string, actions: ResultActions): HTMLElement {
   const { floor, won, title, message, gains, first } = result;
-  const box = el("section", "result");
+  const box = el("section", won ? "result is-won" : "result");
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-label", title);
   box.append(el("h2", "result-title", title), el("p", "panel-text", message));
@@ -64,7 +64,8 @@ export function resultPanel(save: Save, result: Result, artUrl: (file: string) =
     });
     auto.setAttribute("aria-expanded", "false");
     buttons.append(auto);
-    box.append(buttons, picker);
+    // Above the buttons, which stay at the bottom edge.
+    box.append(picker, buttons);
   } else box.append(buttons);
   buttons.append(press("result-leave", STRINGS.leave, () => actions.leave()));
   return box;
