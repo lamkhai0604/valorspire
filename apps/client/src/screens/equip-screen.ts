@@ -1,36 +1,45 @@
-import { GEAR_LINES, GEAR_SLOTS, MAX_PLUS, canWear, enhanceCost, gearBonus, gearLine, gearName, gearScore, gearStats, placeholderData, salvageGold, type GearDrop, type GearLineId, type GearSlot, MATERIALS, MATERIAL_IDS } from "@valorspire/game-data";
+import { GEAR_LINES, GEAR_SLOTS, MATERIALS, MATERIAL_IDS, MAX_PLUS, canWear, enhanceCost, gearBonus, gearLine, gearName, gearStats, placeholderData, salvageGold, type GearDrop, type GearLineId, type GearSlot } from "@valorspire/game-data";
 import type { StatBonus } from "@valorspire/sim";
 import type { OwnedGear, Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
+import { armory, type GearKind, type GearPlace } from "../ui/armory.ts";
 import { el, picture, press } from "../ui/dom.ts";
 import { firstName, heroArt, rarityBadge } from "../ui/gains.ts";
 import { gearTile } from "../ui/gear-art.ts";
-import { HERO_PROFILES, shownStats } from "../ui/hero-card.ts";
+import { shownStats } from "../ui/hero-card.ts";
 import { icon } from "../ui/icons.ts";
-import { paperArt } from "../ui/paper-art.ts";
-import { HERO_CLASS_TEXT, STRINGS } from "../ui/strings.ts";
+import { rewardArt } from "../ui/reward-art.ts";
+import { STRINGS } from "../ui/strings.ts";
 import type { Screen, Stage } from "./screen.ts";
 
-const statLine = (stats: StatBonus) => (Object.entries(stats) as Array<[keyof StatBonus, number]>).map(([stat, value]) => `+${value} ${STRINGS.gearStats[stat]}`).join(" · ");
+const statLines = (stats: StatBonus): string[] => (Object.entries(stats) as Array<[keyof StatBonus, number]>).map(([stat, value]) => `+${value} ${STRINGS.gearStats[stat]}`);
+const KINDS = ["all", ...GEAR_SLOTS, "materials"] as const;
+type Shelf = (typeof KINDS)[number];
+const PLACES: readonly GearPlace[] = ["anywhere", "bag", "worn"];
 
-/** Three slots per hero, the bag of what fits, and what a change does to the hero's stats before it is made. */
+/**
+ * The armory: everything the player owns, item first. Heroes is about one hero;
+ * here a hero is only the small answer to "who should wear this?".
+ * Design: ai-workspace valorspire/Plan/HEROES-AND-EQUIPMENT-SCREENS-v0.1.md.
+ */
 export class EquipScreen implements Screen {
   private readonly save: Save;
   private readonly artUrl: (file: string) => string;
   private readonly actions: { leave(): void };
-  private readonly root = el("main", "heroes equip");
-  private readonly list = el("nav", "heroes-list");
-  private readonly stage = el("section", "heroes-stage");
-  private readonly info = el("section", "heroes-info");
+  private readonly root = el("main", "armory");
+  private readonly head = el("header", "armory-head");
+  private readonly people = el("nav", "armory-people");
+  private readonly shelf = el("section", "armory-shelf");
+  private readonly detail = el("section", "armory-detail");
   private readonly listeners = new AbortController();
   private readonly owned: string[];
-  private hero: string;
-  private slot: GearSlot = "weapon";
-  /** The Materials tab is open instead of a slot. */
-  private showsMaterials = false;
+  /** Whose gear it is about, or null to look at everything. */
+  private hero: string | null;
+  private kind: Shelf = "all";
+  private place: GearPlace = "anywhere";
   private chosen: number | null = null;
-  /** Salvage was pressed once and waits for the second press. */
-  private salvaging = false;
+  /** A press that cannot be taken back, or that takes gear from someone else, waits for a second one. */
+  private asking: "salvage" | "transfer" | null = null;
   private shownKey = "";
 
   constructor(stage: Stage, save: Save, hero: string | null, actions: { leave(): void }) {
@@ -38,29 +47,33 @@ export class EquipScreen implements Screen {
     this.artUrl = stage.artUrl;
     this.actions = actions;
     this.owned = [...save.lineup, ...save.reserve].filter((id) => id in HERO_FOR_TEMPLATE).sort();
-    this.hero = hero ?? this.owned[0]!;
-    this.list.setAttribute("aria-label", STRINGS.heroes);
-    this.root.append(this.list, this.stage, this.info);
+    this.hero = hero;
+    this.people.setAttribute("aria-label", STRINGS.heroes);
+    this.detail.setAttribute("aria-live", "polite");
+    this.root.append(this.head, this.people, this.shelf, this.detail);
     stage.hudRoot.append(this.root);
     stage.app.canvas.style.cursor = "default";
     window.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      if (this.salvaging) this.change(() => (this.salvaging = false));
+      if (this.asking) this.change(() => (this.asking = null));
+      else if (this.chosen !== null) this.change(() => (this.chosen = null));
       else actions.leave();
     }, { signal: this.listeners.signal });
-    this.pickDefault();
     this.draw();
   }
 
-  /** Draws again after a choice, and keeps the keyboard and the bag's scroll where they were. */
+  /** Draws again after a choice, and keeps the keyboard and the scroll where they were. */
   private change(action: () => void): void {
     const key = document.activeElement?.getAttribute("data-key");
-    const scroll = this.info.querySelector(".gear-bag")?.scrollTop ?? 0;
+    const { scrollTop } = this.shelf;
+    const view = `${this.kind}/${this.place}/${this.hero}`;
+    const { scrollLeft } = this.people;
     action();
     this.draw();
-    const bag = this.info.querySelector(".gear-bag");
-    if (bag) bag.scrollTop = scroll;
-    if (key) (this.root.querySelector<HTMLElement>(`[data-key="${key}"]:not(:disabled)`) ?? this.root.querySelector<HTMLElement>(`[data-key="tab-${this.slot}"]`))?.focus();
+    // Another shelf starts at its top, unless the change came from the open item.
+    this.shelf.scrollTop = view === `${this.kind}/${this.place}/${this.hero}` || this.chosen !== null ? scrollTop : 0;
+    this.people.scrollLeft = scrollLeft;
+    if (key) (this.root.querySelector<HTMLElement>(`[data-key="${key}"]:not(:disabled)`) ?? this.root.querySelector<HTMLElement>(`[data-key="gear-${this.chosen}"]`))?.focus({ preventScroll: true });
   }
 
   private key<T extends HTMLElement>(node: T, key: string): T {
@@ -68,203 +81,223 @@ export class EquipScreen implements Screen {
     return node;
   }
 
-  private get template() {
-    return placeholderData.heroes[this.hero]!;
-  }
-
-  /** What fits this hero in this slot, best first. */
-  private get bag(): OwnedGear[] {
-    return this.save.gear.filter((g) => gearLine(g).slot === this.slot && canWear(this.template.role, g)).sort((a, b) => gearScore(this.template, b) - gearScore(this.template, a) || a.id - b.id);
-  }
-
-  private pickDefault(): void {
-    this.salvaging = false;
-    this.chosen = (this.save.worn(this.hero, this.slot) ?? this.bag[0])?.id ?? null;
-  }
-
   private stateKey(): string {
-    return `${this.save.autoActive}/${this.save.gear.length}/${this.save.gold}`;
+    return `${this.save.autoActive}/${this.save.gear.length}/${this.save.gold}/${JSON.stringify(this.save.materials)}`;
   }
 
   private draw(): void {
     this.shownKey = this.stateKey();
-    this.drawList();
-    this.drawStage();
-    this.drawInfo();
-  }
-
-  private drawList(): void {
-    const cards = this.owned.map((id) => {
-      const text = el("span", "heroes-card-text");
-      const filled = GEAR_SLOTS.filter((slot) => this.save.worn(id, slot)).length;
-      text.append(el("b", "", firstName(id)), el("small", "", HERO_CLASS_TEXT[HERO_FOR_TEMPLATE[id]!]), el("small", "", STRINGS.slotsFilled(filled)));
-      const card = press("heroes-card", [picture(`heroes-face is-${placeholderData.heroes[id]!.rarity}`, this.artUrl(heroArt(id).portrait)), text], () => this.change(() => {
-        this.hero = id;
-        this.pickDefault();
-      }));
-      card.setAttribute("aria-pressed", String(id === this.hero));
-      return this.key(card, `hero-${id}`);
-    });
-    const test = press("equip-test", STRINGS.testGear, () => this.change(() => {
-      const lines = Object.keys(GEAR_LINES) as GearLineId[];
-      const any = <T,>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)]!;
-      this.save.addTestGear(Array.from({ length: 3 }, (): GearDrop => ({ line: any(lines), rarity: any(["common", "common", "rare", "rare", "epic"] as const) })), 200);
-      this.chosen ??= this.bag[0]?.id ?? null;
-    }));
-    this.list.replaceChildren(el("h1", "heroes-title", STRINGS.equipment), ...cards, this.key(test, "test"), this.key(press("panel-close heroes-back", STRINGS.back, () => this.actions.leave()), "back"));
-  }
-
-  private drawStage(): void {
-    const hero = HERO_FOR_TEMPLATE[this.hero]!;
-    if (this.stage.dataset.hero !== this.hero) {
-      this.stage.dataset.hero = this.hero;
-      this.stage.style.background = HERO_PROFILES[hero].tint;
-      const art = el("div", "heroes-art");
-      this.stage.replaceChildren(el("div", "heroes-arch"), art, el("div", "equip-slots"), el("div", "heroes-plate"));
-      const name = heroArt(this.hero).name;
-      paperArt(this.artUrl(HERO_PROFILES[hero].art)).then(
-        (canvas) => {
-          canvas.setAttribute("role", "img");
-          canvas.setAttribute("aria-label", name);
-          if (this.stage.contains(art)) art.replaceChildren(canvas);
-        },
-        () => art.replaceChildren(picture("heroes-fallback", this.artUrl(heroArt(this.hero).portrait))),
-      );
-    }
-    const slots = GEAR_SLOTS.map((slot) => {
-      const item = this.save.worn(this.hero, slot);
-      const button = press("equip-slot", [gearTile(slot, item), el("span", "", STRINGS.slots[slot])], () => this.change(() => this.openSlot(slot)));
-      button.setAttribute("aria-label", `${STRINGS.slots[slot]}: ${item ? this.nameOf(item) : STRINGS.emptySlot}`);
-      button.setAttribute("aria-pressed", String(slot === this.slot));
-      return this.key(button, `slot-${slot}`);
-    });
-    this.stage.querySelector(".equip-slots")!.replaceChildren(...slots);
-    const text = el("div", "");
-    const { level } = this.save.hero(this.hero);
-    text.append(el("h2", "heroes-name", heroArt(this.hero).name), el("p", "", `${HERO_CLASS_TEXT[hero]} · ${STRINGS.level(level)}`));
-    const best = press("panel-main", STRINGS.equipBest, () => this.change(() => {
-      this.save.wearBest(this.hero);
-      this.pickDefault();
-    }));
-    best.disabled = this.save.isAway(this.hero);
-    this.stage.querySelector(".heroes-plate")!.replaceChildren(text, this.key(best, "best"));
-  }
-
-  private openSlot(slot: GearSlot): void {
-    this.showsMaterials = false;
-    this.slot = slot;
-    this.pickDefault();
+    this.drawHead();
+    this.drawPeople();
+    this.drawShelf();
+    this.drawDetail();
   }
 
   private nameOf(item: OwnedGear): string {
     return item.plus > 0 ? `${gearName(item)} +${item.plus}` : gearName(item);
   }
 
-  private drawInfo(): void {
-    const tabs = el("div", "heroes-tabs");
-    tabs.setAttribute("role", "tablist");
-    for (const slot of GEAR_SLOTS) {
-      const button = press("heroes-tab", STRINGS.slots[slot], () => this.change(() => this.openSlot(slot)));
-      button.setAttribute("role", "tab");
-      button.setAttribute("aria-selected", String(slot === this.slot && !this.showsMaterials));
-      tabs.append(this.key(button, `tab-${slot}`));
-    }
-    const goods = press("heroes-tab", STRINGS.materialsTitle, () => this.change(() => (this.showsMaterials = true)));
-    goods.setAttribute("role", "tab");
-    goods.setAttribute("aria-selected", String(this.showsMaterials));
-    tabs.append(this.key(goods, "tab-materials"));
-    const purse = el("span", "equip-gold");
-    purse.append(icon("gold"), el("span", "sr-only", STRINGS.gold), this.save.gold.toLocaleString("en-US"));
-    tabs.append(purse);
-
-    if (this.showsMaterials) return this.info.replaceChildren(tabs, this.materialsPanel());
-
-    const { bag } = this;
-    const grid = el("div", "gear-bag");
-    grid.setAttribute("role", "tabpanel");
-    if (bag.length === 0) grid.append(el("p", "heroes-place", STRINGS.bagEmpty(STRINGS.slots[this.slot])));
-    for (const item of bag) {
-      const text = el("span", "gear-text");
-      text.append(el("b", "", this.nameOf(item)), el("small", "", statLine(gearStats(item))));
-      if (item.wearer) text.append(el("small", item.wearer === this.hero ? "gear-worn is-here" : "gear-worn", item.wearer === this.hero ? STRINGS.wornNow : STRINGS.wornBy(firstName(item.wearer))));
-      const card = press("gear-card", [gearTile(this.slot, item), text], () => this.change(() => {
-        this.chosen = item.id;
-        this.salvaging = false;
+  private drawHead(): void {
+    const tabs = el("div", "armory-tabs");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", STRINGS.equipment);
+    for (const kind of KINDS) {
+      const label = kind === "all" ? STRINGS.allGear : kind === "materials" ? STRINGS.materialsTitle : STRINGS.slots[kind];
+      const tab = press("armory-tab", label, () => this.change(() => {
+        this.kind = kind;
+        this.chosen = null;
+        this.asking = null;
       }));
+      tab.setAttribute("aria-pressed", String(kind === this.kind));
+      tabs.append(this.key(tab, `tab-${kind}`));
+    }
+    const purse = el("span", "armory-gold");
+    purse.append(icon("gold"), el("span", "sr-only", STRINGS.gold), this.save.gold.toLocaleString("en-US"));
+    this.head.replaceChildren(el("h1", "armory-title", STRINGS.equipment), tabs, purse, this.key(press("armory-back", STRINGS.back, () => this.actions.leave()), "back"));
+  }
+
+  private choose(hero: string | null, slot: GearSlot | null = null): void {
+    this.hero = hero;
+    this.asking = null;
+    if (slot) {
+      this.kind = slot;
+      this.chosen = this.save.worn(hero!, slot)?.id ?? null;
+    } else if (this.kind === "materials") this.kind = "all";
+  }
+
+  /** Small faces to look at one hero's gear, and the three places that hero can fill. */
+  private drawPeople(): void {
+    const everyone = press("armory-person", STRINGS.everyone, () => this.change(() => this.choose(null)));
+    everyone.setAttribute("aria-pressed", String(this.hero === null));
+    const faces = this.owned.map((id) => {
+      const face = press("armory-person", [picture("", this.artUrl(heroArt(id).portrait)), el("span", "", firstName(id))], () => this.change(() => this.choose(id === this.hero ? null : id)));
+      face.setAttribute("aria-pressed", String(id === this.hero));
+      return this.key(face, `hero-${id}`);
+    });
+    this.people.replaceChildren(this.key(everyone, "hero-all"), ...faces);
+  }
+
+  /** What the chosen hero wears, and the one press that dresses them. */
+  private outfit(hero: string): HTMLElement {
+    const outfit = el("div", "armory-outfit");
+    outfit.append(el("h2", "", firstName(hero)));
+    for (const slot of GEAR_SLOTS) {
+      const item = this.save.worn(hero, slot);
+      const button = press("armory-slot", [gearTile(slot, item)], () => this.change(() => this.choose(hero, slot)));
+      button.setAttribute("aria-label", `${STRINGS.slots[slot]}: ${item ? this.nameOf(item) : STRINGS.emptySlot}`);
+      button.title = button.getAttribute("aria-label")!;
+      button.setAttribute("aria-pressed", String(this.kind === slot));
+      outfit.append(this.key(button, `slot-${slot}`));
+    }
+    const best = press("panel-main", STRINGS.equipBest, () => this.change(() => {
+      this.save.wearBest(hero);
+      this.asking = null;
+    }));
+    best.disabled = this.save.isAway(hero);
+    outfit.append(this.key(best, "best"));
+    return outfit;
+  }
+
+  private drawShelf(): void {
+    if (this.kind === "materials") return this.drawMaterials();
+    const bar = el("div", "armory-filter");
+    bar.setAttribute("role", "group");
+    for (const place of PLACES) {
+      const chip = press("armory-chip", STRINGS.gearPlaces[place], () => this.change(() => (this.place = place)));
+      chip.setAttribute("aria-pressed", String(place === this.place));
+      bar.append(this.key(chip, `place-${place}`));
+    }
+    const items = armory(this.save.gear, { kind: this.kind as GearKind, place: this.place, hero: this.hero });
+    bar.append(el("span", "armory-count", STRINGS.gearCount(items.length)));
+    const grid = el("div", "armory-grid");
+    for (const item of items) {
+      const card = press(`armory-card is-${item.rarity}`, [gearTile(gearLine(item).slot, item), el("b", "", gearName(item)), el("small", "", STRINGS.rarity[item.rarity])], () => this.change(() => {
+        this.chosen = item.id;
+        this.asking = null;
+      }));
+      if (item.wearer) {
+        const face = picture("armory-wearer", this.artUrl(heroArt(item.wearer).portrait));
+        face.alt = STRINGS.wornBy(firstName(item.wearer));
+        face.title = face.alt;
+        card.append(face);
+      }
       card.setAttribute("aria-pressed", String(item.id === this.chosen));
       grid.append(this.key(card, `gear-${item.id}`));
     }
-    const item = bag.find((g) => g.id === this.chosen);
-    this.info.replaceChildren(tabs, grid, ...(item ? [this.detail(item)] : []));
+    if (items.length === 0) grid.append(el("p", "armory-empty", this.save.gear.length === 0 ? STRINGS.noGear : STRINGS.noGearHere));
+    // TEST BUILD ONLY.
+    const test = press("equip-test", STRINGS.testGear, () => this.change(() => {
+      const lines = Object.keys(GEAR_LINES) as GearLineId[];
+      const any = <T,>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)]!;
+      this.save.addTestGear(Array.from({ length: 3 }, (): GearDrop => ({ line: any(lines), rarity: any(["common", "common", "rare", "rare", "epic"] as const) })), 200);
+    }));
+    this.shelf.replaceChildren(...(this.hero ? [this.outfit(this.hero)] : []), bar, grid, this.key(test, "test"));
   }
 
   /** What floors have paid in materials. Nothing spends them yet, and the note says so. */
-  private materialsPanel(): HTMLElement {
-    const box = el("section", "materials");
-    box.setAttribute("role", "tabpanel");
+  private drawMaterials(): void {
     const bag = this.save.materials;
-    const owned = MATERIAL_IDS.filter((id) => bag[id]);
-    if (owned.length === 0) {
-      box.append(el("p", "heroes-place", STRINGS.materialsEmpty));
-      return box;
+    const grid = el("div", "armory-grid");
+    for (const id of MATERIAL_IDS.filter((m) => bag[m])) {
+      const card = el("div", "armory-card is-material");
+      card.append(rewardArt(id), el("b", "", STRINGS.materialCount(bag[id]!, MATERIALS[id].name)), el("small", "", STRINGS.materialUse(MATERIALS[id].use)));
+      grid.append(card);
     }
-    const list = el("ul", "");
-    for (const id of owned) {
-      const row = el("li", `reward-tile is-material is-${id}`);
-      const text = el("span", "");
-      text.append(el("b", "", STRINGS.materialCount(bag[id]!, MATERIALS[id].name)), el("small", "", STRINGS.materialUse(MATERIALS[id].use)));
-      row.append(el("span", "reward-mark"), text);
-      list.append(row);
-    }
-    box.append(list, el("p", "panel-note", STRINGS.materialsNote));
-    return box;
+    const none = grid.childElementCount === 0;
+    this.shelf.replaceChildren(none ? el("p", "armory-empty", STRINGS.materialsEmpty) : grid, el("p", "armory-note", STRINGS.materialsNote));
   }
 
-  /** The chosen piece, the stats before and after, and what can be done with it. */
-  private detail(item: OwnedGear): HTMLElement {
+  /** The chosen piece: what it is, who can wear it, what it would change, and what can be done with it. */
+  private drawDetail(): void {
+    const item = this.kind === "materials" ? undefined : this.save.gear.find((g) => g.id === this.chosen);
+    this.root.classList.toggle("has-detail", item !== undefined);
+    if (!item) {
+      this.detail.replaceChildren(el("p", "armory-empty", this.kind === "materials" ? "" : STRINGS.chooseGear));
+      return;
+    }
     const { save } = this;
-    const here = item.wearer === this.hero;
-    const away = save.isAway(this.hero) || save.isAway(item.wearer);
-    const box = el("section", "gear-detail");
-    const title = el("div", "gear-title");
-    const line = el("p", "", "");
-    line.append(rarityBadge(item.rarity), ` ${statLine(gearStats(item))}`);
-    title.append(el("h2", "", this.nameOf(item)), line);
+    const { slot } = gearLine(item);
+    const close = press("armory-close", "×", () => this.change(() => (this.chosen = null)));
+    close.setAttribute("aria-label", STRINGS.close);
+    const title = el("div", "armory-name");
+    title.append(el("h2", "", this.nameOf(item)), rarityBadge(item.rarity), el("p", "", statLines(gearStats(item)).join(" · ")));
+    const top = el("div", "armory-piece");
+    top.append(gearTile(slot, item), title);
 
-    const { level, stars } = save.hero(this.hero);
-    const worn = GEAR_SLOTS.flatMap((slot) => save.worn(this.hero, slot) ?? []);
-    const others = worn.filter((g) => gearLine(g).slot !== this.slot);
-    // For what is already worn, show what the next enhancement would add.
-    const after = here ? (item.plus < MAX_PLUS ? [...others, { ...item, plus: item.plus + 1 }] : worn) : [...others, item];
-    const now = shownStats(this.hero, level, stars, gearBonus(worn));
-    const next = shownStats(this.hero, level, stars, gearBonus(after));
-    const changes = el("div", "gear-changes");
-    if (here && item.plus < MAX_PLUS) changes.append(el("b", "", `+${item.plus + 1}:`));
-    now.forEach((stat, i) => {
-      const to = next[i]!;
-      if (to.value === stat.value) return;
-      const change = el("span", to.value > stat.value ? "is-up" : "is-down");
-      change.append(`${stat.name} ${stat.text} `, el("b", "", `→ ${to.text}`));
-      changes.append(change);
-    });
-    if (changes.childElementCount === 0) changes.append(el("span", "", here ? STRINGS.fullyEnhanced : STRINGS.noChange));
+    const fits = this.owned.filter((id) => canWear(placeholderData.heroes[id]!.role, item));
+    const wearers = el("div", "armory-fits");
+    wearers.append(el("h3", "", fits.length > 0 ? STRINGS.whoWears : STRINGS.nobodyFits));
+    for (const id of fits) {
+      const face = press("armory-fit", [picture("", this.artUrl(heroArt(id).portrait)), el("span", "", firstName(id))], () => this.change(() => {
+        this.hero = id;
+        this.asking = null;
+      }));
+      if (item.wearer === id) face.append(el("small", "", STRINGS.wornNow));
+      face.setAttribute("aria-pressed", String(id === this.hero));
+      wearers.append(this.key(face, `fit-${id}`));
+    }
 
+    const body: HTMLElement[] = [top, wearers];
     const buttons = el("div", "panel-buttons");
-    const main = here ? press("panel-close", STRINGS.takeOff, () => this.change(() => save.takeOff(item.id))) : press("panel-main", STRINGS.equip, () => this.change(() => void save.wear(item.id, this.hero)));
-    main.disabled = away;
-    const enhance = press(here ? "panel-main" : "panel-close", item.plus < MAX_PLUS ? STRINGS.enhance(enhanceCost(item)) : STRINGS.fullyEnhanced, () => this.change(() => save.enhance(item.id)));
+    const hero = this.hero && fits.includes(this.hero) ? this.hero : null;
+    const here = item.wearer !== null && item.wearer === hero;
+    if (hero) {
+      body.push(this.changes(item, hero, here));
+      if (!here) {
+        const from = item.wearer;
+        const main = press("panel-main", from && this.asking === "transfer" ? STRINGS.takeFrom(firstName(from)) : STRINGS.equipOn(firstName(hero)), () => this.change(() => {
+          if (from && this.asking !== "transfer") return void (this.asking = "transfer");
+          save.wear(item.id, hero);
+          this.asking = null;
+        }));
+        main.disabled = save.isAway(hero) || save.isAway(item.wearer);
+        buttons.append(this.key(main, "wear"));
+      }
+    }
+    if (item.wearer && (here || !hero)) {
+      const off = press("armory-plain", STRINGS.takeOff, () => this.change(() => save.takeOff(item.id)));
+      off.disabled = save.isAway(item.wearer);
+      buttons.append(this.key(off, "wear"));
+    }
+    const full = item.plus >= MAX_PLUS;
+    const enhance = press(here ? "panel-main" : "armory-plain", full ? STRINGS.fullyEnhanced : STRINGS.enhance(enhanceCost(item)), () => this.change(() => save.enhance(item.id)));
     enhance.disabled = !save.canEnhance(item.id);
-    buttons.append(this.key(main, "wear"), this.key(enhance, "enhance"));
+    buttons.append(this.key(enhance, "enhance"));
     if (item.wearer === null) {
-      const salvage = press("result-leave", this.salvaging ? STRINGS.salvageSure : STRINGS.salvage(salvageGold(item)), () => this.change(() => {
-        if (!this.salvaging) return void (this.salvaging = true);
+      const salvage = press("armory-plain is-risky", this.asking === "salvage" ? STRINGS.salvageSure : STRINGS.salvage(salvageGold(item)), () => this.change(() => {
+        if (this.asking !== "salvage") return void (this.asking = "salvage");
         save.salvage(item.id);
-        this.pickDefault();
+        this.asking = null;
+        this.chosen = null;
       }));
       buttons.append(this.key(salvage, "salvage"));
     }
-    box.append(gearTile(this.slot, item), title, changes, buttons);
-    if (away) box.append(el("p", "gear-away", STRINGS.gearAway));
+    body.push(buttons);
+    if (save.isAway(item.wearer) || (hero && save.isAway(hero))) body.push(el("p", "armory-note", STRINGS.gearAway));
+    else if (!full && save.gold < enhanceCost(item)) body.push(el("p", "armory-note", STRINGS.needsGold(enhanceCost(item) - save.gold)));
+    this.detail.replaceChildren(this.key(close, "close"), ...body);
+  }
+
+  /** The hero's stats now and with this piece. For what is already worn: what the next enhancement would add. */
+  private changes(item: OwnedGear, hero: string, here: boolean): HTMLElement {
+    const { slot } = gearLine(item);
+    const { level, stars } = this.save.hero(hero);
+    const worn = GEAR_SLOTS.flatMap((s) => this.save.worn(hero, s) ?? []);
+    const old = worn.find((g) => gearLine(g).slot === slot);
+    const others = worn.filter((g) => g !== old);
+    const after = here ? [...others, { ...item, plus: Math.min(MAX_PLUS, item.plus + 1) }] : [...others, item];
+    const now = shownStats(hero, level, stars, gearBonus(worn));
+    const next = shownStats(hero, level, stars, gearBonus(after));
+    const box = el("div", "armory-changes");
+    box.append(el("h3", "", here ? STRINGS.afterEnhance(Math.min(MAX_PLUS, item.plus + 1)) : old ? STRINGS.insteadOf(firstName(hero), this.nameOf(old)) : STRINGS.onHero(firstName(hero))));
+    now.forEach((stat, i) => {
+      const to = next[i]!;
+      if (to.value === stat.value) return;
+      const row = el("p", to.value > stat.value ? "is-up" : "is-down");
+      row.append(el("span", "", stat.name), el("span", "", `${stat.text} →`), el("b", "", to.text));
+      box.append(row);
+    });
+    if (box.childElementCount === 1) box.append(el("p", "", here ? STRINGS.fullyEnhanced : STRINGS.noChange));
     return box;
   }
 

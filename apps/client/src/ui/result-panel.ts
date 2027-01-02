@@ -1,4 +1,4 @@
-import type { GearDrop } from "@valorspire/game-data";
+import type { GearDrop, MaterialBag } from "@valorspire/game-data";
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
 import { firstName } from "./gains.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
@@ -25,6 +25,8 @@ export interface Result {
   first: FirstClear | null;
   /** Gear dropped by repeats. */
   found?: readonly GearDrop[];
+  /** Materials brought home by repeats, as they were paid. */
+  materials?: MaterialBag;
 }
 
 /** What every fight ends with, first clear or repeat: what it earned and where to go next. */
@@ -36,7 +38,7 @@ export function resultPanel(save: Save, result: Result, artUrl: (file: string) =
   box.append(el("h2", "result-title", title), el("p", "panel-text", message));
   const banner = levelBanner(gains);
   if (banner) box.append(banner);
-  const rewards = rewardTiles(first, result.found ?? [], artUrl);
+  const rewards = rewardTiles(first, result.found ?? [], artUrl, result.materials);
   if (rewards) box.append(rewards);
   // A lost fight earns nothing, so there is no list of zeros.
   if (gains.some((g) => g.gained > 0)) {
