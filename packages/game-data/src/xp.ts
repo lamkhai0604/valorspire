@@ -1,14 +1,14 @@
 /**
  * Hero experience from the tower (ai-workspace valorspire/Plan/HERO-XP-v0.1.md
- * and AUTO-REPEAT-v0.1.md). The owner approved the outcome shares and the
+ * and AUTO-REPEAT-v0.1.md). The owner approved the win shares and the
  * one-level reserve on 2026-12-26. All other numbers are PROVISIONAL.
  */
 import { levelCap } from "./progression.ts";
 
 export type TowerResult = "firstClear" | "repeatClear" | "loss";
 
-/** Share of a floor's experience for each result. */
-export const TOWER_XP_PCT: Readonly<Record<TowerResult, number>> = { firstClear: 100, repeatClear: 40, loss: 15 };
+/** Share of a floor's experience for each result. A defeat earns nothing (owner decision, 2027-01-01; it was 15). */
+export const TOWER_XP_PCT: Readonly<Record<TowerResult, number>> = { firstClear: 100, repeatClear: 40, loss: 0 };
 
 /** TRIAL: a hero above the floor's reference level earns 10% less per extra level, never below 5%. */
 export const OVERLEVEL_STEP_PCT = 10;

@@ -63,7 +63,7 @@ describe("auto repeat", () => {
     expect(maxHp(fifthEnd)).toBeGreaterThan(maxHp(fifthEnd - 1));
   });
 
-  it("stops at a defeat in battle 13 of 20, pays all 13 and starts no more", () => {
+  it("stops at a defeat in battle 13 of 20, pays the 12 wins and starts no more", () => {
     // A tight time limit makes a slow fight a defeat without anyone falling first.
     const heroes = squad(8);
     const limit = Math.max(...sampleBattleTicks(plan(4, 20), heroes, 60)) - 1;
@@ -79,18 +79,20 @@ describe("auto repeat", () => {
     const state = run(tight(seed!), heroes);
     expect(state.battles.slice(0, 12).every((b) => b.outcome === "win" && b.fallen.length === 0)).toBe(true);
     expect(state.battles[12]!.outcome).toBe("timeout");
-    expect(state.battles.map((b) => b.heroes[0]!.xp)).toEqual([...Array(12).fill(53), 20]);
+    expect(state.battles.map((b) => b.heroes[0]!.xp)).toEqual([...Array(12).fill(53), 0]);
     // Before battle 13 ends, the estimate matches a batch that will not fail.
     const almost = advanceAuto(tight(seed!), newAutoState(heroes), state.elapsedTicks - 1);
     expect(almost).toMatchObject({ stop: null });
     expect(estimateAutoSeconds(tight(seed!), almost, state.elapsedTicks - 1)).toBeGreaterThan(60);
   });
 
-  it("pays the smaller share for a defeat in the first battle", () => {
+  it("pays nothing for a defeat in the first battle, unless the batch started while a defeat still paid 15%", () => {
     const state = run(plan(5, 20), squad(1));
     expect(state.stop).toBe("defeat");
     expect(state.battles).toHaveLength(1);
-    expect(state.battles[0]!.heroes.map((h) => h.xp)).toEqual([90, 90, 90, 90]);
+    expect(state.battles[0]!.heroes.map((h) => h.xp)).toEqual([0, 0, 0, 0]);
+    const old = run({ ...plan(5, 20), rules: "0.16.0/3" }, squad(1));
+    expect(old.battles[0]!.heroes.map((h) => h.xp)).toEqual([90, 90, 90, 90]);
   });
 
   it("stops after a win in which someone fell", () => {

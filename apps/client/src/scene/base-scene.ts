@@ -118,6 +118,7 @@ export class BaseScene {
     for (const view of this.heroes) {
       const { state, root, body, ring } = view;
       const { walker, art } = state;
+      root.visible = !state.away;
       view.turnWait -= seconds;
       if (view.shown !== walker.facing && view.turnWait <= 0) {
         view.shown = this.calm ? walker.facing : turnTowards(view.shown, walker.facing);

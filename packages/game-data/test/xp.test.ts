@@ -7,9 +7,9 @@ const after = (hero: { level: number; xp: number }, gained: number, stars: numbe
 };
 
 describe("tower experience", () => {
-  it("matches the revised table: 100% first, 40% repeat, 15% loss", () => {
+  it("matches the revised table: 100% first, 40% repeat, nothing for a defeat", () => {
     const row = (f: number) => (["firstClear", "repeatClear", "loss"] as const).map((r) => towerXp(floorXp(f), r, 1, f));
-    expect([1, 2, 3, 4, 5].map(row)).toEqual([[100, 40, 15], [140, 56, 21], [180, 72, 27], [220, 88, 33], [260, 104, 39]]);
+    expect([1, 2, 3, 4, 5].map(row)).toEqual([[100, 40, 0], [140, 56, 0], [180, 72, 0], [220, 88, 0], [260, 104, 0]]);
   });
 
   it("gives overlevelled heroes less, down to 5%, and low-level ones the full amount", () => {
@@ -22,8 +22,9 @@ describe("tower experience", () => {
   });
 
   it("rounds once, at the end", () => {
-    expect(towerXp(100, "loss", 4, 1)).toBe(11); // 10.5 rounds up
-    expect(towerXp(140, "loss", 3, 2)).toBe(19); // 18.9
+    expect(towerXp(115, "repeatClear", 4, 1)).toBe(32); // 32.2
+    expect(towerXp(105, "repeatClear", 4, 1)).toBe(29); // 29.4
+    expect(towerXp(125, "repeatClear", 2, 1)).toBe(45);
   });
 
   it("takes a new squad to level 3 with 190 XP by clearing floors 1 to 4, then three repeats to level 4", () => {
