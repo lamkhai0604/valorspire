@@ -13,7 +13,7 @@ describe.skipIf(!TEST_DATABASE_URL)("accounts and sessions", () => {
     const token = await register(t.app, "New@Example.test");
     const me = await client(t.app, token).me();
     expect(me.resources).toEqual({ gold: 0, ore: 0 });
-    expect(me.tower).toEqual({ highestFloor: 0, nextFloor: 1, floors: 5 });
+    expect(me.tower).toEqual({ highestFloor: 0, nextFloor: 1, floors: 6 });
     expect(me.gachaUnlocked).toBe(false);
     expect(me.heroes.map((h) => [h.squadSlot, h.templateId, h.status, h.origin])).toEqual([
       [0, "H01", "ready", "STARTER"],

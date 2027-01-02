@@ -1,4 +1,4 @@
-# Battle simulator contract (engine 0.15.0)
+# Battle simulator contract (engine 0.16.0)
 
 Status: **provisional**. This describes what the code does today so reviewers can check it. Combat rules belong to the systems design review; any rule change bumps `ENGINE_VERSION`.
 
@@ -22,7 +22,7 @@ Given the same `BattleInput`, `runBattle` returns an identical result, log and h
 
 1. Survival only: if the field was cleared on the previous tick, the next wave arrives now (one wave). Then every wave whose `atTick` has come spawns, in wave order, so waves sharing a tick arrive together, including on the final tick. Waves scheduled at tick 0 arrive with the first wave.
 2. The helper joins if its `joinAtTick` has come.
-2b. Healing over time (`regen`) that is due heals, ally by ally in the same order as step 3, before anyone acts.
+2b. Healing over time (`regen`) that is due heals, ally by ally in the same order as step 3, before anyone acts. Poison that is due then bites, in the order of step 3.
 3. Squad members act in slot order (0, 1, 2, 3), then the helper, then enemies in spawn order.
 4. Check the end, loss before win: no ally standing (`alliesDown`); squad down while only the helper stands, only when `requireSquadSurvivor` is set (`squadDown`); all enemies down with no waves left (`allEnemiesDown`).
 5. If the battle has not ended and this was the last tick: survival is a win, normal is a timeout (`timeLimit`).
@@ -163,3 +163,12 @@ Added for Lyra (H07) and Aurel (H10). The eight earlier kits use none of these, 
 - **First light:** the first skill A heal of each battle adds `matkPct` to that heal.
 
 - **Auto Repeat across the upgrade:** a batch planned under rules `0.14.0/3` keeps running under 0.15, because its plan carries only 0.14 templates and those fight identically (`autoRulesFit`). Batches from older rules still end as `updated` after their last paid battle.
+
+## Poison, bosses and the winding passive (0.16)
+
+Only trial content uses these (`packages/game-data/src/trial.ts`), so no battle of floors 1-5 changed.
+
+- **Poison:** `skill.poison` is left on a target that survives the hit. The power is fixed from the caster's magic at the cast. It bites every `everyTicks`, from one interval after the cast up to and including `ticks`, against the target's magic defence at that moment. Shields absorb it and `fortify` lowers it; marks, guards, spread and crits do not apply, and it sets off no passive. One poison per unit: the same source starts it again, another source only replaces one that is not stronger. It outlives its caster. It counts as a harmful effect, so a cleanse can remove it with the beats still to come; on a tick when both happen the beat comes first. Event `poison`.
+- **Boss cycle:** `boss` on a template. Each cycle, counted from arrival, is a guard (physical damage cut by `guard.pct`), an open stage, and a charge from `chargeAt` to `impactAt` that ends in one physical hit on every living opponent, which never crits. During the charge the boss does nothing else, its action timer stands still and a stun is refused (event `resist`). Haste, slow and stun never move the cycle. Once it survives damage below `last.belowPct`, the guard ends for good, its interval becomes `last.attackIntervalTicks` and its basic attacks deal `last.atkPct`; a charge already under way keeps its time and power. Event `boss` marks each stage and when it ends.
+- **Winding:** passive `winding`. A basic attack or skill A on the same living enemy adds one turn, up to `max`, also when shields took the whole hit. Striking another enemy, also with the ultimate, the enemy's death or the hero's own death clears it. The ultimate adds `atkPct` of attack per turn when it strikes that same enemy, and spends them all. Event `wind`.
+- **Monster shield:** `bulwark` on a template. Every `cooldownTicks` from `firstUseTicks` after arrival, the monster shields itself for a share of its health. The event `ready` comes `warnTicks` earlier and names the tick on which the `shield` event follows. It costs no action, a stun does not stop it, and a new one replaces what is left of the last. It is an ordinary shield, so a dispel removes it.

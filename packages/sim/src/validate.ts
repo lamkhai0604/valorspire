@@ -42,6 +42,22 @@ export function validateTemplate(t: UnitTemplate, where: string): void {
     if (t.skill.firstUseTicks !== undefined && !inRange(t.skill.firstUseTicks, 1, 6000)) fail(`${where} ${t.id}: skill firstUseTicks must be 1-6000`);
     if (!inRange(t.skill.powerPct, 0, 10_000)) fail(`${where} ${t.id}: skill powerPct must be 0-10000`);
   }
+  if (t.skill?.poison) {
+    const { powerPct, everyTicks, ticks } = t.skill.poison;
+    if (t.skill.effect === "heal") fail(`${where} ${t.id}: a heal cannot poison`);
+    if (!inRange(powerPct, 1, 10_000) || !inRange(everyTicks, 1, 600) || !inRange(ticks, everyTicks, 6000)) fail(`${where} ${t.id}: poison numbers are out of range`);
+  }
+  if (t.bulwark) {
+    const { maxHpPct, ticks, warnTicks, cooldownTicks, firstUseTicks } = t.bulwark;
+    if (!inRange(maxHpPct, 1, 100) || !inRange(ticks, 1, cooldownTicks) || !inRange(warnTicks, 1, cooldownTicks - 1) || !inRange(firstUseTicks, warnTicks + 1, 6000)) fail(`${where} ${t.id}: shield numbers are out of range`);
+  }
+  if (t.boss) {
+    const { cycleTicks, guard, blow, last } = t.boss;
+    if (!inRange(cycleTicks, 1, 6000)) fail(`${where} ${t.id}: boss cycle must be 1-6000`);
+    if (!inRange(guard.ticks, 0, blow.chargeAt) || !inRange(blow.chargeAt, 1, blow.impactAt - 1) || !inRange(blow.impactAt, 2, cycleTicks - 1)) fail(`${where} ${t.id}: boss guard, charge and blow must follow each other within the cycle`);
+    if (!inRange(guard.pct, 0, 90) || !inRange(last.belowPct, 0, 100) || !inRange(last.attackIntervalTicks, 1, 600)) fail(`${where} ${t.id}: boss numbers are out of range`);
+    for (const pct of [blow.powerPct, last.atkPct, last.blowPct]) if (!inRange(pct, 0, 10_000)) fail(`${where} ${t.id}: boss power must be 0-10000`);
+  }
   if (t.kit) {
     for (const [slot, action] of Object.entries({ attack: t.kit.attack, a: t.kit.a, b: t.kit.b, ultimate: t.kit.ultimate })) {
       if (!inRange(action.cooldownTicks, 0, 6000)) fail(`${where} ${t.id}: ${slot} cooldown must be 0-6000`);

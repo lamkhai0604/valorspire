@@ -272,6 +272,15 @@ describe("prototype save", () => {
     expect(save.worn("H01", "weapon")).toMatchObject({ id: 1, plus: 2 });
   });
 
+  it.each(["0.0.13-placeholder/0.15.0/3", "0.0.13-placeholder/0.16.0/3"])("keeps the progress of a %s save and opens floor 6", (version) => {
+    const store = memory();
+    const hero = { level: 5, xp: 12, stars: 1, souls: 2 };
+    store.setItem("valorspire.prototype", JSON.stringify({ version, heroes: { H01: hero, H02: hero, H03: hero, H04: hero, H05: hero }, lineup: ["H01", "H02", "H04", "H03"], formation: "2-2", cleared: [1, 2, 3, 4, 5], gold: 820, shards: 20, pity: 0, wish: null, welcomeUsed: false, gear: [], nextGear: 1, materials: {}, auto: null }));
+    const save = new Save(store);
+    expect([save.highestFloor, save.gold, save.hero("H01").level, save.isCleared(6)]).toEqual([5, 820, 5, false]);
+    expect(save.firstClear(6)).toMatchObject({ gold: 180, shards: 3, souls: { H02: 1 }, gear: [{ line: "coat" }, { line: "harp" }] });
+  });
+
   it("keeps a batch running across the 0.14 to 0.15 upgrade and pays each battle once (S38-R03)", () => {
     const store = memory();
     const save = new Save(store, { cleared: [1] });

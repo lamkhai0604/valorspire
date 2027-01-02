@@ -1,5 +1,6 @@
 import type { BattleResult, KitSlot, StatusId } from "@valorspire/sim";
 import type { HeroId } from "../world/heroes.ts";
+import { STRIKE_LANES } from "./places.ts";
 import type { UnitInfo } from "./setup.ts";
 
 /** What a unit does: one of a hero's four actions, or a monster's strike. */
@@ -21,6 +22,8 @@ export interface Cue {
   /** The exact moment of the log event. */
   impact: number;
   end: number;
+  /** Which place around the target a monster takes, so that several who strike at once do not stand in each other. */
+  lane: number;
 }
 
 export interface Hit {
@@ -63,52 +66,64 @@ const SHOT: Timing = { windUp: 0.45, flight: 0.24, recover: 0.3 };
 const VOLLEY: Timing = { windUp: 0.5, flight: 0.36, recover: 0.3 };
 const TIMING: Record<HeroId, Record<KitSlot, Timing>> = {
   rhea: {
-    attack: { windUp: 0.36, flight: 0, recover: 0.36 },
-    a: { windUp: 0.42, flight: 0, recover: 0.4 },
-    b: { windUp: 0.45, flight: 0, recover: 0.4 },
-    ultimate: { windUp: 0.62, flight: 0, recover: 0.42 },
+    attack: { windUp: 0.46, flight: 0, recover: 0.52 },
+    a: { windUp: 0.54, flight: 0, recover: 0.62 },
+    b: { windUp: 0.54, flight: 0, recover: 0.66 },
+    ultimate: { windUp: 1, flight: 0, recover: 0.75 },
   },
   garrick: {
-    attack: { windUp: 0.4, flight: 0, recover: 0.42 },
-    a: { windUp: 0.3, flight: 0, recover: 0.5 },
-    b: { windUp: 0.48, flight: 0, recover: 0.48 },
-    ultimate: { windUp: 0.7, flight: 0, recover: 0.66 },
+    attack: { windUp: 0.56, flight: 0, recover: 0.6 },
+    a: { windUp: 0.5, flight: 0, recover: 0.58 },
+    b: { windUp: 0.62, flight: 0, recover: 0.7 },
+    ultimate: { windUp: 1.05, flight: 0, recover: 0.85 },
+  },
+  aurel: {
+    attack: { windUp: 0.42, flight: 0.22, recover: 0.36 },
+    a: { windUp: 0.5, flight: 0, recover: 0.55 },
+    b: { windUp: 0.5, flight: 0, recover: 0.66 },
+    ultimate: { windUp: 0.8, flight: 0, recover: 0.85 },
   },
   sylas: {
-    attack: { windUp: 0.42, flight: 0, recover: 0.36 },
-    a: { windUp: 0.52, flight: 0, recover: 0.36 },
-    b: { windUp: 0.5, flight: 0, recover: 0.36 },
-    ultimate: { windUp: 0.6, flight: 0, recover: 0.4 },
+    attack: { windUp: 0.38, flight: 0, recover: 0.46 },
+    a: { windUp: 0.46, flight: 0, recover: 0.52 },
+    b: { windUp: 0.46, flight: 0, recover: 0.54 },
+    ultimate: { windUp: 0.66, flight: 0, recover: 0.62 },
+  },
+  lyra: {
+    attack: { windUp: 0.4, flight: 0.24, recover: 0.42 },
+    a: { windUp: 0.62, flight: 0, recover: 0.62 },
+    b: { windUp: 0.54, flight: 0, recover: 0.56 },
+    ultimate: { windUp: 0.95, flight: 0, recover: 0.9 },
   },
   seraphine: {
-    attack: { windUp: 0.2, flight: 0.24, recover: 0.3 },
-    a: { windUp: 0.36, flight: 0.24, recover: 0.36 },
-    b: { windUp: 0.36, flight: 0.24, recover: 0.4 },
-    ultimate: { windUp: 0.55, flight: 0.2, recover: 0.55 },
+    attack: { windUp: 0.4, flight: 0.2, recover: 0.34 },
+    a: { windUp: 0.48, flight: 0.2, recover: 0.4 },
+    b: { windUp: 0.5, flight: 0.2, recover: 0.5 },
+    ultimate: { windUp: 0.95, flight: 0.08, recover: 0.75 },
   },
   kaelen: {
-    attack: { windUp: 0.42, flight: 0, recover: 0.42 },
-    a: { windUp: 0.46, flight: 0, recover: 0.42 },
-    b: { windUp: 0.42, flight: 0, recover: 0.6 },
-    ultimate: { windUp: 0.62, flight: 0, recover: 0.7 },
+    attack: { windUp: 0.5, flight: 0, recover: 0.55 },
+    a: { windUp: 0.5, flight: 0, recover: 0.5 },
+    b: { windUp: 0.5, flight: 0, recover: 0.62 },
+    ultimate: { windUp: 0.68, flight: 0, recover: 0.72 },
   },
   elyra: {
-    attack: { windUp: 0.17, flight: 0.18, recover: 0.2 },
-    a: { windUp: 0.5, flight: 0.13, recover: 0.24 },
-    b: { windUp: 0.27, flight: 0.2, recover: 0.24 },
-    ultimate: { windUp: 0.4, flight: 0.35, recover: 0.3 },
+    attack: { windUp: 0.42, flight: 0.18, recover: 0.4 },
+    a: { windUp: 0.58, flight: 0.13, recover: 0.45 },
+    b: { windUp: 0.54, flight: 0.2, recover: 0.45 },
+    ultimate: { windUp: 0.72, flight: 0.35, recover: 0.5 },
   },
   mira: {
-    attack: { windUp: 0.18, flight: 0.35, recover: 0.25 },
-    a: { windUp: 0.32, flight: 0, recover: 0.34 },
-    b: { windUp: 0.35, flight: 0, recover: 0.34 },
-    ultimate: { windUp: 0.45, flight: 0.4, recover: 0.5 },
+    attack: { windUp: 0.42, flight: 0.35, recover: 0.4 },
+    a: { windUp: 0.56, flight: 0, recover: 0.56 },
+    b: { windUp: 0.5, flight: 0, recover: 0.6 },
+    ultimate: { windUp: 0.78, flight: 0.4, recover: 0.7 },
   },
   corin: {
-    attack: { windUp: 0.18, flight: 0.35, recover: 0.25 },
-    a: { windUp: 0.45, flight: 0.32, recover: 0.35 },
-    b: { windUp: 0.3, flight: 0.45, recover: 0.35 },
-    ultimate: { windUp: 0.4, flight: 0.5, recover: 0.5 },
+    attack: { windUp: 0.42, flight: 0.35, recover: 0.4 },
+    a: { windUp: 0.54, flight: 0.32, recover: 0.45 },
+    b: { windUp: 0.62, flight: 0.45, recover: 0.42 },
+    ultimate: { windUp: 0.86, flight: 0.5, recover: 0.6 },
   },
 };
 
@@ -119,6 +134,9 @@ export const isCloseMove = (cue: Cue): boolean => cue.hero !== null && (CLOSE_MO
 /** Monster skills used where the monster stands, though it fights at close range. */
 const IN_PLACE: ReadonlySet<string> = new Set(["M07-S"]);
 export const isInPlace = (cue: Cue): boolean => cue.hero === null && cue.skill !== null && IN_PLACE.has(cue.skill);
+
+/** The skill whose charge an ally's basic attack sets off. */
+const ECHO = "H07-U";
 
 /** Passives answer someone else's action, so they are no action of their own. */
 const isPassive = (skill: string): boolean => skill.endsWith("-P");
@@ -148,6 +166,8 @@ export class Timeline {
   readonly counters: Array<{ at: number; from: string; to: string }> = [];
   /** Second cuts: part of the same action, so they have no pose of their own. */
   readonly cuts: Array<{ at: number; to: string }> = [];
+  /** Extra hits an ally's blow carries for Lyra: hers in the log, but no action of hers. */
+  readonly echoes: Array<{ at: number; from: string; to: string }> = [];
   /** Survival waves after the first, and the guest hero: when each unit comes onto the field. Everyone else is there from the start. */
   readonly arrivals = new Map<string, number>();
   /** When each wave came, in order. */
@@ -160,7 +180,11 @@ export class Timeline {
   private readonly statuses = new Map<string, StatusSpan[]>();
   private readonly shields = new Map<string, Array<{ at: number; shields: Array<{ skill: string; value: number; until: number }> }>>();
 
-  constructor(result: BattleResult, units: readonly UnitInfo[]) {
+  /** When ultimates are played apart from the battle clock (spotlight.ts), nothing of one shows on that clock before it lands. */
+  readonly spotlit: boolean;
+
+  constructor(result: BattleResult, units: readonly UnitInfo[], spotlit = false) {
+    this.spotlit = spotlit;
     this.units = new Map(units.map((u) => [u.uid, u]));
     const seconds = (tick: number) => tick / result.header.ticksPerSecond;
     const push = <T>(map: Map<string, T[]>, uid: string, value: T) => {
@@ -208,6 +232,7 @@ export class Timeline {
         case "skill":
           // Monsters have no cast event, so their blow is the action.
           if (e.type === "skill" && e.skill === "H06-P") this.cuts.push({ at, to: e.dst });
+          else if (e.type === "skill" && e.skill === ECHO) this.echoes.push({ at, from: e.src, to: e.dst });
           else if (e.type === "skill" && isPassive(e.skill)) this.counters.push({ at, from: e.src, to: e.dst });
           else if (!open || open.unit !== e.src || open.impact !== at) open = this.addCue(e.src, "strike", e.type === "skill" ? e.skill : null, at, e.dst);
           if (open?.unit === e.src) reach(e.dst);
@@ -225,7 +250,12 @@ export class Timeline {
         case "heal":
           // A monster's heal is its whole action, like its blow.
           if (this.units.get(e.src)?.look.type === "monster" && (!open || open.unit !== e.src || open.impact !== at)) open = this.addCue(e.src, "strike", e.skill, at);
-          reach(e.dst);
+          // Healing over time comes back later, on its own. It belongs to the cast that began it, not to whoever acted last.
+          if (open?.unit === e.src && open.impact === at) reach(e.dst);
+          else {
+            const began = this.cues.filter((c) => c.unit === e.src && c.skill === e.skill).at(-1);
+            if (began && !began.targets.includes(e.dst)) began.targets.push(e.dst);
+          }
           if (e.value > 0) this.hits.push({ target: e.dst, at, kind: "heal", value: e.value, crit: false });
           push(this.hp, e.dst, { at, hp: e.hp });
           break;
@@ -238,7 +268,7 @@ export class Timeline {
           break;
         case "status":
           // Speed changes touch both sides and are not what the action aims at.
-          if (e.status !== "haste" && e.status !== "slow" && e.status !== "fortify") reach(e.dst);
+          if ((e.status !== "haste" || e.skill === "H07-B") && e.status !== "slow" && e.status !== "fortify") reach(e.dst);
           this.endStatus(e.dst, e.status, at);
           push(this.statuses, e.dst, { status: e.status, src: e.src, skill: e.skill, from: at, until: seconds(e.until) });
           break;
@@ -256,20 +286,47 @@ export class Timeline {
     this.keepApart();
     this.hits.sort((a, b) => a.at - b.at);
     for (const cue of this.cues) cue.target = cue.targets[0] ?? cue.unit;
+    this.spreadOut();
     this.duration = seconds(result.ticks);
   }
 
-  /** A hastened hero acts before the last move has settled. The end of that move is cut short, never the blow. */
+  /** A hastened hero, or one with an ultimate ready, acts before the last move has settled. Only the time between the two blows is shared out, the blows never move. */
   private keepApart(): void {
     const last = new Map<string, Cue>();
     for (const cue of this.cues) {
+      if (this.isApart(cue)) {
+        // Its wind-up takes no battle time, so the move before it only has to be over by the blow.
+        const before = last.get(cue.unit);
+        if (before) before.end = Math.max(before.impact, Math.min(before.end, cue.impact));
+        last.set(cue.unit, cue);
+        continue;
+      }
       const before = last.get(cue.unit);
       if (before && cue.start < before.end) {
-        before.end = Math.max(before.impact + 0.06, Math.min(before.end, cue.start));
-        cue.start = Math.min(Math.max(cue.start, before.end), cue.release - 0.05);
+        // Both moves give way in proportion: one settles sooner, the other winds up faster.
+        const recover = before.end - before.impact;
+        const share = recover / (recover + cue.release - cue.start);
+        before.end = before.impact + Math.max(0.06, (cue.release - before.impact) * share);
+        cue.start = Math.min(before.end, cue.release - 0.05);
       }
       last.set(cue.unit, cue);
     }
+  }
+
+  /** Monsters on one target at the same time each take the nearest place no one else has. */
+  private spreadOut(): void {
+    const strikes = this.cues.filter((c) => c.hero === null && !isInPlace(c) && this.units.get(c.unit)!.melee).sort((a, b) => a.start - b.start);
+    strikes.forEach((cue, i) => {
+      const taken = new Set(strikes.slice(0, i).filter((c) => c.target === cue.target && c.end > cue.start).map((c) => c.lane));
+      const home = this.units.get(cue.unit)!.home.y - this.units.get(cue.target)!.home.y;
+      const open = STRIKE_LANES.map((_, lane) => lane).filter((lane) => !taken.has(lane));
+      // The front row fills first; within a row, the place on its own side.
+      cue.lane = open.sort((a, b) => Math.floor(a / 3) - Math.floor(b / 3) || Math.abs(STRIKE_LANES[a]!.down - home) - Math.abs(STRIKE_LANES[b]!.down - home))[0] ?? 0;
+    });
+  }
+
+  private isApart(cue: Cue): boolean {
+    return this.spotlit && cue.move === "ultimate";
   }
 
   private endStatus(uid: string, status: StatusId, at: number): void {
@@ -284,7 +341,7 @@ export class Timeline {
     const far = aim !== undefined && Math.abs(aim.home.x - unit.home.x) > FAR;
     const { windUp, flight, recover } = hero && move !== "strike" ? TIMING[hero][move] : skill && IN_PLACE.has(skill) ? VOLLEY : unit.melee ? (far ? FAR_STRIKE : STRIKE) : skill ? VOLLEY : SHOT;
     const release = impact - flight;
-    const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover };
+    const cue: Cue = { unit: uid, hero, move, skill, target: uid, targets: [], start: release - windUp, release, impact, end: impact + recover, lane: 0 };
     this.cues.push(cue);
     return cue;
   }
@@ -297,7 +354,7 @@ export class Timeline {
   /** What a unit is doing at `t`. A unit that dies stops, even in the middle of a wind-up. */
   cueAt(uid: string, t: number): Cue | null {
     if (t >= (this.deaths.get(uid) ?? Infinity)) return null;
-    return this.cues.find((c) => c.unit === uid && t >= c.start && t < c.end) ?? null;
+    return this.cues.find((c) => c.unit === uid && t >= (this.isApart(c) ? c.impact : c.start) && t < c.end) ?? null;
   }
 
   hpAt(uid: string, t: number): number {

@@ -117,6 +117,7 @@ export const FIRST_CLEAR_GEAR: Readonly<Record<number, readonly GearDrop[]>> = {
   3: [{ line: "plate", rarity: "common" }, { line: "vigor", rarity: "rare" }],
   4: [{ line: "robe", rarity: "rare" }, { line: "might", rarity: "rare" }],
   5: [{ line: "greatsword", rarity: "rare" }, { line: "ward", rarity: "epic" }],
+  6: [{ line: "coat", rarity: "common" }, { line: "harp", rarity: "common" }],
 };
 
 /** Chance that a repeated win drops one piece, and how rare it is, in per cent. */

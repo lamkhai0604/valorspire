@@ -1,7 +1,7 @@
 import { placeholderData } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import type { UnitInfo } from "../battle/setup.ts";
-import { bannerAt, type Cue, type Timeline } from "../battle/timeline.ts";
+import { type Cue, type Timeline } from "../battle/timeline.ts";
 import { HEROES } from "../world/heroes.ts";
 import { el, portrait, setText } from "./dom.ts";
 import { HERO_PROFILES, ultimateName } from "./hero-card.ts";
@@ -107,8 +107,9 @@ export class BattleHud {
     for (const [value, button] of this.speeds) button.setAttribute("aria-pressed", String(value === speed));
   }
 
-  update(timeline: Timeline, t: number): void {
-    this.announce(timeline, t);
+  /** `ultimate` is the one on stage right now, and how far it is (0..1). */
+  update(timeline: Timeline, t: number, ultimate: { cue: Cue; k: number } | null): void {
+    this.announce(ultimate);
     if (this.survival) {
       const wave = timeline.waves.filter((at) => at <= t).length;
       setText(this.survival.line, `${STRINGS.wave(Math.max(1, wave), this.survival.waves)} · ${STRINGS.holdOut(Math.max(0, this.survival.seconds - t))}`);
@@ -129,9 +130,7 @@ export class BattleHud {
   }
 
   /** The banner that names an ultimate slides in just before it lands. */
-  private announce(timeline: Timeline, t: number): void {
-    // An ultimate can end the fight; the clock then stops, and its banner must not stay.
-    const now = t < timeline.duration ? bannerAt(timeline, t) : null;
+  private announce(now: { cue: Cue; k: number } | null): void {
     this.banner.hidden = now === null;
     if (!now) return;
     const { cue, k } = now;

@@ -9,12 +9,6 @@ export const STRINGS = {
   hint: "Tap a path to walk. Tap a building to visit it.",
   party: "Party",
   close: "Close",
-  lookTitle: "In battle",
-  lookNow: "Now",
-  lookOff: "Taken off",
-  lookWith: "With this piece",
-  lookLoading: "Drawing the battle look…",
-  lookMissing: "The battle look could not be drawn here.",
   loading: "Opening the gates…",
   artMissing: "The game art is missing",
   artMissingHelp: "Run npm run art:sync -- <path to ai-workspace>, then reload the page.",
@@ -120,7 +114,7 @@ export const STRINGS = {
     pounce: { here: "Wolf target", note: "Pounces on the last hero of the front rank." },
     volley: { here: "Volley", note: "Volley hits everyone in the rear rank." },
   },
-  moreFloors: "Floor 6 and above are not in this prototype yet.",
+  moreFloors: "Floor 7 and above are not in this prototype yet.",
   autoRepeat: "Auto Repeat",
   battles: "Number of battles",
   startRepeat: "Start repeating",
@@ -197,7 +191,7 @@ export const STRINGS = {
   notOpen: "Not available in this prototype yet.",
 } as const;
 
-const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost", 4: "Rootbound Shrine", 5: "Astral Court" };
+const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost", 4: "Rootbound Shrine", 5: "Astral Court", 6: "Goblin Ambush" };
 export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 
 /** What each hero says when their name is called. */
@@ -209,11 +203,13 @@ export const HERO_ANSWER: Record<HeroId, string> = {
   rhea: "Three notes. I heard them. I am coming.",
   garrick: "Took you long enough. Now, which wall needs holding?",
   sylas: "You said it out loud. How careless. I like you.",
+  lyra: "There. Someone finally kept the beat.",
   seraphine: "Late frost. Even forgotten bulbs come up again.",
+  aurel: "I kept the lamp lit. You are not late.",
 };
 
 /** Fixed classes from the hero registry. */
-export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker", sylas: "Assassin", seraphine: "Mage" };
+export const HERO_CLASS_TEXT: Record<HeroId, string> = { kaelen: "Tanker", elyra: "Archer", mira: "Healer", corin: "Mage", rhea: "Warrior", garrick: "Tanker", sylas: "Assassin", lyra: "Support", seraphine: "Mage", aurel: "Healer" };
 
 export interface BuildingText {
   name: string;
@@ -222,7 +218,7 @@ export interface BuildingText {
 
 /** What each building is for, from the GDD v0.3 and owner decisions D2 and D3. */
 export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
-  tower_gate: { name: "Tower Gate", summary: "The way into the hundred-floor Spire. Floors 1 to 5 open first." },
+  tower_gate: { name: "Tower Gate", summary: "The way into the hundred-floor Spire. Floors 1 to 6 open first." },
   great_hall: { name: "Great Hall", summary: "Check your climb and ready the squad before a battle." },
   inn: { name: "Inn", summary: "Home for all your heroes. Four of them keep you company outside, and the rest relax in here." },
   training_hall: { name: "Training Hall", summary: "Spend what you bring back from the dungeons to strengthen your heroes." },
