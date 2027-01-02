@@ -92,6 +92,7 @@ const FILES: Record<string, string> = {
   "goblin-guard.webp": "Monster/M05-Goblin-Guard/M05.webp",
   "goblin-shaman.webp": "Monster/M06-Goblin-Shaman/M06.webp",
   "goblin-chieftain.webp": "Monster/M07-Goblin-Chieftain/M07.webp",
+  "venom-sac.webp": "Monster/P1/F07-Venom-Sac-Game.webp",
   "floor-1.webp": "Map/Tower/F01-Game.webp",
   "floor-2.webp": "Map/Tower/F02-Game.webp",
   "floor-3.webp": "Map/Tower/F03-Game.webp",

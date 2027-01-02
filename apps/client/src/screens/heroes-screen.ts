@@ -1,4 +1,4 @@
-import { GEAR_SLOTS, gainXp, levelCap, nextStar, placeholderData, xpToNext } from "@valorspire/game-data";
+import { GEAR_SLOTS, gainXp, gearName, levelCap, nextStar, placeholderData, xpToNext } from "@valorspire/game-data";
 import type { Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { el, picture, press } from "../ui/dom.ts";
@@ -128,7 +128,7 @@ export class HeroesScreen implements Screen {
     line.append(el("span", "heroes-stars", stars(shown)));
     const text = el("div", "");
     text.append(el("h2", "heroes-name", heroArt(id).name), line);
-    this.stage.querySelector(".heroes-plate")!.replaceChildren(text, ...(this.save.lineup.includes(id) ? [this.key(press("heroes-find", STRINGS.findOnMap, () => this.actions.find(hero)), "find")] : [el("span", "heroes-resting", STRINGS.atTheInn)]));
+    this.stage.querySelector(".heroes-plate")!.replaceChildren(text, ...(this.save.restLeft(id) > 0 ? [el("span", "heroes-resting is-hurt", STRINGS.atInfirmary(STRINGS.duration(this.save.restLeft(id))))] : this.save.lineup.includes(id) ? [this.key(press("heroes-find", STRINGS.findOnMap, () => this.actions.find(hero)), "find")] : [el("span", "heroes-resting", STRINGS.inReserve)]));
   }
 
   private drawInfo(): void {
@@ -173,7 +173,17 @@ export class HeroesScreen implements Screen {
       row.append(el("b", "", stat.name), track, value);
       return row;
     });
-    const gear = this.key(press("heroes-gear", [...GEAR_SLOTS.map((slot) => gearTile(slot, this.save.worn(id, slot))), el("span", "", STRINGS.equipment)], () => this.actions.equip(id)), "gear");
+    // Only a summary: what the hero wears is changed in the armory.
+    const gear = el("div", "heroes-gear");
+    for (const slot of GEAR_SLOTS) {
+      const item = this.save.worn(id, slot);
+      const tile = gearTile(slot, item);
+      tile.title = item ? gearName(item) : `${STRINGS.slots[slot]}: ${STRINGS.emptySlot}`;
+      tile.setAttribute("role", "img");
+      tile.setAttribute("aria-label", tile.title);
+      gear.append(tile);
+    }
+    gear.append(this.key(press("panel-close", STRINGS.manageGear, () => this.actions.equip(id)), "gear"));
     return [level, ...rows, gear, el("p", "heroes-place", HERO_PROFILES[HERO_FOR_TEMPLATE[id]!].place)];
   }
 

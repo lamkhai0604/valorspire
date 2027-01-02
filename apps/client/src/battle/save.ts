@@ -19,6 +19,7 @@ import {
   estimateAutoSeconds,
   gainXp,
   gearBonus,
+  infirmarySeconds,
   gearDrop,
   heroAppearance,
   APPEARANCE_RULES,
@@ -46,11 +47,14 @@ import {
   type SummonSize,
   type SummonedHero,
 } from "@valorspire/game-data";
+import { sceneFor, type SceneId } from "../story/scenes.ts";
 import { DEFAULT_FORMATION, TICKS_PER_SECOND, isFormation, type BattleResult, type FormationId, type SquadMember, type StatBonus } from "@valorspire/sim";
 
 export interface SavedHero extends HeroXp {
   stars: number;
   souls: number;
+  /** Milliseconds since 1970 until which the hero rests at the Infirmary. */
+  restUntil?: number;
 }
 
 export interface FirstClear {
@@ -127,12 +131,16 @@ interface SaveData {
   /** Floor materials. Saves from before them get what their cleared floors paid. */
   materials: MaterialBag;
   auto: AutoRun | null;
+  /** Talks already shown or skipped. Missing in saves from before them. */
+  scenes?: SceneId[];
+  /** The talk a first win has earned and the player has not seen yet. */
+  sceneDue?: SceneId | null;
 }
 
 const KEY = "valorspire.prototype";
 const VERSION = `${placeholderData.dataVersion}/${AUTO_RULES}`;
 /** These versions differ from now only in formations, monsters and combat, so their progress is kept. */
-const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3", "0.0.11-placeholder/0.11.0/3", "0.0.11-placeholder/0.12.0/3", "0.0.12-placeholder/0.13.0/3", "0.0.13-placeholder/0.14.0/3", "0.0.13-placeholder/0.15.0/3", "0.0.13-placeholder/0.16.0/3"]);
+const EARLIER = new Set(["0.0.6-placeholder/0.6.0/3", "0.0.6-placeholder/0.7.0/3", "0.0.7-placeholder/0.8.0/3", "0.0.8-placeholder/0.9.0/3", "0.0.9-placeholder/0.10.0/3", "0.0.10-placeholder/0.11.0/3", "0.0.11-placeholder/0.11.0/3", "0.0.11-placeholder/0.12.0/3", "0.0.12-placeholder/0.13.0/3", "0.0.13-placeholder/0.14.0/3", "0.0.13-placeholder/0.15.0/3", "0.0.13-placeholder/0.16.0/3", "0.0.14-placeholder/0.16.0/3"]);
 const STARTERS = placeholderData.starterSquad;
 const startLineup = () => [...STARTERS].sort((a, b) => a.slot - b.slot).map((m) => m.templateId);
 
@@ -208,6 +216,23 @@ export class Save {
 
   get materials(): MaterialBag {
     return this.data.materials;
+  }
+
+  /** The talk before a floor's first fight, or null once it was shown or the floor is cleared. A lost fight does not bring it back. */
+  sceneBefore(floor: number): SceneId | null {
+    const id = this.isCleared(floor) ? null : sceneFor(floor, "before");
+    return id && !this.data.scenes?.includes(id) ? id : null;
+  }
+
+  /** The talk after the last first win, until it is seen. It waits through a reload. */
+  get sceneDue(): SceneId | null {
+    return this.data.sceneDue ?? null;
+  }
+
+  sceneSeen(id: SceneId): void {
+    this.data.scenes = [...new Set([...(this.data.scenes ?? []), id])];
+    if (this.data.sceneDue === id) this.data.sceneDue = null;
+    this.write();
   }
 
   get highestFloor(): number {
@@ -290,13 +315,15 @@ export class Save {
   }
 
   /** Records a fight on a floor that was not cleared yet. Repeats go through `startAuto`, which takes real time. */
-  settle(floorNumber: number, outcome: BattleResult["outcome"]): { gains: HeroGain[]; first: FirstClear | null } {
+  /** `fallen` and `endsAt` come from the battle: whoever fell, also in a win, rests from its end. */
+  settle(floorNumber: number, outcome: BattleResult["outcome"], fallen: readonly string[] = [], endsAt = Date.now()): { gains: HeroGain[]; first: FirstClear | null } {
     const floor = placeholderData.floors[floorNumber - 1]!;
     const first = outcome === "win" && !this.isCleared(floorNumber);
     const paid = first ? this.firstClear(floorNumber) : null;
     if (first) {
       const { gold, souls, shards, gear, materials } = firstClearOf(floorNumber);
       this.data.cleared.push(floorNumber);
+      this.data.sceneDue = sceneFor(floorNumber, "after");
       this.data.gold += gold;
       this.data.materials = addMaterials(this.data.materials, materials);
       this.data.shards += shards;
@@ -311,6 +338,7 @@ export class Save {
       const share = first ? "firstClear" : outcome === "win" ? "repeatClear" : "loss";
       const { level, xp, credited } = gainXp(before, towerXp(floor.xp, share, before.level, floor.xpReferenceLevel), before.stars);
       this.data.heroes[templateId] = { ...before, level, xp };
+      if (fallen.includes(templateId)) this.sendToInfirmary(templateId, before.level, endsAt);
       return { templateId, stars: before.stars, gained: credited, before, after: { level, xp } };
     });
     this.write();
@@ -325,6 +353,28 @@ export class Save {
   hasGuest(floorNumber: number): boolean {
     const helper = placeholderData.floors[floorNumber - 1]?.helper;
     return helper !== undefined && !this.isCleared(floorNumber) && !this.lineup.includes(helper.member.templateId);
+  }
+
+  // Infirmary
+
+  /** The prototype has no Infirmary upgrades yet, so it stays at level 1. */
+  private sendToInfirmary(templateId: string, level: number, from: number): void {
+    this.data.heroes[templateId] = { ...this.hero(templateId), restUntil: from + infirmarySeconds(level, 1) * 1000 };
+  }
+
+  /** Seconds a hero still rests, 0 when ready. */
+  restLeft(templateId: string, now = Date.now()): number {
+    return Math.max(0, Math.ceil(((this.data.heroes[templateId]?.restUntil ?? 0) - now) / 1000));
+  }
+
+  /** Everyone at the Infirmary, the first to recover on top. */
+  resting(now = Date.now()): string[] {
+    return Object.keys(this.data.heroes).filter((id) => this.restLeft(id, now) > 0).sort((a, b) => this.restLeft(a, now) - this.restLeft(b, now));
+  }
+
+  /** A battle needs the whole squad on its feet, as on the server. */
+  squadReady(now = Date.now()): boolean {
+    return this.lineup.every((id) => this.restLeft(id, now) === 0);
   }
 
   owns(templateId: string): boolean {
@@ -488,7 +538,7 @@ export class Save {
   }
 
   startAuto(floor: number, requested: number, seed: number, now: number): void {
-    if (this.autoActive || this.reservesFull || !this.isCleared(floor)) return;
+    if (this.autoActive || this.reservesFull || !this.isCleared(floor) || !this.squadReady(now)) return;
     const { plan, squad } = this.planAuto(floor, requested, seed);
     this.data.auto = { plan, squad, state: newAutoState(squad), found: [], materials: {}, loot: lootFor(floor), looks: this.looks, lookRules: APPEARANCE_RULES, startedAt: now };
     this.write();
@@ -528,6 +578,12 @@ export class Save {
     this.data.materials = addMaterials(this.data.materials, ...won);
     run.state = state;
     for (const h of state.heroes) this.data.heroes[h.id] = { ...this.hero(h.id), level: h.level, xp: h.xp };
+    // Anyone who fell in the last battle rests from its end, however late the player comes back.
+    if (state.stop !== null && state.endTick !== null) {
+      const last = state.battles.at(-1);
+      const end = run.startedAt + (state.endTick / TICKS_PER_SECOND) * 1000;
+      for (const id of last?.fallen ?? []) this.sendToInfirmary(id, last!.heroes.find((h) => h.id === id)!.from, end);
+    }
     this.write();
   }
 }

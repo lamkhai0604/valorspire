@@ -135,9 +135,9 @@ export function fightPose(unit: UnitInfo, timeline: Timeline, positions: (uid: s
 
 function travel(unit: UnitInfo, at: Point, walked: number, k: number): Pose {
   if (unit.look.type === "hero") return { ...still(at), clip: "walk", progress: walked };
-  const { bounds: { count, lift }, runs } = MONSTERS[unit.look.monster];
+  const { bounds: { count, lift }, runs, crawls } = MONSTERS[unit.look.monster];
   const hop = (k * count) % 1;
-  if (runs) return { ...still(at), clip: "leap", lift: Math.abs(Math.sin(k * count * Math.PI)) * lift, tilt: Math.sin(k * count * Math.PI) * 0.05 };
+  if (runs) return { ...still(at), clip: crawls ? "stand" : "leap", lift: Math.abs(Math.sin(k * count * Math.PI)) * lift, tilt: Math.sin(k * count * Math.PI) * 0.05 };
   return { ...still(at), clip: hop < 0.25 || hop > 0.9 ? "crouch" : "leap", lift: Math.sin(clamp01((hop - 0.25) / 0.65) * Math.PI) * lift };
 }
 
@@ -170,7 +170,7 @@ function act(unit: UnitInfo, cue: Cue, from: Point, target: Point, t: number): P
     const far = isFar(unit, reach);
     if (t < cue.impact) {
       const k = clamp01((windUp - 0.3) / 0.7);
-      return { ...base, ...lerp(from, reach, far ? (3 * k + ease(k)) / 4 : ease(k)), clip: "crouch", lift: Math.sin(k * Math.PI) * monster.strikeLift };
+      return { ...base, ...lerp(from, reach, far ? (3 * k + ease(k)) / 4 : ease(k)), clip: monster.crawls ? "stand" : "crouch", lift: Math.sin(k * Math.PI) * monster.strikeLift };
     }
     const k = far ? clamp01((after - 0.1) / 0.9) : clamp01((after - 0.35) / 0.65);
     return { ...base, ...lerp(reach, from, far ? (3 * k + ease(k)) / 4 : ease(k)), clip: k === 0 ? "leap" : "stand", lift: Math.abs(Math.sin(k * 2 * Math.PI)) * 5 };

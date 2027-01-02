@@ -18,6 +18,8 @@ export interface HeroState {
   walker: Walker;
   /** Seconds until this hero strolls on its own. */
   restLeft: number;
+  /** At the Infirmary, so not on the square. */
+  away: boolean;
 }
 
 export type Pick = { type: "hero"; hero: HeroState } | { type: "building"; building: Building } | { type: "ground"; point: Point };
@@ -35,19 +37,29 @@ export class BaseWorld {
   constructor(opts: { random?: () => number; strolling?: boolean } = {}) {
     this.random = opts.random ?? Math.random;
     this.strolling = opts.strolling ?? true;
-    this.heroes = HEROES.slice(0, SQUAD_SIZE).map((art, i) => ({ art, walker: new Walker(snapToPath(GRAPH, art.start).point, art.startFacing), restLeft: 3 + i * 2 }));
+    this.heroes = HEROES.slice(0, SQUAD_SIZE).map((art, i) => ({ art, walker: new Walker(snapToPath(GRAPH, art.start).point, art.startFacing), restLeft: 3 + i * 2, away: false }));
   }
 
-  /** Only the main squad is outside; everyone else rests at the Inn. A newcomer appears where the hero it replaced stood. */
+  /** Only the main squad is outside; everyone else is at home in the Heroes house. A newcomer appears where the hero it replaced stood. */
   setSquad(ids: readonly HeroId[]): void {
     const free = this.heroes.filter((h) => !ids.includes(h.art.id));
     this.heroes = ids.map((id) => {
       const here = this.heroes.find((h) => h.art.id === id);
       if (here) return here;
       const spot = free.shift()!.walker;
-      return { art: HEROES.find((h) => h.id === id)!, walker: new Walker(spot.position, spot.facing), restLeft: 3 + this.random() * 5 };
+      return { art: HEROES.find((h) => h.id === id)!, walker: new Walker(spot.position, spot.facing), restLeft: 3 + this.random() * 5, away: false };
     });
     if (!ids.includes(this.selected)) this.selected = ids[0]!;
+  }
+
+  /** Heroes who fell are inside the Infirmary. They come back out at its door. */
+  setAway(ids: ReadonlySet<HeroId>): void {
+    for (const hero of this.heroes) {
+      const away = ids.has(hero.art.id);
+      if (away && !hero.away) hero.walker = new Walker(NODES.infirmary_foot, "S");
+      hero.away = away;
+    }
+    if (this.selectedHero.away) this.selected = (this.heroes.find((h) => !h.away) ?? this.heroes[0]!).art.id;
   }
 
   get selectedHero(): HeroState {
@@ -55,7 +67,8 @@ export class BaseWorld {
   }
 
   pick(p: Point): Pick {
-    const hero = [...this.heroes]
+    const hero = this.heroes
+      .filter((h) => !h.away)
       .sort((a, b) => b.walker.position.y - a.walker.position.y)
       .find(({ walker: { position: f } }) => Math.abs(p.x - f.x) <= HERO_BODY.halfWidth && p.y >= f.y - HERO_BODY.height && p.y <= f.y + HERO_BODY.below);
     if (hero) return { type: "hero", hero };
@@ -76,7 +89,7 @@ export class BaseWorld {
       this.makeRoom(hero);
       return;
     }
-    const others = this.heroes.filter((h) => h !== hero).map((h) => h.walker.destination);
+    const others = this.heroes.filter((h) => h !== hero && !h.away).map((h) => h.walker.destination);
     const crowded = (at: Point) => others.some((o) => tooClose(o, at));
     while (path.length > 0 && crowded(path[path.length - 1]!)) path = trimPath(from, path, 10);
     hero.walker.follow(path, arrivalFacing);
@@ -85,7 +98,7 @@ export class BaseWorld {
   /** Anyone standing at, or heading to, the chosen hero's destination walks to a free landmark instead. */
   private makeRoom(hero: HeroState): void {
     for (const other of this.heroes) {
-      if (other === hero || !tooClose(other.walker.destination, hero.walker.destination)) continue;
+      if (other === hero || other.away || !tooClose(other.walker.destination, hero.walker.destination)) continue;
       const taken = this.heroes.filter((h) => h !== other).map((h) => h.walker.destination);
       const free = Object.values(NODES).filter((n) => !taken.some((t) => tooClose(t, n)));
       const next = free[Math.floor(this.random() * free.length)];
@@ -100,7 +113,7 @@ export class BaseWorld {
   update(seconds: number): void {
     for (const hero of this.heroes) {
       hero.walker.update(seconds);
-      if (!this.strolling || hero.art.id === this.selected || hero.walker.walking) continue;
+      if (hero.away || !this.strolling || hero.art.id === this.selected || hero.walker.walking) continue;
       hero.restLeft -= seconds;
       if (hero.restLeft > 0) continue;
       hero.restLeft = 4 + this.random() * 6;

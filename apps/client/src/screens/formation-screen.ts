@@ -42,12 +42,17 @@ export class FormationScreen implements Screen {
   private readonly order: string[];
   /** What the enemies on this floor do to certain places. */
   private readonly threats: ReadonlySet<Threat>;
+  private readonly confirm: HTMLButtonElement;
+  /** Only a fight needs everyone on their feet; the squad itself can be edited at any time. */
+  private readonly fights: boolean;
+  private sinceTick = 1;
   private shape: FormationId;
   private chosen: number | null = null;
 
   constructor(stage: Stage, save: Save, floor: number | null, actions: { leave(): void; fight(): void }) {
     this.save = save;
     this.artUrl = stage.artUrl;
+    this.fights = floor !== null;
     this.order = [...save.lineup, ...save.reserve.filter((id) => id in HERO_FOR_TEMPLATE)];
     this.shape = save.formation;
     this.threats = new Set(floor === null ? [] : placeholderData.floors[floor - 1]!.encounter.waves.flatMap((w) => w.enemies.flatMap((e) => threatOf(e.templateId) ?? [])));
@@ -65,13 +70,13 @@ export class FormationScreen implements Screen {
     if (floor !== null) middle.append(this.enemyField(floor), this.enemyCard(floor));
 
     this.say.setAttribute("aria-live", "polite");
-    const confirm = press("panel-main", floor === null ? STRINGS.save : STRINGS.fight, () => {
+    this.confirm = press("panel-main", floor === null ? STRINGS.save : STRINGS.fight, () => {
       if (!save.setLineup(this.order.slice(0, save.lineup.length), this.shape)) return;
       if (floor === null) actions.leave();
       else actions.fight();
     });
     const buttons = el("div", "panel-buttons");
-    buttons.append(press("panel-close", STRINGS.back, () => actions.leave()), confirm);
+    buttons.append(press("panel-close", STRINGS.back, () => actions.leave()), this.confirm);
     const bar = el("footer", "formation-bar");
     bar.append(this.bench, this.say, buttons);
 
@@ -192,6 +197,7 @@ export class FormationScreen implements Screen {
     );
 
     const names = [...STRINGS.ranks].reverse();
+    this.sinceTick = 1;
     this.board.replaceChildren(...names.map((name, column) => el("span", column === 2 ? "board-rank is-front" : "board-rank", name)));
     for (let i = 0; i < 9; i++) {
       const slot = cells.findIndex((c) => c.row * 3 + c.column === i);
@@ -201,6 +207,7 @@ export class FormationScreen implements Screen {
       }
       const id = this.order[slot]!;
       const label = el("span", "board-label", `${firstName(id)} · ${STRINGS.level(this.save.hero(id).level)}`);
+      if (this.save.restLeft(id) > 0) label.append(this.clockFor(id));
       const place = names[cells[slot]!.column]!;
       const threat = [...this.threats].find((x) => threatened(x, this.shape).includes(slot));
       if (threat) this.board.append(heroButton(slot, "board-cell is-open", [this.figure(id), el("span", "board-threat", STRINGS.threats[threat].here), label], `${place}, ${STRINGS.threats[threat].here}`));
@@ -212,13 +219,33 @@ export class FormationScreen implements Screen {
       const { level, stars } = this.save.hero(id);
       const text = el("span", "bench-text");
       text.append(el("b", "", firstName(id)), el("small", "", `${HERO_CLASS_TEXT[HERO_FOR_TEMPLATE[id]!]} · ${STRINGS.level(level)} · ${"★".repeat(stars)}`));
+      if (this.save.restLeft(id) > 0) text.append(this.clockFor(id));
       return heroButton(size + i, "bench-hero", [picture("gain-face", this.artUrl(heroArt(id).portrait)), text], STRINGS.reserveHeroes);
     });
     this.bench.replaceChildren(el("span", "bench-title", STRINGS.reserveHeroes), ...(cards.length > 0 ? cards : [el("span", "bench-empty", STRINGS.reserveEmpty)]));
     if (focused) this.root.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus();
   }
 
-  update(): void {}
+  private clockFor(id: string): HTMLElement {
+    const clock = el("span", "rest-clock");
+    clock.dataset.rest = id;
+    return clock;
+  }
+
+  /** Once a second: how long the wounded still rest, and whether the squad can fight. */
+  update(seconds: number): void {
+    this.sinceTick += seconds;
+    if (this.sinceTick < 1) return;
+    this.sinceTick = 0;
+    for (const clock of this.root.querySelectorAll<HTMLElement>("[data-rest]")) {
+      const left = this.save.restLeft(clock.dataset.rest!);
+      if (left === 0) clock.remove();
+      else setText(clock, STRINGS.duration(left));
+    }
+    const hurt = this.fights ? this.order.slice(0, this.save.lineup.length).filter((id) => this.save.restLeft(id) > 0) : [];
+    this.confirm.disabled = hurt.length > 0;
+    if (hurt.length > 0 && this.chosen === null) setText(this.say, STRINGS.squadResting(hurt.map(firstName)));
+  }
 
   resize(): void {}
 

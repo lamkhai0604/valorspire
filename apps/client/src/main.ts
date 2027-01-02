@@ -15,6 +15,8 @@ import { EquipScreen } from "./screens/equip-screen.ts";
 import { FormationScreen } from "./screens/formation-screen.ts";
 import { HeroesScreen } from "./screens/heroes-screen.ts";
 import type { Screen, Stage } from "./screens/screen.ts";
+import { StoryScreen } from "./screens/story-screen.ts";
+import { floorOf, type SceneId } from "./story/scenes.ts";
 import { SummonScreen } from "./screens/summon-screen.ts";
 import type { Speed } from "./ui/battle-hud.ts";
 import { showNotice } from "./ui/hud.ts";
@@ -91,12 +93,27 @@ async function start(): Promise<void> {
     save.startAuto(floor, battles, crypto.getRandomValues(new Uint32Array(1))[0]!, Date.now());
     showAuto(floor);
   };
-  const afterBattle = (floor: number, speed: Speed): ResultActions => ({ leave: goHome, again: () => fight(floor, speed), prepare: (n) => prepare(n, speed), repeat });
+  /** Shows a talk once, then goes on to where the player was heading. */
+  const tell = (id: SceneId | null, go: () => void) => {
+    if (!id) return go();
+    show(STRINGS.floor(floorOf(id)), () => new StoryScreen(context, id, () => {
+      save.sceneSeen(id);
+      go();
+    }));
+  };
+  /** Whatever the player picks after a first win, the talk comes first. */
+  const afterBattle = (floor: number, speed: Speed): ResultActions => ({
+    leave: () => tell(save.sceneDue, goHome),
+    again: () => tell(save.sceneDue, () => fight(floor, speed)),
+    prepare: (n) => tell(save.sceneDue, () => prepare(n, speed)),
+    repeat: (n, battles) => tell(save.sceneDue, () => repeat(n, battles)),
+  });
   const showAuto = (floor: number) => show(STRINGS.floor(floor), () => new AutoWatchScreen(context, battleArt, save, afterBattle(floor, 1)));
   const showBattle = (floor: number, speed: Speed) => show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, (next) => afterBattle(floor, next)));
   /** A cleared floor is a batch of one, on the same clock as every repeat. */
-  const fight = (floor: number, speed: Speed) => (save.isCleared(floor) ? repeat(floor, 1) : showBattle(floor, speed));
-  showBase();
+  const fight = (floor: number, speed: Speed) => (!save.squadReady() ? prepare(floor, speed) : save.isCleared(floor) ? repeat(floor, 1) : tell(save.sceneBefore(floor), () => showBattle(floor, speed)));
+  // The game was closed before the talk was seen.
+  tell(save.sceneDue, goHome);
 
   app.renderer.on("resize", (width: number, height: number) => screen?.resize(width, height));
   // Cap the step so nothing jumps after the tab was in the background.

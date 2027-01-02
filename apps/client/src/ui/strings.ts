@@ -19,6 +19,8 @@ export const STRINGS = {
   floor: (n: number) => `Floor ${n}`,
   speed: "Battle speed",
   skip: "Skip",
+  next: "Next",
+  continue: "Continue",
   leave: "Leave",
   victory: "Victory",
   defeat: "Defeat",
@@ -34,15 +36,14 @@ export const STRINGS = {
   reachedLevel: (name: string, level: number) => `${name} reached level ${level}`,
   rewardsTitle: "First clear rewards",
   foundTitle: "Found in these battles",
-  goldTile: (n: number) => `${n} gold`,
-  shardsTile: (n: number) => `${n} Name Shards`,
+  shardsName: "Name Shards",
   materialCount: (n: number, name: string) => `${n} ${name}`,
   repeatMaterials: (words: string, gearPct: number) => `Each win: ${words}, ${gearPct}% gear chance. None on a loss.`,
   materialsTitle: "Materials",
   materialsNote: "Earned on floors. The forge that turns them into new gear opens in a later update.",
   materialsEmpty: "None yet. Floors give materials on the first clear and on every repeated win.",
   materialUse: (use: string) => `For ${use.toLowerCase()}`,
-  soulTile: (name: string, n: number) => `${n} ${name} Soul${n === 1 ? "" : "s"}`,
+  soulName: (name: string, n: number) => `${name} Soul${n === 1 ? "" : "s"}`,
   joinsTile: (name: string) => `${name} joins you`,
   tryAgain: "Try again",
   gainedXp: (n: number) => `+${n} XP`,
@@ -98,7 +99,12 @@ export const STRINGS = {
   clearFloor: (n: number) => `Clear floor ${n}`,
   rarity: { common: "Common", rare: "Rare", epic: "Epic" },
   skillGroups: { active: "Active", passive: "Passive", talent: "Talent" },
-  atTheInn: "Resting at the Inn",
+  inReserve: "In reserve",
+  atInfirmary: (time: string) => `At the Infirmary · ${time}`,
+  restLeft: (time: string) => `Ready in ${time}`,
+  everyoneWell: "Everyone is on their feet.",
+  squadResting: (names: readonly string[]) => `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are` : `${names[0]} is`} resting at the Infirmary. Wait, or choose someone else.`,
+  noXpOnDefeat: "A defeat earns no XP.",
   heroTabs: { stats: "Stats", skills: "Skills", story: "Story" },
   findOnMap: "Find on map",
   carries: "Carries",
@@ -129,9 +135,23 @@ export const STRINGS = {
   equipShort: "Equip",
   slots: { weapon: "Weapon", armor: "Armor", charm: "Charm" },
   gearStats: { hp: "Health", atk: "Attack", def: "Defence", matk: "Magic", mdef: "Magic defence" },
-  slotsFilled: (n: number) => `${n} of 3 equipped`,
   emptySlot: "Empty",
-  equip: "Equip",
+  allGear: "All",
+  everyone: "Everyone",
+  gearPlaces: { anywhere: "All gear", bag: "Not worn", worn: "Worn" },
+  gearCount: (n: number) => `${n} item${n === 1 ? "" : "s"}`,
+  chooseGear: "Choose an item to see what it does and who can wear it.",
+  noGear: "No gear yet. First clears bring gear, and Auto Repeat wins sometimes drop it.",
+  noGearHere: "Nothing here. Try another filter or another hero.",
+  whoWears: "Who wears it?",
+  nobodyFits: "None of your heroes can wear this yet.",
+  equipOn: (name: string) => `Equip on ${name}`,
+  takeFrom: (name: string) => `Take it from ${name}?`,
+  onHero: (name: string) => `On ${name}`,
+  insteadOf: (name: string, item: string) => `On ${name}, instead of ${item}`,
+  afterEnhance: (plus: number) => `At +${plus}`,
+  needsGold: (n: number) => `${n.toLocaleString("en-US")} more gold to enhance.`,
+  manageGear: "Manage equipment",
   takeOff: "Take off",
   equipBest: "Equip best",
   enhance: (gold: number) => `Enhance: ${gold} gold`,
@@ -140,7 +160,6 @@ export const STRINGS = {
   salvageSure: "Salvage for good?",
   wornBy: (name: string) => `Worn by ${name}`,
   wornNow: "Equipped",
-  bagEmpty: (slot: string) => `No ${slot.toLowerCase()} for this hero yet. First clears bring gear, and Auto Repeat wins sometimes drop it.`,
   gearAway: "This hero is fighting in the tower. Gear can change when the batch ends.",
   noChange: "No change in stats.",
   testGear: "Test build: +3 gear, +200 gold",
@@ -191,6 +210,12 @@ export const STRINGS = {
   notOpen: "Not available in this prototype yet.",
 } as const;
 
+/** What may help after a loss. Floors 6-10 come from ai-workspace, F06-F10-H12-H14-PLAYER-TEXT-EN-v0.1.md. */
+const LOSS_HINTS: Record<number, string> = {
+  6: "Try a stronger front rank to protect your backline from the archers.",
+};
+export const lossMessage = (floor: number): string => [STRINGS.notCleared(floorName(floor)), LOSS_HINTS[floor]].filter(Boolean).join(" ");
+
 const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost", 4: "Rootbound Shrine", 5: "Astral Court", 6: "Goblin Ambush" };
 export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 
@@ -220,8 +245,8 @@ export interface BuildingText {
 export const BUILDING_TEXT: Record<BuildingId, BuildingText> = {
   tower_gate: { name: "Tower Gate", summary: "The way into the hundred-floor Spire. Floors 1 to 6 open first." },
   great_hall: { name: "Great Hall", summary: "Check your climb and ready the squad before a battle." },
-  inn: { name: "Inn", summary: "Home for all your heroes. Four of them keep you company outside, and the rest relax in here." },
+  inn: { name: "Heroes", summary: "Home for all your heroes. Four of them keep you company outside, and the rest relax in here." },
   training_hall: { name: "Training Hall", summary: "Spend what you bring back from the dungeons to strengthen your heroes." },
-  infirmary: { name: "Infirmary", summary: "Heroes who fall in battle rest here until they recover. Higher levels take longer." },
+  infirmary: { name: "Infirmary", summary: "Heroes who fall in battle rest here, also after a win. Higher levels take longer." },
   summon: { name: "Summon", summary: "Call back heroes whose names the Spire erased. It takes Name Shards, which come from first clears." },
 };

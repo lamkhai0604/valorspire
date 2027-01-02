@@ -465,7 +465,7 @@ button.summon-chip:hover { background: #26355e; }
 }
 @media (prefers-reduced-motion: reduce) { .summon-result, .summon-result h2, .summon-card { animation: none !important; } }
 
-/* Equipment. It shares the layout of Heroes. */
+/* Gear tiles, used wherever gear is shown. */
 .gear-tile { position: relative; flex: none; display: block; width: 62px; height: 62px; padding: 5px; border: 3px solid #8d9aab; border-radius: 8px; background: radial-gradient(circle at 50% 38%, #5a6b8c, #2a3657); }
 .gear-tile svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .gear-tile.is-common { border-color: var(--common); }
@@ -474,52 +474,11 @@ button.summon-chip:hover { background: #26355e; }
 .gear-tile.is-empty { border-style: dashed; background: rgb(18 26 51 / 0.55); }
 .gear-tile.is-empty svg { opacity: 0.2; }
 .gear-plus { position: absolute; right: -6px; bottom: -7px; padding: 0 6px; border-radius: 3px; background: var(--navy-deep); color: var(--gold-soft); font-size: 15px; line-height: 20px; }
-.equip-slots { position: absolute; right: 16px; top: 50%; display: grid; gap: 12px; transform: translateY(-58%); }
-.equip-slot { display: grid; justify-items: center; gap: 3px; padding: 6px; border: 3px solid transparent; border-radius: 10px; background: rgb(18 26 51 / 0.82); color: var(--stone); font-size: 15px !important; font-weight: 700 !important; line-height: 1.2 !important; }
-.equip-slot:hover { background: rgb(38 53 94 / 0.95); }
-.equip-slot[aria-pressed="true"] { border-color: var(--gold); }
-.equip-gold { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 0 4px; color: var(--navy); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.equip-gold .icon { width: 26px; height: 26px; }
-.equip-test { min-height: 40px; padding: 4px 10px; border: 1px dashed #8b97c4; border-radius: 5px; background: none; color: #c9cfe2; font-size: 15px !important; }
-.gear-bag { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-content: start; gap: 10px; padding: 14px 4px; overflow: auto; }
-.gear-bag .heroes-place { grid-column: 1 / -1; margin: 0; }
-.gear-card { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border: 3px solid transparent; border-radius: 8px; background: #ecd9b4; color: var(--ink); text-align: left; }
-.gear-card:hover { background: #e6cf9f; }
-.gear-card[aria-pressed="true"] { border-color: var(--navy); background: #fbf6ec; }
-.gear-text { display: grid; line-height: 1.25; }
-.gear-text b { font-size: 17px; }
-.gear-text small { font-size: 15px; color: #6a5344; }
-.gear-text .gear-worn { font-weight: 700; color: #8a4a1c; }
-.gear-text .gear-worn.is-here { color: #2f7a3a; }
-.gear-detail { flex: none; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 18px; padding-top: 14px; border-top: 2px solid #d8c6a8; }
-.gear-detail > .gear-tile { width: 88px; height: 88px; }
-.gear-title h2 { margin: 0; font: 700 26px/1.1 var(--display); color: var(--navy); }
-.gear-title p { margin: 2px 0 0; }
-.gear-changes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 22px; min-height: 25px; font-variant-numeric: tabular-nums; }
-.gear-changes .is-up b { color: #2f7a3a; }
-.gear-changes .is-down b { color: #b3392c; }
-.gear-detail .panel-buttons { grid-column: 1 / -1; }
-.gear-detail .panel-buttons button { padding-inline: 16px; }
-.gear-away { grid-column: 1 / -1; margin: 0; font-size: 15px; color: #6a5344; }
-.heroes-gear { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 8px 18px 8px 8px; border: 2px solid var(--navy); border-radius: 8px; background: none; color: var(--navy); font-weight: 700 !important; }
-.heroes-gear:hover { background: #ecd9b4; }
+.equip-test { min-height: 40px; margin-top: 14px; padding: 4px 10px; border: 1px dashed #8b97c4; border-radius: 5px; background: none; color: #c9cfe2; font-size: 15px !important; }
+.heroes-gear { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #ecd9b4; }
+.heroes-gear button { margin-left: auto; }
 .heroes-gear .gear-tile { width: 46px; height: 46px; padding: 3px; }
 .heroes-gear .gear-plus { font-size: 13px; line-height: 16px; padding: 0 4px; }
-@media (max-width: 900px) {
-  .equip-slots { right: 10px; top: 10px; gap: 5px; transform: none; }
-  .equip-slot { padding: 2px; }
-  .equip-slot > span:last-child { display: none; }
-  .equip-slot .gear-tile { width: 48px; height: 48px; padding: 3px; }
-  .equip .heroes-tab { padding-inline: 11px; }
-  .equip-test { flex: none; }
-  .equip { grid-template-rows: auto minmax(240px, 36vh) auto; }
-  .equip .heroes-info { min-height: max-content; padding-bottom: 0; }
-  .gear-bag { flex: none; overflow: visible; }
-  .gear-detail { position: sticky; bottom: 0; margin: 0 -16px; padding: 10px 16px 14px; background: var(--stone); box-shadow: 0 -6px 14px rgb(18 26 51 / 0.18); }
-  .gear-detail > .gear-tile { width: 62px; height: 62px; }
-  .gear-title h2 { font-size: 22px; }
-}
-
 /* The list of heroes grows; the way out stays in view. */
 .heroes-list .heroes-back { position: sticky; bottom: 0; left: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px var(--navy); }
 
@@ -530,35 +489,223 @@ button.summon-chip:hover { background: #26355e; }
 @keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .rewards { margin: 0 0 12px; }
 .rewards-title { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: #6a5344; }
-.reward-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.reward-tile { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 10px 3px 4px; border: 2px solid #d8c6a8; border-radius: 6px; background: #fbf3e2; color: var(--navy); font-size: 14px; font-weight: 700; animation: pop 0.35s ease-out both; }
-.reward-tile:nth-child(2) { animation-delay: 0.06s; } .reward-tile:nth-child(3) { animation-delay: 0.12s; } .reward-tile:nth-child(4) { animation-delay: 0.18s; } .reward-tile:nth-child(n+5) { animation-delay: 0.24s; }
-.reward-mark { width: 22px; height: 22px; flex: none; }
-.reward-face { width: 26px; height: 26px; flex: none; border-radius: 4px; object-fit: cover; }
-.is-gold .reward-mark { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff1b5, #e9b949 55%, #a8741a); box-shadow: 0 0 0 2px #a8741a inset; }
-.is-shards .reward-mark { clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%); background: linear-gradient(160deg, #e6fbff, #57c8e8 55%, #2a6f9c); }
-.reward-tile.is-gear { border-color: var(--light); }
-.is-gear .reward-mark { border-radius: 4px; background: var(--light); box-shadow: 0 0 8px var(--light); }
-.reward-tile.is-joins { border-color: var(--gold); background: #fff2c6; }
-.is-material .reward-mark { border-radius: 5px; transform: rotate(45deg) scale(0.78); }
-.is-starshard .reward-mark { background: linear-gradient(140deg, #fffbe0, #f2d36b 60%, #b08621); }
-.is-hide .reward-mark { background: linear-gradient(140deg, #e6c39b, #a46c3f 60%, #6a4122); }
-.is-ironScrap .reward-mark { background: linear-gradient(140deg, #f1f4f8, #9aa6b5 60%, #59626f); }
-.is-amberResin .reward-mark { background: linear-gradient(140deg, #ffe7b0, #f0a33a 60%, #a8581a); }
-.is-riftGlass .reward-mark { background: linear-gradient(140deg, #f0e6ff, #a78bf0 60%, #5a3fb0); }
-.is-wardenSeal .reward-mark { background: linear-gradient(140deg, #fff3c4, #e9b949 60%, #8a5a14); border-radius: 50%; }
-.materials { min-height: 0; padding: 14px 4px; overflow: auto; }
-.materials ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
-.materials li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 2px solid #d8c6a8; border-radius: 6px; background: #fbf3e2; color: var(--navy); }
-.materials li small { display: block; color: #6b5b48; font-size: 15px; }
+/* Rewards as cards with pictures. A new hero and gear are large; Souls, currencies and materials are a smaller row below. */
+.reward-cards { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.reward-cards.is-great { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.reward-cards.is-small { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
+.reward-cards + .reward-cards { margin-top: 10px; }
+.reward-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 8px; border: 2px solid #d8c6a8; border-radius: 8px; background: #fbf3e2; color: var(--navy); text-align: center; font-weight: 700; line-height: 1.15; animation: pop 0.4s ease-out both; }
+.reward-card:nth-child(2) { animation-delay: 0.08s; } .reward-card:nth-child(3) { animation-delay: 0.16s; } .reward-card:nth-child(4) { animation-delay: 0.24s; } .reward-card:nth-child(n+5) { animation-delay: 0.32s; }
+.is-small .reward-card { animation-delay: 0.4s; }
+.reward-frame { position: relative; display: grid; place-items: center; width: 84px; height: 84px; }
+.is-small .reward-frame { width: 54px; height: 54px; }
+.reward-art, .reward-art svg { display: block; width: 100%; height: 100%; }
+.reward-frame .gear-tile { width: 84px; height: 84px; }
+.reward-face { width: 84px; height: 84px; border-radius: 8px; object-fit: cover; }
+.reward-count { position: absolute; right: -8px; bottom: -4px; padding: 0 7px; border-radius: 10px; background: var(--navy); color: var(--gold-soft); font-size: 15px; }
+.reward-label { font-size: 15px; }
+.reward-rarity { padding: 0 10px; border-radius: 9px; background: var(--light); color: #1c1730; font-size: 13px; }
+.reward-card.is-gear { border-color: var(--light); background: radial-gradient(circle at 50% 30%, #fff, color-mix(in srgb, var(--light) 38%, #fbf3e2)); }
+.reward-card.is-epic { box-shadow: 0 0 18px color-mix(in srgb, var(--light) 75%, transparent); }
+.reward-card.is-joins { border-color: var(--gold); background: radial-gradient(circle at 50% 30%, #fff, #ffe6a0); box-shadow: 0 0 18px rgb(233 185 73 / 0.7); }
+.is-soul .reward-face { border: 3px solid #7fdcf4; border-radius: 50%; box-shadow: 0 0 12px #7fdcf4; box-sizing: border-box; }
+.is-small .reward-face { width: 54px; height: 54px; }
+/* The buttons stay in sight, however much there is to show. */
+.result .panel-buttons:last-child { position: sticky; bottom: -26px; z-index: 1; margin: 0 -26px -26px; padding: 12px 26px 22px; background: linear-gradient(transparent, var(--stone) 12px); }
+.result.is-won { width: min(660px, calc(100vw - 32px)); }
+.is-won .result-title { font-size: 54px; text-align: center; }
+.is-won .result-title + .panel-text { text-align: center; }
+.result .rewards { margin-bottom: 14px; }
+@media (max-width: 640px) {
+  .is-won .result-title { font-size: 42px; }
+  .reward-cards { gap: 7px; }
+  .reward-cards.is-great { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  .reward-cards.is-small { grid-template-columns: repeat(4, 1fr); }
+  .is-small .reward-card { padding: 6px 3px; }
+  .is-small .reward-frame, .is-small .reward-face { width: 44px; height: 44px; }
+  .is-small .reward-label { font-size: 13px; }
+}
+@media (max-height: 500px) {
+  .result.is-won { width: min(760px, calc(100vw - 24px)); padding-top: 12px; }
+  .is-won .result-title { font-size: 32px; margin: 0; }
+  .is-great .reward-frame, .is-great .reward-face, .is-great .gear-tile { width: 62px; height: 62px; }
+  .is-small .reward-frame, .is-small .reward-face { width: 40px; height: 40px; }
+  .reward-card { padding: 6px 4px; }
+}
+.is-won .gains { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 @keyframes pop { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: none; } }
 .gain.is-up .gain-level { color: #9a5c00; }
 .gain.is-flash .gain-face { animation: flash 0.7s ease-out; }
 @keyframes flash { 0% { box-shadow: 0 0 0 0 rgb(255 217 130 / 0.9); } 100% { box-shadow: 0 0 0 12px rgb(255 217 130 / 0); } }
 .party-hero.is-levelled .portrait-level { animation: level-pop 0.6s ease-out both; box-shadow: 0 0 10px #ffd982; }
 @keyframes level-pop { 0% { transform: scale(1); } 40% { transform: scale(1.5); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .level-banner, .reward-tile, .gain.is-flash .gain-face, .party-hero.is-levelled .portrait-level { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .level-banner, .reward-card, .gain.is-flash .gain-face, .party-hero.is-levelled .portrait-level { animation: none; } }
 
+
+/* Short talks before and after a floor's first fight. */
+.story { position: absolute; inset: 0; overflow: hidden; background: #2c4a3a center 60% / cover; color: var(--stone); pointer-events: auto; cursor: pointer; }
+.story::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(18 26 51 / 0.35), rgb(18 26 51 / 0.72)); }
+/* Heads stand at --at; the card covers the figures from the waist down. */
+.story-hero { position: absolute; top: 9%; height: 148%; width: auto; max-width: none; transform: translateX(var(--face, -50%)); filter: brightness(0.5) saturate(0.75); transition: filter 0.15s; }
+.story-hero.is-left { left: 21%; }
+.story-hero.is-right { left: 79%; }
+.story-hero.is-speaking { filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.45)); z-index: 1; }
+.story-hero[hidden] { display: none; }
+.story-card { position: absolute; z-index: 2; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(850px, calc(100% - 32px)); box-sizing: border-box; padding: 16px 24px 18px; background: var(--navy); border-top: 4px solid var(--gold); border-radius: 4px; box-shadow: 0 14px 44px rgb(18 26 51 / 0.5); }
+.story-name { margin: 0 0 4px; font: 700 30px/1.1 var(--display); color: var(--gold-soft); }
+.story-words { margin: 0; min-height: 2.6em; max-height: 34vh; overflow: auto; font-size: 22px; line-height: 1.3; }
+.story-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.story-count { font-weight: 700; opacity: 0.75; }
+.story-skip { position: absolute; z-index: 2; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); min-height: 44px; min-width: 76px; padding: 6px 20px; border: 2px solid var(--gold); border-radius: 4px; background: var(--navy); color: var(--stone); font-weight: 700 !important; }
+.story-skip:hover { background: #26355e; }
+/* Phones on their side: one person beside a lower card. */
+@media (max-height: 500px) {
+  .story-hero { top: 5%; height: 205%; display: none; }
+  .story-hero.is-speaking { display: block; }
+  .story-hero[hidden] { display: none; }
+  .story-hero.is-left { left: 15%; }
+  .story-hero.is-right { left: 78%; }
+  .story-card { bottom: 14px; padding: 10px 18px 12px; width: min(620px, 62%); }
+  .story-hero.is-left ~ .story-card { left: 62%; }
+  .story-hero.is-right.is-speaking ~ .story-card { left: 33%; }
+  .story-name { font-size: 25px; }
+  .story-words { font-size: 19px; }
+}
+/* Upright phones: one person in the middle, above a card of full width. */
+@media (max-width: 640px) and (min-height: 501px) {
+  .story-hero { top: 15%; height: 104%; display: none; }
+  .story-hero.is-speaking { display: block; }
+  .story-hero[hidden] { display: none; }
+  .story-hero.is-left, .story-hero.is-right { left: 50%; }
+  .story-card { bottom: max(14px, env(safe-area-inset-bottom)); width: calc(100% - 28px); padding: 14px 18px 16px; }
+  .story-words { min-height: 3.9em; }
+}
+@media (prefers-reduced-motion: reduce) { .story-hero { transition: none; } }
+
+/* The Infirmary: who rests, here and wherever a squad is chosen. */
+.ward { display: grid; gap: 10px; margin: 0 0 14px; padding: 0; list-style: none; }
+.ward-bed { display: flex; align-items: center; gap: 12px; }
+.ward-text { flex: 1; display: grid; gap: 3px; }
+.ward-time { font-size: 15px; }
+.sign-count { display: inline-block; min-width: 20px; margin-left: 8px; border-radius: 10px; background: #b3402e; color: #fff; text-align: center; font-family: var(--body); }
+.rest-clock { display: block; color: #ffb8a8; font-weight: 700; }
+.is-hurt { color: #b3402e; font-weight: 700; }
+.heroes-resting.is-hurt { color: #ffb8a8; }
+
+/* Equipment: an armory. Dark slate and bronze, so it is never mistaken for the Heroes screen; the items come first. */
+.armory { --bronze: #b98545; position: absolute; inset: 0; display: grid; grid-template: auto auto 1fr / 1fr 350px; grid-template-areas: "head head" "people people" "shelf detail"; background: linear-gradient(#2b2f3a, #1d2029); color: var(--stone); pointer-events: auto; overflow: hidden; }
+.armory-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px var(--edge) 10px; background: #171a22; border-bottom: 3px solid var(--bronze); }
+.armory-title { margin: 0; font: 700 30px/1 var(--display); color: #f0c98c; }
+.armory-tabs { display: flex; gap: 4px; overflow-x: auto; }
+.armory-tab, .armory-chip { flex: none; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 5px; background: none; color: #cfd3dd; font-weight: 700 !important; }
+.armory-tab:hover, .armory-chip:hover { background: #343a48; }
+.armory-tab[aria-pressed="true"] { background: var(--bronze); color: #171a22; }
+.armory-gold { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.armory-gold .icon { width: 26px; height: 26px; }
+.armory-back, .armory-plain { min-height: 44px; padding: 6px 18px; border: 2px solid var(--bronze); border-radius: 4px; background: none; color: var(--stone); font-weight: 700 !important; }
+.armory-back:hover, .armory-plain:hover:not(:disabled) { background: #3a3530; }
+.armory-plain:disabled { opacity: 0.45; }
+.armory-plain.is-risky { border-color: #8a8f9c; }
+.armory-people { grid-area: people; display: flex; align-items: center; gap: 6px; padding: 8px var(--edge); background: #232732; overflow-x: auto; }
+.armory-person, .armory-fit { flex: none; display: grid; justify-items: center; align-content: center; min-width: 62px; min-height: 66px; padding: 4px; border: 2px solid transparent; border-radius: 6px; background: none; color: #cfd3dd; font-size: 14px !important; line-height: 1.2 !important; }
+.armory-person img, .armory-fit img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: var(--stone); }
+.armory-person:hover, .armory-fit:hover { background: #343a48; }
+.armory-person[aria-pressed="true"], .armory-fit[aria-pressed="true"] { border-color: #f0c98c; background: #3a3530; color: #fff; }
+.armory-outfit { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 6px 10px; border-radius: 8px; background: #1d2029; }
+.armory-outfit h2 { margin: 0 8px 0 0; font: 700 22px/1 var(--display); color: #f0c98c; }
+.armory-outfit .panel-main { margin-left: auto; }
+.armory-slot { padding: 3px; border: 2px solid transparent; border-radius: 9px; background: none; }
+.armory-slot[aria-pressed="true"] { border-color: #f0c98c; }
+.armory-slot .gear-tile { width: 50px; height: 50px; padding: 3px; }
+.armory-shelf { grid-area: shelf; min-height: 0; padding: 10px var(--edge) 20px; overflow: auto; }
+.armory-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; }
+.armory-chip { padding-inline: 12px; }
+.armory-chip[aria-pressed="true"] { background: #3d4454; color: #fff; }
+.armory-count { margin-left: auto; color: #aab0bf; }
+.armory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 10px; }
+.armory-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 148px; padding: 12px 6px 8px; border: 2px solid #434a5a; border-radius: 8px; background: #2f3442; color: var(--stone); text-align: center; line-height: 1.15 !important; }
+.armory-card .gear-tile { width: 76px; height: 76px; margin-bottom: 6px; }
+.armory-card .reward-art { width: 70px; height: 70px; margin-bottom: 6px; }
+.armory-card b { font-size: 15px; }
+.armory-card small { color: var(--light, #aab0bf); font-size: 14px; font-weight: 700; }
+button.armory-card:hover { background: #3a4152; }
+.armory-card[aria-pressed="true"] { border-color: #f0c98c; background: #47403a; }
+.armory-wearer { position: absolute; left: 6px; top: 6px; width: 34px; height: 34px; border: 2px solid #f0c98c; border-radius: 50%; object-fit: cover; background: var(--stone); }
+.armory-empty, .armory-note { grid-column: 1 / -1; margin: 10px 0; color: #c3c8d4; }
+.armory-detail { grid-area: detail; position: relative; min-height: 0; padding: 16px 18px 0; background: #262a35; border-left: 2px solid #434a5a; overflow: auto; }
+.armory-close { display: none; position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; border: 0; background: none; color: var(--stone); font-size: 28px !important; }
+.armory-piece { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.armory-piece .gear-tile { width: 104px; height: 104px; padding: 9px; }
+.armory-name h2 { margin: 0 0 4px; font: 700 25px/1.1 var(--display); color: #f0c98c; }
+.armory-name p { margin: 6px 0 0; }
+.armory-detail h3 { margin: 0 0 4px; font-size: 15px; color: #aab0bf; }
+.armory-fits { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 14px; }
+.armory-fits h3 { flex: 1 0 100%; }
+.armory-fit small { color: #8fe09a; font-size: 12px; }
+.armory-changes { margin: 12px 0; padding: 10px 12px; border-radius: 6px; background: #1d2029; font-variant-numeric: tabular-nums; }
+.armory-changes p { display: grid; grid-template-columns: 1fr auto 56px; gap: 8px; margin: 0; }
+.armory-changes p b { text-align: right; }
+.armory-changes .is-up b { color: #8fe09a; }
+.armory-changes .is-down b { color: #ff9d8a; }
+/* The actions stay in view however many heroes can wear the piece. */
+.armory-detail .panel-buttons { position: sticky; bottom: 0; margin: 12px -18px 0; padding: 8px 18px 14px; background: #262a35; }
+.armory-detail .panel-buttons button { flex: 1 1 130px; padding-inline: 10px; }
+@media (max-height: 500px) {
+  .armory { grid-template-columns: 1fr 44%; }
+  .armory-head { flex-wrap: nowrap; gap: 8px; padding-block: 4px; }
+  .armory-title { display: none; }
+  .armory-tab { padding-inline: 11px; }
+  .armory-people { padding-block: 2px; }
+  .armory-person { min-height: 46px; min-width: 50px; padding: 1px; }
+  .armory-person img { width: 32px; height: 32px; }
+  .armory-slot .gear-tile { width: 40px; height: 40px; }
+  .armory-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; }
+  .armory-card { min-height: 116px; padding-top: 7px; }
+  .armory-card .gear-tile { width: 56px; height: 56px; }
+  .armory-piece { grid-template-columns: auto 1fr; justify-items: start; text-align: left; }
+  .armory-piece .gear-tile { width: 72px; height: 72px; padding: 6px; }
+  .armory-detail { padding: 10px 14px 0; }
+  .armory-detail .panel-buttons { gap: 6px; margin: 8px -14px 0; padding: 6px 14px; background: #262a35; }
+  .armory-detail .panel-buttons button { flex-basis: 90px; min-height: 44px; padding: 4px 6px; font-size: 15px; line-height: 1.15; }
+}
+/* Upright phones: the chosen item comes up as a sheet. */
+@media (max-width: 700px) and (min-height: 501px) {
+  .armory { grid-template: auto auto 1fr / 1fr; grid-template-areas: "head" "people" "shelf"; }
+  .armory-title { font-size: 26px; }
+  .armory-back { order: 1; }
+  .armory-tabs { order: 2; flex: 1 0 100%; }
+  .armory-tab { padding-inline: 11px; }
+  .armory-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .armory-card .gear-tile { width: 62px; height: 62px; }
+  .armory-outfit h2 { display: none; }
+  .armory-detail { display: none; }
+  .has-detail .armory-detail { display: block; position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; border: 0; border-top: 4px solid var(--bronze); border-radius: 12px 12px 0 0; box-shadow: 0 -10px 30px rgb(0 0 0 / 0.5); }
+  .armory-close { display: block; }
+  .armory-piece { grid-template-columns: auto 1fr; justify-items: start; padding-right: 34px; text-align: left; }
+  .armory-piece .gear-tile { width: 84px; height: 84px; padding: 7px; }
+}
+
+/* Heroes on phones. Upright, the whole page scrolls; on its side, the hero stands beside the details. */
 @media (max-width: 900px) {
-  .equip .heroes-tabs { flex-wrap: wrap; }
+  .heroes { grid-template-rows: auto minmax(240px, 40vh) auto; }
+  .heroes-info { min-height: max-content; }
+  .heroes-body { overflow: visible; }
+  .heroes-ascend { position: sticky; bottom: 0; margin: 0 -16px; padding: 10px 16px; background: var(--stone); }
+  .heroes-info { padding-bottom: 0; }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .heroes { grid-template: 1fr / 132px 32% 1fr; overflow: hidden; }
+  .heroes-list { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; }
+  .heroes .heroes-back { align-self: stretch; margin: 0; }
+  .heroes-list .heroes-back { top: 0; bottom: auto; }
+  .heroes-card { gap: 6px; padding: 4px; }
+  .heroes-face { width: 42px; height: 42px; }
+  .heroes-card-text b { font-size: 15px; }
+  .heroes-card-text small { font-size: 13px; }
+  .heroes-plate { flex-direction: column; align-items: stretch; gap: 4px; padding: 34px 12px 10px; }
+  .heroes-name { font-size: 24px; }
+  .heroes-plate p { font-size: 15px; }
+  .heroes-info { min-height: 0; padding-top: 6px; }
+  .heroes-body { overflow: auto; padding: 8px 0; }
+  .heroes-stat { min-height: 30px; }
 }

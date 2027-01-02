@@ -1313,6 +1313,34 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     shake(cue.impact, 6);
   };
 
+  /** Venom Sac: its sac swells and glows, then a clot of venom flies at the nearest hero. */
+  const spit = (cue: Cue) => {
+    const sac = hand(cue.unit, 18, -104);
+    const mouth = hand(cue.unit, -66, -46);
+    add(cue.start, cue.release - cue.start, (b, k) => {
+      b.glow(sac(), 40 + 44 * k, "190,255,90", 0.55 * k);
+      b.ring(sac(), 96 - 40 * k, VENOM, 4, 0.7 * k);
+    });
+    add(cue.release, cue.impact - cue.release, (b, k) => {
+      const p = mouth();
+      const q = body(cue.target);
+      for (let i = 4; i >= 0; i--) {
+        const late = Math.max(0, k - i * 0.07);
+        const now = along(p, q, late, 46);
+        if (i === 0) b.glow(now, 40, "170,240,70", 0.7);
+        drop(b, now, 15 - i * 2.4, 1 - i * 0.15, Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2);
+      }
+    });
+    for (let i = 0; i < 8; i++) {
+      add(cue.impact, 0.45, (b, k) => {
+        const p = body(cue.target);
+        const turn = (i / 8) * Math.PI * 2;
+        drop(b, { x: p.x + Math.cos(turn) * 74 * k, y: p.y + Math.sin(turn) * 46 * k + 70 * k * k }, 7 * (1 - k * 0.6), 1 - k, 0);
+      });
+    }
+    shake(cue.impact, 4);
+  };
+
   for (const cue of timeline.cues) {
     const fallen = timeline.deaths.get(cue.unit) ?? Infinity;
     if (fallen < cue.impact) continue;
@@ -1326,6 +1354,10 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     const look = monster.look.type === "monster" ? monster.look.monster : null;
     if (look === "goblinShaman") {
       shamanCast(cue);
+      continue;
+    }
+    if (look === "venomSac" && isInPlace(cue)) {
+      spit(cue);
       continue;
     }
     if (isInPlace(cue)) {
@@ -1351,6 +1383,14 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
         g.restore();
       });
     }
+    if (mark === "venom") {
+      for (let i = 0; i < 5; i++) {
+        add(cue.impact, 0.32, (b, k) => {
+          const p = body(cue.target);
+          drop(b, { x: p.x + 26 - (20 + i * 15) * k, y: p.y + (i - 2) * 15 + 44 * k * k }, 7 * (1 - k * 0.5), 1 - k, Math.PI / 2);
+        });
+      }
+    }
     if (mark === "claws") {
       add(cue.impact, 0.25, (b, k) => {
         const p = body(cue.target);
@@ -1367,6 +1407,23 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
       for (let i = 0; i < 7; i++) b.plus(p.x + Math.sin(i * 2.4) * 40, p.y - 10 - ((k + i / 7) % 1) * 130, 6, alpha);
     });
     add(hit.at, 0.8, (b, k) => shaft(b, feet(hit.target), 46, 200, GOLDEN, 0.45 * Math.sin(k * Math.PI)), "shine");
+  }
+  for (const { at, to } of timeline.poisons) {
+    add(at, 0.5, (b, k) => {
+      const p = feet(to);
+      b.glow({ x: p.x, y: p.y - 50 }, 62, "160,230,60", 0.5 * (1 - k));
+      for (let i = 0; i < 5; i++) b.ring({ x: p.x + Math.sin(i * 2.6) * 36, y: p.y - 20 - i * 13 - 52 * k }, 4 + (i % 3) * 2, VENOM, 2.5, 1 - k);
+    });
+  }
+  for (const { at, to } of timeline.cleansed) {
+    // The venom is washed off: a drop, struck out, that rises and fades.
+    add(at, 0.9, (b, k) => {
+      const p = feet(to);
+      const q = { x: p.x, y: p.y - 150 - 34 * k };
+      const alpha = Math.min(1, (1 - k) * 2);
+      drop(b, q, 13, alpha, 0);
+      b.line({ x: q.x - 15, y: q.y + 15 }, { x: q.x + 15, y: q.y - 15 }, "#ffffff", 5, alpha);
+    });
   }
   for (const { at, from, to } of timeline.transfers) add(at, 0.35, (b, k) => b.line(body(from), body(to), GOLD, 5 * (1 - k), 1 - k));
   for (const { at, to } of timeline.cuts) {
@@ -1414,6 +1471,27 @@ export function buildEffects(timeline: Timeline, units: readonly UnitInfo[], pla
     burst(at, () => body(to), CYAN, 12);
   }
   return { effects, shakes };
+}
+
+const VENOM = "#a6e83a";
+/** A drop with its point up; `turn` swings the point. */
+function drop({ g }: Brush, p: Point, r: number, alpha: number, turn: number): void {
+  g.save();
+  g.translate(p.x, p.y);
+  g.rotate(turn);
+  g.globalAlpha = alpha;
+  g.beginPath();
+  g.moveTo(0, -r * 1.7);
+  g.bezierCurveTo(r * 0.5, -r * 0.8, r, -r * 0.3, r, r * 0.15);
+  g.arc(0, r * 0.15, r, 0, Math.PI);
+  g.bezierCurveTo(-r, -r * 0.3, -r * 0.5, -r * 0.8, 0, -r * 1.7);
+  g.closePath();
+  g.fillStyle = VENOM;
+  g.fill();
+  g.strokeStyle = "#2c5a1e";
+  g.lineWidth = Math.max(1.5, r * 0.2);
+  g.stroke();
+  g.restore();
 }
 
 /** Marks that stay on a unit while an effect holds. `top` is the height of its health bar above the feet. */
@@ -1466,6 +1544,28 @@ export function drawStatuses(b: Brush, timeline: Timeline, places: Places, unit:
   if (timeline.statusAt(uid, "empower", t)) badge("#c98a1e", "↑");
   if (timeline.statusAt(uid, "slow", t)) badge("#56627f", "«");
   if (timeline.statusAt(uid, "fortify", t)) badge("#9a6a2c", "◆");
+  const poison = timeline.statusAt(uid, "poison", t);
+  if (poison) {
+    // A drop with one pip for every beat still to come, so it reads without its colour.
+    const at = { x: x + 6, y: bar + 26 };
+    g.fillStyle = "#1f3a1a";
+    g.globalAlpha = 0.9;
+    g.beginPath();
+    g.arc(at.x, at.y, 19, 0, TAU);
+    g.fill();
+    drop(b, { x: at.x, y: at.y + 2 }, 7, 1, 0);
+    const left = Math.ceil(poison.until - t - 1e-6);
+    for (let i = 0; i < 5; i++) {
+      const turn = (i / 5) * TAU - Math.PI / 2;
+      g.globalAlpha = i < left ? 1 : 0.25;
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.arc(at.x + Math.cos(turn) * 14.5, at.y + Math.sin(turn) * 14.5, 2.6, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    x += 42;
+  }
   // The charge from her ultimate waits beside the hero until the next blow spends it.
   if (timeline.statusAt(uid, "echo", t)) note(b, { x: p.x + Math.cos(clock * 2.4) * 46, y: p.y - 78 + Math.sin(clock * 2.4) * 12 }, 0.75, GOLD, 0.95, Math.sin(clock * 3) * 0.2);
   if (timeline.statusAt(uid, "quarry", t)) moth(b, { x: p.x, y: bar - 26 + Math.sin(clock * 3) * 4 }, 0.62, 1, 0.7 + 0.3 * Math.cos(clock * 7));

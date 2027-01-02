@@ -6,13 +6,13 @@
  * asked for, so watching, being away and reconnecting all give the same result.
  */
 import { ENGINE_VERSION, TICKS_PER_SECOND, cyrb53, runBattle, type BattleInput, type BattleResult, type Outcome, type SquadMember, type StatBonus } from "@valorspire/sim";
-import { gainXp, reserveFull, towerXp, type HeroXp } from "./xp.ts";
+import { gainXp, reserveFull, towerXp, xpEfficiencyPct, type HeroXp } from "./xp.ts";
 
 /**
  * The code a running batch depends on. Raise the last part when experience or
  * stop rules change, so an old batch is never continued under new rules.
  */
-export const AUTO_RULES = `${ENGINE_VERSION}/3`;
+export const AUTO_RULES = `${ENGINE_VERSION}/4`;
 
 /** The squad gathers for 5 seconds before every repeat. PROVISIONAL; without it, low floors gave the most experience per minute. */
 export const REGROUP_TICKS = 5 * TICKS_PER_SECOND;
@@ -98,9 +98,13 @@ export function replayAutoBattle(plan: AutoPlan, start: readonly AutoHero[], ind
   return fight(plan, start.map((h) => ({ ...h, level: levels.get(h.id)! })), seedFor(`auto:${plan.seed}:${index}`));
 }
 
+/** Until rules 4 a defeat paid 15%. A batch that started under them keeps that promise. */
+const lossXp = (plan: AutoPlan, level: number): number => Math.floor((plan.floorXp * 15 * xpEfficiencyPct(level, plan.referenceLevel) + 5_000) / 10_000);
+
 function finishBattle(plan: AutoPlan, state: AutoState, result: BattleResult): AutoState {
   const share = result.outcome === "win" ? "repeatClear" : "loss";
-  const gains = state.heroes.map((h) => ({ hero: h, next: gainXp(h, towerXp(plan.floorXp, share, h.level, plan.referenceLevel), h.stars) }));
+  const xp = (level: number) => (share === "loss" && plan.rules.endsWith("/3") ? lossXp(plan, level) : towerXp(plan.floorXp, share, level, plan.referenceLevel));
+  const gains = state.heroes.map((h) => ({ hero: h, next: gainXp(h, xp(h.level), h.stars) }));
   const heroes = gains.map(({ hero, next }) => ({ ...hero, level: next.level, xp: next.xp }));
   const battles = [
     ...state.battles,
@@ -127,12 +131,11 @@ function finishBattle(plan: AutoPlan, state: AutoState, result: BattleResult): A
  * no longer be worked out as promised.
  */
 /**
- * Earlier rules whose batches still work out exactly as promised. Engine 0.15 only added kit
- * effects that no 0.14 hero uses, and a plan carries its own templates, so a 0.14 batch fights
- * the same battles (logs compared over 8,640 battles before the change). Engine 0.16 added poison,
- * bosses and the winding passive, which nothing in the game uses yet (1,000 battles compared).
+ * Earlier rules whose batches still work out exactly as promised. Engines 0.15 and 0.16 only added
+ * effects that no hero or monster of an older plan uses, and a plan carries its own templates
+ * (logs compared over thousands of battles before each change). Rules 3 differ in one point, see `lossXp`.
  */
-const COMPATIBLE_AUTO_RULES: ReadonlySet<string> = new Set(["0.14.0/3", "0.15.0/3"]);
+const COMPATIBLE_AUTO_RULES: ReadonlySet<string> = new Set(["0.14.0/3", "0.15.0/3", "0.16.0/3"]);
 export const autoRulesFit = (rules: string): boolean => rules === AUTO_RULES || COMPATIBLE_AUTO_RULES.has(rules);
 
 export function advanceAuto(plan: AutoPlan, state: AutoState, nowTick: number): AutoState {

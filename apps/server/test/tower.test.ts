@@ -137,7 +137,7 @@ describe.skipIf(!TEST_DATABASE_URL)("tower battles", () => {
     t.seeds.push(LOSING_SEED);
     const loss = body(await c.tower(5)).battle;
     expect(loss.result?.outcome).toBe("loss");
-    expect(loss.reward).toEqual({ gold: 0, ore: 0, shards: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 90, from: 3, to: 3 }) });
+    expect(loss.reward).toEqual({ gold: 0, ore: 0, shards: 0, firstClear: false, gachaUnlocked: false, souls: [], joined: [], heroes: Array(4).fill({ heroId: expect.any(String), xp: 0, from: 3, to: 3 }) });
     const injured = loss.result!.injuredHeroIds;
     expect(injured.length).toBeGreaterThan(0);
 

@@ -1,11 +1,11 @@
-import type { AutoStop } from "@valorspire/game-data";
+import { infirmarySeconds, type AutoStop } from "@valorspire/game-data";
 import { TICKS_PER_SECOND } from "@valorspire/sim";
 import { autoGains, secondsLeft, type Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { BUILDINGS, type Building } from "../world/base-map.ts";
 import type { Camera } from "../world/camera.ts";
 import { el, picture, press, setText } from "./dom.ts";
-import { gainList, heroArt, levelBanner, rewardTiles } from "./gains.ts";
+import { firstName, gainList, heroArt, levelBanner, rewardTiles } from "./gains.ts";
 import { HOME_COUNTERS, SUMMON_OPENS } from "./home-config.ts";
 import { icon } from "./icons.ts";
 import { BUILDING_TEXT, STRINGS } from "./strings.ts";
@@ -50,6 +50,9 @@ export class Hud {
   private readonly hint = el("p", "hint", STRINGS.hint);
   private opened: Open | null = null;
   private shownKey = "";
+  /** Who was resting when the ward was last drawn, and how to refresh each bed. */
+  private wardKey = "";
+  private readonly beds = new Map<string, () => void>();
   /** The floor picked in the tower panel. Until then it shows the next one to clear. */
   private towerFloor: number | null = null;
   /** The control that opened the panel, to return the focus to. */
@@ -183,6 +186,7 @@ export class Hud {
 
   open(building: Building): void {
     if (building.id === "tower_gate") return this.openTower();
+    if (building.id === "infirmary") return this.openInfirmary(Date.now());
     const text = BUILDING_TEXT[building.id];
     // The summoning circle sits where panels normally open.
     if (building.id !== "summon") return this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", STRINGS.notOpen), this.closeButton()], "right");
@@ -190,6 +194,46 @@ export class Hud {
     if (this.summonOpen) buttons.append(press("panel-main", STRINGS.openSummon, () => this.actions.openSummon()));
     buttons.append(this.closeButton());
     this.show({ kind: "building", building }, text.name, [el("p", "panel-text", text.summary), el("p", "panel-note", this.summonOpen ? STRINGS.shards(this.save.shards) : STRINGS.summonLocked(SUMMON_OPENS)), buttons], "left");
+  }
+
+  /** Who rests, and for how long. */
+  private openInfirmary(now: number): void {
+    const list = el("ul", "ward");
+    for (const id of this.save.resting(now)) {
+      const left = this.save.restLeft(id, now);
+      const row = el("li", "ward-bed");
+      const text = el("span", "ward-text");
+      const time = el("span", "ward-time", STRINGS.restLeft(STRINGS.duration(left)));
+      const bar = el("span", "gain-bar");
+      const fill = el("span", "gain-fill");
+      bar.append(fill);
+      text.append(el("b", "", firstName(id)), time, bar);
+      row.append(picture("gain-face", this.artUrl(heroArt(id).portrait)), text);
+      list.append(row);
+      const whole = infirmarySeconds(this.save.hero(id).level, 1);
+      this.beds.set(id, () => {
+        const rest = this.save.restLeft(id, Date.now());
+        setText(time, STRINGS.restLeft(STRINGS.duration(rest)));
+        fill.style.width = `${Math.max(0, Math.min(100, (1 - rest / whole) * 100))}%`;
+      });
+    }
+    const empty = list.childElementCount === 0;
+    for (const tick of this.beds.values()) tick();
+    this.show({ kind: "building", building: BUILDINGS.find((b) => b.id === "infirmary")! }, BUILDING_TEXT.infirmary.name, [el("p", "panel-text", BUILDING_TEXT.infirmary.summary), empty ? el("p", "panel-note", STRINGS.everyoneWell) : list, this.closeButton()], "right");
+  }
+
+  /** The count on the sign, and the clocks in an open ward. */
+  private updateInfirmary(now: number): void {
+    const resting = this.save.resting(now);
+    const key = resting.join();
+    if (key !== this.wardKey) {
+      this.wardKey = key;
+      this.beds.clear();
+      const sign = this.signs.get("infirmary")!;
+      sign.replaceChildren(BUILDING_TEXT.infirmary.name, ...(resting.length > 0 ? [el("span", "sign-count", String(resting.length))] : []));
+      if (this.activeBuildingId === "infirmary") this.openInfirmary(now);
+    }
+    if (this.activeBuildingId === "infirmary") for (const tick of this.beds.values()) tick();
   }
 
   private openTower(): void {
@@ -246,12 +290,13 @@ export class Hud {
     }
     setText(this.floor, STRINGS.highestFloor(this.save.highestFloor));
     setText(this.gold, this.save.gold.toLocaleString("en-US"));
+    this.updateInfirmary(now);
     this.updateAuto(now);
   }
 
   /** Levels and the tower's choices change when a battle ends, so an open panel is drawn again. */
   private refreshPanel(): void {
-    const key = `${this.save.auto?.state.battles.length}/${this.save.auto?.state.stop}/${this.save.autoActive}`;
+    const key = `${this.save.auto?.state.battles.length}/${this.save.auto?.state.stop}/${this.save.autoActive}/${this.save.squadReady()}`;
     if (key === this.shownKey) return;
     this.shownKey = key;
     if (this.opened?.kind === "tower") this.openTower();

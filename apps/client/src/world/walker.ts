@@ -1,8 +1,8 @@
-import { distance, lerp, type Point } from "./geometry.ts";
+import { lerp, type Point } from "./geometry.ts";
 import { facingFor, type Facing } from "./facing.ts";
 
 /** Screen pixels per second for a sideways walk. */
-export const WALK_SPEED = 64;
+export const WALK_SPEED = 60;
 /** The camera looks down at 40-45 degrees, so the same step covers fewer pixels up and down the screen. */
 export const VERTICAL_FORESHORTENING = 0.7;
 
@@ -10,7 +10,7 @@ export const VERTICAL_FORESHORTENING = 0.7;
 export class Walker {
   position: Point;
   facing: Facing;
-  /** Total distance walked, used to time the step animation. */
+  /** Ground covered, used to time the steps. A pixel up or down the screen is more ground than one across it. */
   travelled = 0;
   private path: Point[] = [];
   private arrivalFacing: Facing | null = null;
@@ -51,14 +51,14 @@ export class Walker {
       this.facing = facingFor(dx, dy, this.facing);
       const needed = effort / WALK_SPEED;
       if (needed <= time) {
-        this.travelled += distance(this.position, next);
+        this.travelled += effort;
         this.position = next;
         this.path.shift();
         if (this.path.length === 0) this.arrive();
         time -= needed;
       } else {
         const moved = lerp(this.position, next, time / needed);
-        this.travelled += distance(this.position, moved);
+        this.travelled += time * WALK_SPEED;
         this.position = moved;
         time = 0;
       }
