@@ -242,7 +242,7 @@ export class EquipScreen implements Screen {
     const hero = this.hero && fits.includes(this.hero) ? this.hero : null;
     const here = item.wearer !== null && item.wearer === hero;
     if (hero) {
-      body.push(this.changes(item, hero, here));
+      body.splice(1, 0, this.changes(item, hero, here));
       if (!here) {
         const from = item.wearer;
         const main = press("panel-main", from && this.asking === "transfer" ? STRINGS.takeFrom(firstName(from)) : STRINGS.equipOn(firstName(hero)), () => this.change(() => {
