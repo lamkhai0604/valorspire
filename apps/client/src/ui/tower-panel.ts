@@ -3,7 +3,7 @@ import { TICKS_PER_SECOND } from "@valorspire/sim";
 import type { Save } from "../battle/save.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
 import { el, press } from "./dom.ts";
-import { materialWords, rewardText } from "./gains.ts";
+import { firstName, materialWords, rewardText } from "./gains.ts";
 import { STRINGS, floorName } from "./strings.ts";
 
 /** One battle has its own button. */
@@ -42,12 +42,14 @@ function floorSection(save: Save, floor: number, actions: TowerActions): HTMLEle
   if (def.encounter.mode === "survival") box.append(el("p", "panel-note", STRINGS.survivalNote(def.encounter.waves.length, def.encounter.timeLimitTicks / TICKS_PER_SECOND, save.hasGuest(floor))));
   if (locked) return box;
   const enter = press("panel-main", cleared ? STRINGS.fightAgain : STRINGS.enterFloor(floor), () => actions.enter(floor));
-  enter.disabled = save.autoActive || (cleared && save.reservesFull);
+  enter.disabled = save.autoActive || (cleared && save.reservesFull) || (cleared && !save.squadReady());
   const buttons = el("div", "panel-buttons");
   const edit = press("panel-close", STRINGS.editFormation, () => actions.editFormation());
   edit.disabled = save.autoActive;
   buttons.append(enter, edit);
   box.append(buttons);
+  const hurt = save.lineup.filter((id) => save.restLeft(id) > 0);
+  if (hurt.length > 0 && !save.autoActive) box.append(el("p", "panel-note is-hurt", STRINGS.squadResting(hurt.map(firstName))));
   if (cleared && !save.autoActive) box.append(repeatPicker(save, floor, actions));
   return box;
 }
@@ -80,7 +82,7 @@ export function repeatPicker(save: Save, floor: number, actions: Pick<TowerActio
   const xp = squad.map((h) => gainXp(h, towerXp(plan.floorXp, "repeatClear", h.level, plan.referenceLevel), h.stars).credited);
   const efficiency = Math.min(...squad.map((h) => xpEfficiencyPct(h.level, plan.referenceLevel)));
   const start = press("panel-close", STRINGS.startRepeat, () => actions.repeat(floor, battles));
-  start.disabled = save.reservesFull;
+  start.disabled = save.reservesFull || !save.squadReady();
   const row = el("div", "panel-buttons");
   row.append(sizes, start);
   // One line for what a win brings, so the panel stays short enough to read without scrolling.

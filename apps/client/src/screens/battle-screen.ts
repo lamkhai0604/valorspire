@@ -1,3 +1,4 @@
+import { TICKS_PER_SECOND } from "@valorspire/sim";
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE, fightFloor, levelledUnits, type Battle } from "../battle/setup.ts";
 import { entranceSeconds, riftOf } from "../battle/rift.ts";
@@ -38,8 +39,9 @@ export class BattleScreen implements Screen {
   constructor(stage: Stage, art: BattleArt, save: Save, floor: number, speed: Speed, actions: (speed: Speed) => ResultActions) {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
     this.battle = fightFloor(floor, seed, save.squad, save.formation, save.hasGuest(floor), save.looks);
+    const { result } = this.battle;
     // Settled at once, as the server will do, so leaving early changes nothing.
-    ({ gains: this.gains, first: this.first } = save.settle(floor, this.battle.result.outcome));
+    ({ gains: this.gains, first: this.first } = save.settle(floor, result.outcome, result.fallenHeroIds, Date.now() + (result.ticks / TICKS_PER_SECOND) * 1000));
     this.timeline = new Timeline(this.battle.result, this.battle.units, true);
     this.playback = new Playback(this.timeline);
     this.entrance = entranceSeconds(floor);

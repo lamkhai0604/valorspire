@@ -111,7 +111,7 @@ async function start(): Promise<void> {
   const showAuto = (floor: number) => show(STRINGS.floor(floor), () => new AutoWatchScreen(context, battleArt, save, afterBattle(floor, 1)));
   const showBattle = (floor: number, speed: Speed) => show(STRINGS.floor(floor), () => new BattleScreen(context, battleArt, save, floor, speed, (next) => afterBattle(floor, next)));
   /** A cleared floor is a batch of one, on the same clock as every repeat. */
-  const fight = (floor: number, speed: Speed) => (save.isCleared(floor) ? repeat(floor, 1) : tell(save.sceneBefore(floor), () => showBattle(floor, speed)));
+  const fight = (floor: number, speed: Speed) => (!save.squadReady() ? prepare(floor, speed) : save.isCleared(floor) ? repeat(floor, 1) : tell(save.sceneBefore(floor), () => showBattle(floor, speed)));
   // The game was closed before the talk was seen.
   tell(save.sceneDue, goHome);
 

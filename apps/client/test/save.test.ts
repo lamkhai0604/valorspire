@@ -14,11 +14,11 @@ describe("prototype save", () => {
     const save = new Save(null);
     const loss = save.settle(1, "loss");
     expect(loss.first).toBeNull();
-    expect(loss.gains.map((g) => g.gained)).toEqual([15, 15, 15, 15]);
+    expect(loss.gains.map((g) => g.gained)).toEqual([0, 0, 0, 0]);
     expect(save.gold).toBe(0);
     const win = save.settle(1, "win");
     expect(win.first).toMatchObject({ gold: 100, souls: { H01: 1 } });
-    expect(win.gains[0]).toMatchObject({ gained: 100, after: { level: 1, xp: 115 } });
+    expect(win.gains[0]).toMatchObject({ gained: 100, after: { level: 1, xp: 100 } });
     expect([save.gold, save.highestFloor, save.hero("H01").souls, save.hero("H02").souls]).toEqual([100, 1, 1, 0]);
     expect(save.settle(1, "win").first).toBeNull();
   });

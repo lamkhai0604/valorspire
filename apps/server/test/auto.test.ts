@@ -191,11 +191,11 @@ describe.skipIf(!TEST_DATABASE_URL)("tower Auto Repeat", () => {
     expect(fallen.secondsRemaining).toBe(Math.ceil(wait - passed));
   });
 
-  it("stops at a defeat and pays the smaller share", async () => {
+  it("stops at a defeat and pays nothing for it", async () => {
     await prepare(5, { level: 1 });
     await start(5, 20);
     t.clock.advance(3600);
-    expect(await auto()).toMatchObject({ stopReason: "defeat", completed: 1, heroes: Array(4).fill(expect.objectContaining({ xp: 90 })) });
+    expect(await auto()).toMatchObject({ stopReason: "defeat", completed: 1, heroes: Array(4).fill(expect.objectContaining({ xp: 0 })) });
   });
 
   it("does not start when every reserve is full", async () => {

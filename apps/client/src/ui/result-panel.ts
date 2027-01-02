@@ -1,5 +1,6 @@
 import type { GearDrop } from "@valorspire/game-data";
 import type { FirstClear, HeroGain, Save } from "../battle/save.ts";
+import { firstName } from "./gains.ts";
 import { PLAYABLE_FLOORS } from "../battle/setup.ts";
 import { el, press } from "./dom.ts";
 import { gainList, levelBanner, playGains, rewardTiles } from "./gains.ts";
@@ -37,9 +38,14 @@ export function resultPanel(save: Save, result: Result, artUrl: (file: string) =
   if (banner) box.append(banner);
   const rewards = rewardTiles(first, result.found ?? [], artUrl);
   if (rewards) box.append(rewards);
-  const list = gainList(gains, artUrl);
-  box.append(list);
-  playGains(list, gains, calm());
+  // A lost fight earns nothing, so there is no list of zeros.
+  if (gains.some((g) => g.gained > 0)) {
+    const list = gainList(gains, artUrl);
+    box.append(list);
+    playGains(list, gains, calm());
+  } else if (!won) box.append(el("p", "panel-note", STRINGS.noXpOnDefeat));
+  const hurt = save.lineup.filter((id) => save.restLeft(id) > 0);
+  if (hurt.length > 0) box.append(el("p", "panel-note is-hurt", STRINGS.squadResting(hurt.map(firstName))));
 
   const buttons = el("div", "panel-buttons");
   const next = PLAYABLE_FLOORS.find((n) => n === floor + 1);
@@ -47,7 +53,7 @@ export function resultPanel(save: Save, result: Result, artUrl: (file: string) =
   if (!won) buttons.append(press("panel-main", STRINGS.changeFormation, () => actions.prepare(floor)));
   // Before the first clear this is another try at the floor, not a repeat.
   const again = press(buttons.childElementCount > 0 ? "panel-close" : "panel-main", save.isCleared(floor) ? STRINGS.again : STRINGS.tryAgain, () => actions.again());
-  again.disabled = save.isCleared(floor) && save.reservesFull;
+  again.disabled = (save.isCleared(floor) && save.reservesFull) || hurt.length > 0;
   buttons.append(again);
   if (won) {
     const picker = repeatPicker(save, floor, actions);

@@ -602,3 +602,13 @@ button.summon-chip:hover { background: #26355e; }
   .story-words { min-height: 3.9em; }
 }
 @media (prefers-reduced-motion: reduce) { .story-hero { transition: none; } }
+
+/* The Infirmary: who rests, here and wherever a squad is chosen. */
+.ward { display: grid; gap: 10px; margin: 0 0 14px; padding: 0; list-style: none; }
+.ward-bed { display: flex; align-items: center; gap: 12px; }
+.ward-text { flex: 1; display: grid; gap: 3px; }
+.ward-time { font-size: 15px; }
+.sign-count { display: inline-block; min-width: 20px; margin-left: 8px; border-radius: 10px; background: #b3402e; color: #fff; text-align: center; font-family: var(--body); }
+.rest-clock { display: block; color: #ffb8a8; font-weight: 700; }
+.is-hurt { color: #b3402e; font-weight: 700; }
+.heroes-resting.is-hurt { color: #ffb8a8; }

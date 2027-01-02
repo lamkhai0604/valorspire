@@ -17,6 +17,7 @@ export class BaseScreen implements Screen {
   private readonly hud: Hud;
   private readonly save: Save;
   private readonly listeners = new AbortController();
+  private readonly openHeroes: () => void;
   private openBuilding: Building | null = null;
   private hovered: Building | null = null;
   /** The view follows the chosen hero from each command until the player moves it by hand. */
@@ -28,6 +29,7 @@ export class BaseScreen implements Screen {
     const { app } = stage;
     this.world = world;
     this.save = save;
+    this.openHeroes = go.heroes;
     world.setSquad(save.lineup.map((id) => HERO_FOR_TEMPLATE[id]!));
     this.camera = new Camera(MAP_SIZE, { width: app.screen.width, height: app.screen.height }, NODES.plaza);
     this.scene = new BaseScene(app, stage.art, world, stage.calm);
@@ -101,6 +103,8 @@ export class BaseScreen implements Screen {
   }
 
   private chooseBuilding(building: Building): void {
+    // The heroes' house and the Heroes menu are one place.
+    if (building.id === "inn") return this.openHeroes();
     this.openBuilding = building;
     this.following = true;
     this.recentering = false;
@@ -114,9 +118,10 @@ export class BaseScreen implements Screen {
   }
 
   update(seconds: number): void {
-    this.world.update(seconds);
     const now = Date.now();
     this.save.tickAuto(now);
+    this.world.setAway(new Set(this.save.resting(now).flatMap((id) => HERO_FOR_TEMPLATE[id] ?? [])));
+    this.world.update(seconds);
     if (this.recentering) this.camera.follow(NODES.plaza, seconds);
     else if (this.following) this.camera.follow(this.world.selectedHero.walker.position, seconds);
     const lit = new Set([this.openBuilding, this.hovered].flatMap((b) => (b ? [b.id] : [])));
