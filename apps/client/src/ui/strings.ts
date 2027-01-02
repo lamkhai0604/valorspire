@@ -191,6 +191,12 @@ export const STRINGS = {
   notOpen: "Not available in this prototype yet.",
 } as const;
 
+/** What may help after a loss. Floors 6-10 come from ai-workspace, F06-F10-H12-H14-PLAYER-TEXT-EN-v0.1.md. */
+const LOSS_HINTS: Record<number, string> = {
+  6: "Try a stronger front rank to protect your backline from the archers.",
+};
+export const lossMessage = (floor: number): string => [STRINGS.notCleared(floorName(floor)), LOSS_HINTS[floor]].filter(Boolean).join(" ");
+
 const FLOOR_NAMES: Record<number, string> = { 1: "Starfall Meadow", 2: "Wolf Run", 3: "Goblin Outpost", 4: "Rootbound Shrine", 5: "Astral Court", 6: "Goblin Ambush" };
 export const floorName = (floor: number): string => FLOOR_NAMES[floor] ?? "";
 

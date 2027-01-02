@@ -51,6 +51,7 @@ Tower Gate, then **Enter floor**. The simulator runs first and returns its log; 
 - **Result:** after every fight, `src/ui/result-panel.ts` shows who levelled up in one line, the rewards as tiles (first-clear gold, Name Shards, Souls, gear and any hero who joins, or the gear repeats found), and each hero's bar filling from where it started. Before a floor is first cleared the retry button reads "Try again"; repeats and Auto Repeat open only after the first clear. The Auto Repeat summary uses the same line and tiles.
 - Watching an Auto Repeat shows the true pace and follows the clock, so it cannot run ahead or change a result.
 - Only floors 1 to 6 have art. Other floors are refused.
+- The Venom Sac (M08) and its poison can be shown, but floor 7 stays closed until its arena is redrawn. Its spit swells the sac first; a poisoned hero carries a drop with one pip for every beat still to come, and a cleanse strikes the drop out.
 - Roles and IDs follow the hero registry in `ai-workspace`: Kaelen tank (H01), Elyra archer (H02), Mira healer (H03), Corin mage (H04), Rhea warrior (H05) and Garrick tank (H08). Only the main squad walks around the base. Stats are still placeholders.
 
 ## Structure
