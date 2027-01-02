@@ -19,6 +19,8 @@ export const STRINGS = {
   floor: (n: number) => `Floor ${n}`,
   speed: "Battle speed",
   skip: "Skip",
+  next: "Next",
+  continue: "Continue",
   leave: "Leave",
   victory: "Victory",
   defeat: "Defeat",
