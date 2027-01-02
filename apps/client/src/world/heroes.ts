@@ -27,8 +27,8 @@ export interface HeroArt {
 export const CELL = 512;
 export const WALK_CELL = 256;
 export const WALK_FRAMES = 16;
-/** Map pixels covered by one full cycle (two steps). */
-export const WALK_CYCLE = 50;
+/** Map pixels covered by one full cycle (two steps). The planted boot moves back exactly this fast in the frames, so it stays on its spot. */
+export const WALK_CYCLE = 56;
 
 /** Frame of the walk cycle after `travelled` map pixels. Tied to distance, so feet keep pace with the ground at any speed. */
 export const walkFrame = (travelled: number): number => Math.floor((travelled / WALK_CYCLE) * WALK_FRAMES) % WALK_FRAMES;

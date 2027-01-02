@@ -1,9 +1,11 @@
-import { MATERIALS, MATERIAL_IDS, addMaterials, gearName, levelCap, xpToNext, type GearDrop, type MaterialBag } from "@valorspire/game-data";
+import { MATERIALS, MATERIAL_IDS, addMaterials, gearLine, gearName, levelCap, xpToNext, type GearDrop, type MaterialBag } from "@valorspire/game-data";
 import type { Rarity } from "@valorspire/sim";
 import type { FirstClear, HeroGain } from "../battle/save.ts";
 import { HERO_FOR_TEMPLATE } from "../battle/setup.ts";
 import { HEROES } from "../world/heroes.ts";
 import { el, picture } from "./dom.ts";
+import { gearTile } from "./gear-art.ts";
+import { rewardArt } from "./reward-art.ts";
 import { STRINGS } from "./strings.ts";
 
 export const heroArt = (templateId: string) => HEROES.find((h) => h.id === HERO_FOR_TEMPLATE[templateId])!;
@@ -47,39 +49,48 @@ export function gainList(gains: readonly HeroGain[], artUrl: (file: string) => s
   return list;
 }
 
-/** One reward as a tile: a mark or a face, then what it is. */
-function tile(kind: string, label: string, face?: string): HTMLElement {
-  const box = el("li", `reward-tile is-${kind}`);
-  box.append(face ? picture("reward-face", face) : el("span", "reward-mark"), el("span", "reward-label", label));
+/** One reward as a card: its picture, how many, and what it is called. */
+function card(kind: string, picture: HTMLElement, label: string, count: number): HTMLElement {
+  const box = el("li", `reward-card is-${kind}`);
+  const frame = el("span", "reward-frame");
+  frame.append(picture);
+  if (count > 1) frame.append(el("b", "reward-count", `×${count.toLocaleString("en-US")}`));
+  box.append(frame, el("span", "reward-label", label));
   return box;
 }
 
-/** A first clear's rewards, or gear found by repeats, as tiles the eye can count. */
+const RARITY_ORDER: readonly Rarity[] = ["epic", "rare", "common"];
+
+/** A first clear's rewards, or what repeats found. What changes the squad comes first and larger: a new hero and gear. Souls, currencies and materials follow in a smaller row. */
 export function rewardTiles(first: FirstClear | null, found: readonly GearDrop[], artUrl: (file: string) => string, materials: MaterialBag = {}): HTMLElement | null {
-  const tiles: HTMLElement[] = [];
-  if (first) {
-    if (first.joins) tiles.push(tile("joins", STRINGS.joinsTile(firstName(first.joins.templateId)), artUrl(heroArt(first.joins.templateId).portrait)));
-    tiles.push(tile("gold", STRINGS.goldTile(first.gold)), tile("shards", STRINGS.shardsTile(first.shards)));
-    for (const [id, count] of Object.entries(first.souls)) tiles.push(tile("soul", STRINGS.soulTile(firstName(id), count), artUrl(heroArt(id).portrait)));
+  const great: HTMLElement[] = [];
+  const small: HTMLElement[] = [];
+  const face = (id: string) => picture("reward-face", artUrl(heroArt(id).portrait));
+  if (first?.joins) great.push(card("joins", face(first.joins.templateId), STRINGS.joinsTile(firstName(first.joins.templateId)), 1));
+
+  const gear = new Map<string, { item: GearDrop; n: number }>();
+  for (const item of [...(first?.gear ?? []), ...found]) gear.set(gearName(item), { item, n: (gear.get(gearName(item))?.n ?? 0) + 1 });
+  const byRarity = [...gear].sort(([, a], [, b]) => RARITY_ORDER.indexOf(a.item.rarity) - RARITY_ORDER.indexOf(b.item.rarity));
+  for (const [name, { item, n }] of byRarity) {
+    const box = card(`gear is-${item.rarity}`, gearTile(gearLine(item).slot, { ...item, plus: 0 }), name, n);
+    box.append(el("span", "reward-rarity", STRINGS.rarity[item.rarity]));
+    great.push(box);
   }
-  const counts = new Map<string, { item: GearDrop; n: number }>();
-  for (const item of [...(first?.gear ?? []), ...found]) {
-    const key = gearName(item);
-    counts.set(key, { item, n: (counts.get(key)?.n ?? 0) + 1 });
-  }
-  for (const [name, { item, n }] of counts) {
-    const gear = tile(`gear is-${item.rarity}`, n > 1 ? `${name} ×${n}` : name);
-    gear.title = STRINGS.rarity[item.rarity];
-    tiles.push(gear);
-  }
+  for (const [id, count] of Object.entries(first?.souls ?? {})) small.push(card("soul", face(id), STRINGS.soulName(firstName(id), count), count));
+
+  if (first) small.push(card("gold", rewardArt("gold"), STRINGS.gold, first.gold), card("shards", rewardArt("shards"), STRINGS.shardsName, first.shards));
   const bag = addMaterials(first?.materials ?? {}, materials);
-  for (const id of MATERIAL_IDS) if (bag[id]) tiles.push(tile(`material is-${id}`, STRINGS.materialCount(bag[id]!, MATERIALS[id].name)));
-  if (tiles.length === 0) return null;
+  for (const id of MATERIAL_IDS) if (bag[id]) small.push(card("material", rewardArt(id), MATERIALS[id].name, bag[id]!));
+  if (great.length + small.length === 0) return null;
+
   const box = el("section", "rewards");
   box.append(el("h3", "rewards-title", first ? STRINGS.rewardsTitle : STRINGS.foundTitle));
-  const list = el("ul", "reward-tiles");
-  list.append(...tiles);
-  box.append(list);
+  for (const [kind, cards] of [["great", great], ["small", small]] as const) {
+    if (cards.length === 0) continue;
+    const list = el("ul", `reward-cards is-${kind}`);
+    list.append(...cards);
+    box.append(list);
+  }
   return box;
 }
 
