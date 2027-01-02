@@ -632,10 +632,10 @@ button.armory-card:hover { background: #3a4152; }
 .armory-card[aria-pressed="true"] { border-color: #f0c98c; background: #47403a; }
 .armory-wearer { position: absolute; left: 6px; top: 6px; width: 34px; height: 34px; border: 2px solid #f0c98c; border-radius: 50%; object-fit: cover; background: var(--stone); }
 .armory-empty, .armory-note { grid-column: 1 / -1; margin: 10px 0; color: #c3c8d4; }
-.armory-detail { grid-area: detail; position: relative; min-height: 0; padding: 16px 18px; background: #262a35; border-left: 2px solid #434a5a; overflow: auto; }
+.armory-detail { grid-area: detail; position: relative; min-height: 0; padding: 16px 18px 0; background: #262a35; border-left: 2px solid #434a5a; overflow: auto; }
 .armory-close { display: none; position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; border: 0; background: none; color: var(--stone); font-size: 28px !important; }
 .armory-piece { display: grid; justify-items: center; gap: 10px; text-align: center; }
-.armory-piece .gear-tile { width: 124px; height: 124px; padding: 10px; }
+.armory-piece .gear-tile { width: 104px; height: 104px; padding: 9px; }
 .armory-name h2 { margin: 0 0 4px; font: 700 25px/1.1 var(--display); color: #f0c98c; }
 .armory-name p { margin: 6px 0 0; }
 .armory-detail h3 { margin: 0 0 4px; font-size: 15px; color: #aab0bf; }
@@ -647,7 +647,8 @@ button.armory-card:hover { background: #3a4152; }
 .armory-changes p b { text-align: right; }
 .armory-changes .is-up b { color: #8fe09a; }
 .armory-changes .is-down b { color: #ff9d8a; }
-.armory-detail .panel-buttons { margin-top: 12px; }
+/* The actions stay in view however many heroes can wear the piece. */
+.armory-detail .panel-buttons { position: sticky; bottom: 0; margin: 12px -18px 0; padding: 8px 18px 14px; background: #262a35; }
 .armory-detail .panel-buttons button { flex: 1 1 130px; padding-inline: 10px; }
 @media (max-height: 500px) {
   .armory { grid-template-columns: 1fr 44%; }
@@ -664,7 +665,7 @@ button.armory-card:hover { background: #3a4152; }
   .armory-piece { grid-template-columns: auto 1fr; justify-items: start; text-align: left; }
   .armory-piece .gear-tile { width: 72px; height: 72px; padding: 6px; }
   .armory-detail { padding: 10px 14px 0; }
-  .armory-detail .panel-buttons { position: sticky; bottom: 0; gap: 6px; margin: 8px -14px 0; padding: 6px 14px; background: #262a35; }
+  .armory-detail .panel-buttons { gap: 6px; margin: 8px -14px 0; padding: 6px 14px; background: #262a35; }
   .armory-detail .panel-buttons button { flex-basis: 90px; min-height: 44px; padding: 4px 6px; font-size: 15px; line-height: 1.15; }
 }
 /* Upright phones: the chosen item comes up as a sheet. */
