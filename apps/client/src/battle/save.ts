@@ -46,6 +46,7 @@ import {
   type SummonSize,
   type SummonedHero,
 } from "@valorspire/game-data";
+import { sceneFor, type SceneId } from "../story/scenes.ts";
 import { DEFAULT_FORMATION, TICKS_PER_SECOND, isFormation, type BattleResult, type FormationId, type SquadMember, type StatBonus } from "@valorspire/sim";
 
 export interface SavedHero extends HeroXp {
@@ -127,6 +128,10 @@ interface SaveData {
   /** Floor materials. Saves from before them get what their cleared floors paid. */
   materials: MaterialBag;
   auto: AutoRun | null;
+  /** Talks already shown or skipped. Missing in saves from before them. */
+  scenes?: SceneId[];
+  /** The talk a first win has earned and the player has not seen yet. */
+  sceneDue?: SceneId | null;
 }
 
 const KEY = "valorspire.prototype";
@@ -208,6 +213,23 @@ export class Save {
 
   get materials(): MaterialBag {
     return this.data.materials;
+  }
+
+  /** The talk before a floor's first fight, or null once it was shown or the floor is cleared. A lost fight does not bring it back. */
+  sceneBefore(floor: number): SceneId | null {
+    const id = this.isCleared(floor) ? null : sceneFor(floor, "before");
+    return id && !this.data.scenes?.includes(id) ? id : null;
+  }
+
+  /** The talk after the last first win, until it is seen. It waits through a reload. */
+  get sceneDue(): SceneId | null {
+    return this.data.sceneDue ?? null;
+  }
+
+  sceneSeen(id: SceneId): void {
+    this.data.scenes = [...new Set([...(this.data.scenes ?? []), id])];
+    if (this.data.sceneDue === id) this.data.sceneDue = null;
+    this.write();
   }
 
   get highestFloor(): number {
@@ -297,6 +319,7 @@ export class Save {
     if (first) {
       const { gold, souls, shards, gear, materials } = firstClearOf(floorNumber);
       this.data.cleared.push(floorNumber);
+      this.data.sceneDue = sceneFor(floorNumber, "after");
       this.data.gold += gold;
       this.data.materials = addMaterials(this.data.materials, materials);
       this.data.shards += shards;
