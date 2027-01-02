@@ -533,7 +533,7 @@ button.summon-chip:hover { background: #26355e; }
 /* Rewards as cards with pictures. A new hero and gear are large; Souls, currencies and materials are a smaller row below. */
 .reward-cards { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .reward-cards.is-great { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
-.reward-cards.is-small { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.reward-cards.is-small { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
 .reward-cards + .reward-cards { margin-top: 10px; }
 .reward-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 8px; border: 2px solid #d8c6a8; border-radius: 8px; background: #fbf3e2; color: var(--navy); text-align: center; font-weight: 700; line-height: 1.15; animation: pop 0.4s ease-out both; }
 .reward-card:nth-child(2) { animation-delay: 0.08s; } .reward-card:nth-child(3) { animation-delay: 0.16s; } .reward-card:nth-child(4) { animation-delay: 0.24s; } .reward-card:nth-child(n+5) { animation-delay: 0.32s; }
