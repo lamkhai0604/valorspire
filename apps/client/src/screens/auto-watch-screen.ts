@@ -68,10 +68,10 @@ export class AutoWatchScreen implements Screen {
           ? STRINGS.cleared(run.plan.floor, run.squad.length - last.fallen.length)
           : STRINGS.repeatLost;
     const gains = autoGains(run);
-    const { found } = run;
+    const { found, materials } = run;
     // The result is on screen now, so home does not show it a second time.
     this.save.dismissAuto();
-    hud.showResult(resultPanel(this.save, { floor: run.plan.floor, won: last.outcome === "win", title, message, gains, first: null, found }, this.stage.artUrl, this.actions));
+    hud.showResult(resultPanel(this.save, { floor: run.plan.floor, won: last.outcome === "win", title, message, gains, first: null, found, ...(materials ? { materials } : {}) }, this.stage.artUrl, this.actions));
   }
 
   update(seconds: number): void {
